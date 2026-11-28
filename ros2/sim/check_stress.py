@@ -40,6 +40,14 @@ def times(text):
 print("the run: %.0f simulated seconds in %.0f real seconds (%.1fx)\n"
       % (w["sim_seconds"], w["wall_seconds"], w["sim_seconds"] / max(1.0, w["wall_seconds"])))
 
+# a run where nothing much happened proves nothing: it must have lived
+entries = [sum(1 for e in w["zones"] if e["zone"] == z) for z in ("kitchen", "garden")]
+comings = {n: sum(1 for a, b in zip([{"who": []}] + w["present"], w["present"])
+                  if n in b["who"] and n not in a["who"]) for n in ("Sam", "Ana", "Tom")}
+check(min(entries) >= 3 and min(comings.values()) >= 2 and len(w["lines"]) >= 20,
+      "the life was varied enough to mean something: rooms entered %s times, people came "
+      "into view %s times, %d things said" % (entries, comings, len(w["lines"])))
+
 # it stayed alive and kept up
 states = w["states"]
 gaps = [b["t"] - a["t"] for a, b in zip(states, states[1:])]
@@ -106,15 +114,17 @@ check(not leaks, "no context ever carried a moment its speaker wasn't there for"
       + ("" if not leaks else ": %s" % (leaks[:2],)))
 
 # the battery, against its real level
+# A low is running down to 15% or less; it ends only when the battery is back
+# above 35%, however gradually it gets there. Wavering in between is one low.
 lv = [b["level"] for b in w["battery"]]
-lows = sum(1 for a, b in zip(lv, lv[1:]) if a > 0.15 >= b)
-backs, down = 0, False
+lows = backs = 0
+down = False
 for v in lv:
-    if v <= 0.15:
-        down = True
+    if v <= 0.15 and not down:
+        lows, down = lows + 1, True
     elif v > 0.35 and down:
         backs, down = backs + 1, False
-check(times("My energy ran very low.") == lows,
+check(lows >= 3 and times("My energy ran very low.") == lows,
       "the battery really ran low %d times; the mind lived it %d times"
       % (lows, times("My energy ran very low.")))
 check(times("My energy came back.") == backs,

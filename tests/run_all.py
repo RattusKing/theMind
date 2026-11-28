@@ -3580,6 +3580,19 @@ mY.sense_body({"energy": 0.95})
 ok([x for x in mY.live("experiences") if x.get("text") == "My energy came back."]
    and "HOW YOUR BODY IS" not in mY.context("how are you?"),
    "coming back from it is lived too, and an easy body is a quiet one")
+mCh, dCh = fresh()
+for v in (0.9, 0.5, 0.14, 0.2, 0.13, 0.25, 0.3, 0.4, 0.8):     # down, waver, charge up through the middle
+    mCh.sense_body({"energy": v})
+chX = {x["text"]: int(x.get("times") or 1) for x in mCh.live("experiences")}
+ok(chX == {"My energy ran very low.": 1, "My energy came back.": 1},
+   "a battery that charges up through the middle is noticed coming back, and wavering on "
+   "the way down is one low, not two")
+for v in (0.1, 0.5, 0.6):
+    mCh.sense_body({"energy": v})
+ok({x["text"]: int(x.get("times") or 1) for x in mCh.live("experiences")}
+   == {"My energy ran very low.": 2, "My energy came back.": 2},
+   "…and a second drain and recharge is a second of each")
+shutil.rmtree(dCh, ignore_errors=True)
 docY = mY.body_doc.load()
 docY["signals"]["energy"] = {"value": 0.05, "t": hours_ago_B(1)}
 mY.body_doc.save(docY)

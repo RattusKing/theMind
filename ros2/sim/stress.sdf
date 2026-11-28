@@ -68,26 +68,25 @@
       </link>
     </model>
 
-    <!-- Three people wait far away until the stress run brings them in. -->
+    <!-- Three people wait far away until the stress run brings them in. They
+         have no collision, so the robot can never be boxed in by them; the
+         logical camera sees a model's pose, not its shape. -->
     <model name="sam">
       <static>true</static>
       <pose>-30 0 0.85 0 0 0</pose>
       <link name="link">
-        <collision name="collision"><geometry><cylinder><radius>0.25</radius><length>1.7</length></cylinder></geometry></collision>
       </link>
     </model>
     <model name="ana">
       <static>true</static>
       <pose>-30 3 0.85 0 0 0</pose>
       <link name="link">
-        <collision name="collision"><geometry><cylinder><radius>0.25</radius><length>1.7</length></cylinder></geometry></collision>
       </link>
     </model>
     <model name="tom">
       <static>true</static>
       <pose>-30 6 0.85 0 0 0</pose>
       <link name="link">
-        <collision name="collision"><geometry><cylinder><radius>0.25</radius><length>1.7</length></cylinder></geometry></collision>
       </link>
     </model>
 

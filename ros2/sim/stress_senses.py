@@ -9,7 +9,7 @@ Seeded, so a run can be repeated exactly. Over the simulated hours it:
   drive away from them (the logical camera decides who is really there);
 - talks: whoever is in view says something, and the robot answers once it has
   the mind's context, timing how long that took in real milliseconds;
-- docks to recharge when the battery runs down, and undocks when it is full;
+- docks to recharge when the battery runs down, and undocks when it is charged;
 - once, for a simulated minute, behaves like a chatty perception stack that
   reports the same sighting five times a second.
 
@@ -64,6 +64,7 @@ class StressSenses(Node):
         self.burst_at = self.rng.uniform(0.3, 0.6) * self.seconds
         self.burst_until = None
         self.docked = False
+        self.dock_sent = None    # (wanted, sim time sent): resent until the battery says so
         self.level = None
         self.asked = None        # (wall time, line) waiting for context
         self.n_said = 0
@@ -129,16 +130,27 @@ class StressSenses(Node):
             self.r["battery"].append({"t": self._t(), "level": round(level, 4),
                                       "zone": self.place})
             self.level = level
+        # Gazebo's battery charges to 90% of capacity and holds there, so the
+        # robot undocks a little below that. A command can be lost before
+        # Gazebo is listening, so it is sent again until the battery's own
+        # status says it took.
         if not self.docked and level <= 0.08:
             self.docked = True
             self.r["docks"].append({"t": self._t(), "dock": True, "zone": self.place})
-            self._gz(["topic", "-t", BATTERY + "/recharge/start", "-m", "gz.msgs.Boolean",
-                      "-p", "data: true"])
-        elif self.docked and level >= 0.97:
+            self._dock(True)
+        elif self.docked and level >= 0.88:
             self.docked = False
             self.r["docks"].append({"t": self._t(), "dock": False, "zone": self.place})
-            self._gz(["topic", "-t", BATTERY + "/recharge/stop", "-m", "gz.msgs.Boolean",
-                      "-p", "data: true"])
+            self._dock(False)
+        charging = msg.power_supply_status == BatteryState.POWER_SUPPLY_STATUS_CHARGING
+        if self.dock_sent and charging != self.dock_sent[0] and \
+                self._t() - self.dock_sent[1] > 10:
+            self._dock(self.dock_sent[0])
+
+    def _dock(self, on):
+        self.dock_sent = (on, self._t())
+        self._gz(["topic", "-t", BATTERY + ("/recharge/start" if on else "/recharge/stop"),
+                  "-m", "gz.msgs.Boolean", "-p", "data: true"])
 
     def _on_context(self, msg):
         data = json.loads(msg.data)
@@ -171,9 +183,12 @@ class StressSenses(Node):
             self.get_logger().info("the mind is listening; the stress run begins")
         t = self._t()
         if t >= self.next_move and not self.docked:
-            self.target = self.rng.choice((self.rng.uniform(-4.5, -1.0),
-                                           self.rng.uniform(1.0, 4.0)))
-            self.next_move = t + self.rng.uniform(60, 360)
+            # mostly to the other room, sometimes somewhere else in this one
+            other = self.place == "kitchen"
+            if self.rng.random() < 0.3:
+                other = not other
+            self.target = self.rng.uniform(1.0, 4.0) if other else self.rng.uniform(-4.5, -1.0)
+            self.next_move = t + self.rng.uniform(30, 150)
         cmd = Twist()
         if self.target is not None and not self.docked and abs(self.x - self.target) > 0.15:
             cmd.linear.x = 0.5 if self.target > self.x else -0.5
