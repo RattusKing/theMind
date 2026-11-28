@@ -137,6 +137,25 @@ must be free of errors, and theMind's node must have published nothing but
 what it offers. It needs `ros-jazzy-ros-gz-sim` and `ros-jazzy-ros-gz-bridge`,
 and it runs on every change.
 
+## How heavy it is
+
+Measured on ROS 2 Jazzy, on the real clock: idle, it uses no measurable
+CPU; with a robot's ordinary traffic, about 0.3% of one core; with a
+perception stack reporting five moments a second, about 1.5%. Memory holds
+at about 70 MB, almost all of it ROS itself, and the robot's dialogue gets
+the mind's context back in a few milliseconds.
+
+In a simulation it costs more, because with `use_sim_time` every tick of
+the simulation's clock reaches the node: about 16% of one core with Gazebo
+at real time, about 70% at eight times real time. A real robot has no such
+clock to follow.
+
+`ros2/stress_check.sh` is the long run: two simulated hours of a random life
+(the robot driving between rooms, three people coming and going, dozens of
+conversations, the battery draining and recharging a dozen times, and a
+perception stack repeating itself), judged against what the physics really
+did. It runs by hand, from the repository's `stress` workflow.
+
 ## The two halves
 
 `senses.py` turns plain values into calls on the mind and knows nothing about
