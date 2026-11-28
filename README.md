@@ -397,7 +397,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.13.0, format 0.13.** The on-disk format — what a mind is, at rest — is
+**v1.13.1, format 0.13.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -408,13 +408,14 @@ the science of consciousness, scored honestly, gaps and all — is published in
 python3 -m themind.bench   # the continuity test: five simulated weeks, 30 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 633 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 635 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body, the ROS 2 bridge, cross-door coherence, multi-person scoping, and self-tuning — with
 no network and no provider SDK, ever. Every push to `main` runs the suite and
 the benchmark on Python 3.9 through 3.14, the ROS 2 bridge beside a simulated
 robot on real ROS 2 Jazzy, a Gazebo physics simulation checked against what
-the physics really did, and `tests/guards.py`, which
+the physics really did (with a two-hour stress run of a random life on
+demand), and `tests/guards.py`, which
 checks by machine that the library imports nothing outside the standard
 library and declares no dependencies. Install it straight from this repo (see
 Quickstart); publishing to PyPI is ready and deliberately on hold.

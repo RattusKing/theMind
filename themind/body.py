@@ -288,13 +288,20 @@ def level_of(name, value):
 
 def sense(mind, readings, at=None):
     """Take the body's readings. A reading that crosses into strain, or
-    comes all the way back from it, is also something it lived through."""
+    comes all the way back from it, is also something it lived through.
+    Coming back is judged from the whole way down, not the last reading: a
+    battery charges up through the middle, and wavering around the line
+    in between is one low, not many, until it has truly recovered."""
     if not isinstance(readings, dict):
         return read(mind)
     t = _when(at)
     doc = mind.body_doc.load(default={}) or {}
     signals = doc.get("signals") if isinstance(doc.get("signals"), dict) else {}
     levels = doc.get("levels") if isinstance(doc.get("levels"), dict) else {}
+    # Which signals have run low and not yet come all the way back. A folder
+    # written before this was kept reads its strained levels as down.
+    down = doc.get("down") if isinstance(doc.get("down"), dict) else \
+        {n: True for n, lv in levels.items() if lv == "strained"}
     crossings = []
     for raw, v in readings.items():
         name = _SIGNAL_ALIASES.get(str(raw).strip().lower(), str(raw).strip().lower())
@@ -304,13 +311,16 @@ def sense(mind, readings, at=None):
         if value is None:
             continue
         signals[name] = {"value": round(value, 4), "t": t}
-        level, before = level_of(name, value), levels.get(name)
-        if level == "strained" and before != "strained":
+        level = level_of(name, value)
+        if level == "strained" and not down.get(name):
             crossings.append((name, 0, value))
-        elif level == "easy" and before == "strained":
+            down[name] = True
+        elif level == "easy" and down.get(name):
             crossings.append((name, 1, value))
+            down[name] = False
         levels[name] = level
     doc["signals"], doc["levels"] = signals, levels
+    doc["down"] = {n: True for n, d in down.items() if d}
     mind.body_doc.save(doc)
     spot = here(mind)
     for name, which, value in crossings:

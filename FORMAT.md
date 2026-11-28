@@ -452,7 +452,11 @@ The body's latest readings (0.13): `{"signals": {name: {"value", "t"}},
 "levels": {name: level}}`. Four signals, each 0 to 1: `energy` (charge; low is
 bad), `heat`, `strain` and `damage` (high is bad). Hosts may send a percentage
 instead, and `battery`, `charge` and `power` are read as `energy`. `levels`
-keeps the level each signal was last at, only so a crossing can be noticed.
+keeps the level each signal was last at, and `down` (from 1.13.1) names the
+signals that have run into `strained` and not yet come all the way back to
+`easy`, so a recovery is noticed however gradually it comes, and wavering
+around the line is one low, not many. A folder without `down` reads its
+`strained` levels as down.
 Readers must treat a reading older than 30 minutes as unknown: a battery level
 from yesterday says nothing about now.
 
