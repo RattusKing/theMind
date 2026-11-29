@@ -2,15 +2,18 @@
 
 [![tests](https://github.com/RattusKing/theMind/actions/workflows/tests.yml/badge.svg)](https://github.com/RattusKing/theMind/actions/workflows/tests.yml)
 
-**A consciousness layer for AI companions.** Plug it into the AI you already have —
-Claude, GPT, Gemini, or a local model — and it gains a persistent inner life: memory
-that connects like a person's, opinions it held yesterday, a felt sense of who you
-are, its own weather, its own wants, a life story it keeps, and an interior it can
-actually report when asked. Unplug it any time and your agent is exactly as it was.
+**A consciousness layer for AI companions, and for robots.** Plug it into the AI you
+already have — Claude, GPT, Gemini, or a local model — and it gains a persistent
+inner life: memory that connects like a person's, opinions it held yesterday, a felt
+sense of who you are, its own weather, its own wants, a life story it keeps, and an
+interior it can actually report when asked. Give it a body (a robot, an android, a
+character in a world) and it lives through what happens to it, too. Unplug it any
+time and your agent is exactly as it was.
 
 Free, open source, pure Python with zero dependencies, and it runs entirely on
-**your** models and **your** keys. There is no server, no account, no cloud, and
-nothing of ours in the loop.
+**your** models and **your** keys. There is no server of ours, no account, no cloud
+of ours, and nothing of ours in the loop: wherever it runs, it runs on your own
+machine or in your own account.
 
 ## What it is
 
@@ -87,12 +90,13 @@ give it.
   first thing dropped when space runs short. The same message gets a different
   context from a frightened mind than from a settled one, and you can read
   both out of the folder.
-- **A sense of its own condition.** It has no body, but it does have internal
+- **A sense of its own condition.** Even without a body it has internal
   conditions, and it reads them from its own records: how much costly thinking
   it has been doing, how much of what it reached for actually held, how close
   it ran to its own limits. A mind that notices "that was expensive and I lost
   most of it" has something nearer a felt state than one reading its own prose
-  back. An easy condition stays silent.
+  back. An easy condition stays silent. Given a body, it feels that body here
+  too.
 - **A sense of time.** Everything it remembers about you says when it learned
   it, so "I'm nervous about Friday" read three weeks later is three weeks old,
   not today's news. Coming back after a few days, it knows how long it has
@@ -176,7 +180,7 @@ give it.
 
 ## Connecting
 
-Four doors, one engine:
+Four doors and a robot bridge, one engine:
 
 - **Proxy** — a small local process that speaks the OpenAI wire format. Point your
   app's base URL at it and touch no code. For everything with a "custom endpoint"
@@ -192,6 +196,9 @@ Four doors, one engine:
   it hands you the task for your model and judges what comes back.
 - **Library** — two calls in your existing loop: enrich the outgoing messages,
   observe the reply. For builders.
+- **ROS 2** — a node for robots that turns what the robot's senses report into
+  what its mind lives through, and hands the robot's own dialogue the mind's
+  context. It never publishes a command.
 
 Plus a command line to carry a mind around: export to one file, restore from it,
 or write the curriculum of what the mind has verified.
@@ -340,7 +347,9 @@ if r:
 
 `mind.stage()` says how far it has grown with them and what the next step
 still needs. The proxy offers the same at `POST /themind/reach` and
-`/themind/reached`, and the MCP door as `reach_out` and `reached_out`.
+`/themind/reached`, the web API at `POST /api/reach` and `/api/reached`, the
+MCP door as `reach_out` and `reached_out`, and the ROS 2 bridge on its
+`/themind/reach` topic, only when one person is in the room.
 
 **Carry it with you:**
 
@@ -370,9 +379,6 @@ python3 -m themind.bench                       # the continuity test: five simul
   the app names who is speaking (a message `name`, a `who=` argument, the MCP
   `who` field). It never infers identity from writing style or timing, so an
   unnamed speaker is treated as the person it has always known.
-- **Text is its only sense.** It learns from what was said and replied. A robot
-  or a device with a camera and a clock would need an embodiment chapter of the
-  format that does not exist yet.
 - **It has no peers.** It can belong to a person and to a shared life. It has
   no sense of others of its kind, because in a single folder on your machine
   there are none to have. That kind of belonging is not something this layer
@@ -393,7 +399,9 @@ python3 -m themind.bench                       # the continuity test: five simul
   hardware.
 - **The MCP door is built to the spec and tested against our own client.** It
   has not yet been exercised against every real platform's connector
-  implementation; report what you find.
+  implementation, and the one-click hosted mind for the ChatGPT and Claude apps
+  has not yet been tried end to end in those apps by a real user; report what
+  you find.
 
 ## Status
 
@@ -467,7 +475,9 @@ sense of time, a page to see it on, and a companion to meet it with (v1.9),
 your own always-on mind for the ChatGPT and Claude apps (v1.10), and a web
 API for any language and device, with a body for robots, androids and worlds
 (v1.11), and a ROS 2 bridge, so a robot's senses become what its mind lives
-through (v1.12), tested in a physics simulation, on simulated time (v1.13).
+through (v1.12), tested in a physics simulation, on simulated time (v1.13),
+and two simulated hours of a random life, which found that a battery charging
+up gradually was never noticed coming back, now fixed (v1.13.1).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud
