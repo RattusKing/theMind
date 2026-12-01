@@ -331,6 +331,20 @@ ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind
 ros2 run themind_ros sim_robot      # no robot yet? a simulated morning to try it on
 ```
 
+If your robot already has perception (odometry or AMCL, an object detector
+publishing `vision_msgs`, face or speaker recognition, speech-to-text, a sound
+classifier), add `perception:=true` and a zones file naming the places on
+your map. The perception node turns what those report into moments, once each,
+instead of thirty times a second:
+
+```
+ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind \
+    perception:=true zones:=/home/robot/zones.json
+```
+
+The [package README](ros2/themind_ros/README.md#plug-in-your-robots-perception)
+lists every topic and what it becomes.
+
 In a Gazebo simulation, add `use_sim_time:=true` and the mind lives on the
 simulation's clock, however fast it runs.
 

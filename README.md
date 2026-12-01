@@ -204,7 +204,9 @@ Four doors and a robot bridge, one engine:
   observe the reply. For builders.
 - **ROS 2** — a node for robots that turns what the robot's senses report into
   what its mind lives through, and hands the robot's own dialogue the mind's
-  context. It never publishes a command.
+  context. A second node plugs in the perception your robot already has
+  (odometry, an object detector, face and speaker recognition, speech-to-text,
+  a sound classifier) without flooding it. Neither publishes a command.
 
 Plus a command line to carry a mind around: export to one file, restore from it,
 or write the curriculum of what the mind has verified.
@@ -301,11 +303,14 @@ Over the web API that is `POST /api/experience`, `POST /api/body`,
 [`themind_ros`](ros2/themind_ros/README.md) package does it for you: it
 listens to the battery, the place, who is in the room and what is said, hands
 your robot's dialogue the mind's context, and offers what it would like to do
-on `/themind/intention`. It publishes no commands, and comes with a simulated
-robot to try it on:
+on `/themind/intention`. Its `perception` node plugs in what your robot
+already perceives, in its own message types: a detector repeating "cup"
+thirty times a second becomes one moment, "I saw the cup." It publishes no
+commands, and comes with a simulated robot to try it on:
 
 ```
 ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind
+ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind perception:=true zones:=zones.json
 ```
 
 **Three lines — the library:**
@@ -406,7 +411,9 @@ python3 -m themind.bench                       # the continuity test: five simul
   and comes up when they next write. The same holds for what it would like to
   do with a body: nothing happens unless your robot listens and chooses to.
 - **A body is told, not sensed.** theMind has no eyes or ears of its own: it
-  keeps what your robot's perception, or a world, reports to it. The ROS 2
+  keeps what your robot's perception, or a world, reports to it. The
+  perception node is checked against a morning published in real message
+  types, not yet against a real detector or recognizer running on a camera. The ROS 2
   bridge is tested on ROS 2 Jazzy, beside a scripted robot and in a Gazebo
   physics simulation, and the body in a text world, but not yet on robot
   hardware.
@@ -418,7 +425,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.14.0, format 0.14.** The on-disk format — what a mind is, at rest — is
+**v1.15.0, format 0.14.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -429,12 +436,13 @@ the science of consciousness, scored honestly, gaps and all — is published in
 python3 -m themind.bench   # the continuity test: five simulated weeks, 30 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 679 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 707 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
-MCP and web API doors, a body and what it wants to do with it, the ROS 2 bridge, cross-door coherence, multi-person scoping, and self-tuning — with
+MCP and web API doors, a body and what it wants to do with it, the ROS 2 bridge and its perception adapters, cross-door coherence, multi-person scoping, and self-tuning — with
 no network and no provider SDK, ever. Every push to `main` runs the suite and
 the benchmark on Python 3.9 through 3.14, the ROS 2 bridge beside a simulated
-robot on real ROS 2 Jazzy, a Gazebo physics simulation checked against what
+robot on real ROS 2 Jazzy, a morning through the perception adapters in real
+ROS message types, a Gazebo physics simulation checked against what
 the physics really did (with a two-hour stress run of a random life on
 demand), and `tests/guards.py`, which
 checks by machine that the library imports nothing outside the standard
@@ -492,7 +500,8 @@ through (v1.12), tested in a physics simulation, on simulated time (v1.13),
 and two simulated hours of a random life, which found that a battery charging
 up gradually was never noticed coming back, now fixed (v1.13.1), and wants it
 can act on: things it would like to do with its body, offered to whatever
-drives it, never forced (v1.14).
+drives it, never forced (v1.14), and plug-in perception, so what a robot
+already sees and hears becomes moments instead of a flood (v1.15).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud

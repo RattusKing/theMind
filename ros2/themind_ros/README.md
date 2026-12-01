@@ -104,6 +104,57 @@ afterwards is not a second arrival), `failed` is lived as trying, and
 `declined` is let go and not offered again for a while. A want is never about
 a person: it never asks to find, follow or watch anyone.
 
+## Plug in your robot's perception
+
+Your robot already sees and hears, but its perception does not speak in
+moments: a detector says "cup, 0.91" thirty times a second. The `perception`
+node listens to it in its own message types and publishes only what is worth
+living through, on the topics above:
+
+```
+ros2 run themind_ros perception --ros-args -p zones:=/home/robot/zones.json
+# or, with the bridge:
+ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind perception:=true zones:=/home/robot/zones.json
+```
+
+| It listens to | Type | It becomes |
+| --- | --- | --- |
+| `/odom` (`pose_topic`) | `nav_msgs/Odometry`; or `geometry_msgs/PoseWithCovarianceStamped` (AMCL) with `pose_type:=covariance`, or `PoseStamped` with `pose_type:=pose` | `/themind/place`, once it has settled for a second in a zone from your zones file. A corridor between zones is no place: it is still where it was |
+| `/detections` | `vision_msgs/Detection2DArray` (or `Detection3DArray` with `detections_type:=3d`) | `/themind/experience` "I saw the cup.": once a label has held above `min_score` (0.5) for `min_frames` (3) frames, then not again in the same place for half an hour |
+| `/themind/faces` | `std_msgs/String`: `["Sam", "Ana"]`; or a `Detection2DArray` whose class ids are names, with `faces_type:=detections` | `/themind/present`: someone recognized for a second is there, and leaves after 15 seconds unseen |
+| `/speech/text`, `/speech/speaker` | `std_msgs/String`: what speech-to-text heard, and who speaker recognition says spoke | `/themind/heard` `{"who", "text"}`, named only if the speaker was recognized within 3 seconds |
+| `/audio/label` | `std_msgs/String`: a sound classifier's `doorbell`, or `{"label", "score"}` | `/themind/experience` "I heard a doorbell.", once per place in ten minutes |
+
+A zones file names the places on your map, as boxes or polygons in the
+map's frame:
+
+```json
+{"zones": [{"name": "kitchen", "min": [-6, -3], "max": [-2, 3]},
+           {"name": "garden", "polygon": [[2, -3], [8, -3], [8, 3], [2, 3]]}]}
+```
+
+It never guesses. A person-shaped detection (`person`, `face`) is never a
+thing it saw: who someone is, is for recognition to say, by name. A face it
+did not recognize (`unknown`) is nobody. Speech nobody recognized is not
+named, so the bridge takes it as the person the mind usually talks with. And
+when the robot's own voice comes back through its microphone (what it
+published on `/themind/said`), it is not heard as someone else's.
+
+Every topic is a parameter, and `""` turns one off. The detections need
+`vision_msgs` (`apt install ros-$ROS_DISTRO-vision-msgs`); without it the
+rest still works. All the tuning (`min_score`, `min_frames`,
+`seen_cooldown_seconds`, `ignore_labels`, `present_seconds`, `gone_seconds`,
+`speaker_window_seconds`, `sound_min_score`, `sound_cooldown_seconds`,
+`settle_seconds`) is in parameters too. The logic itself, `adapters.py`, knows
+nothing about ROS, so the same debouncing can sit behind any other robot
+framework.
+
+`ros2/perception_check.sh` in the repository publishes a morning in the real
+message types (odometry, detections, face names, speech and speaker, sounds,
+each repeating itself the way real sensors do) through the perception node
+and the bridge, and checks the mind lived it once, as it happened. It runs on
+every change.
+
 ## The conversation loop
 
 1. Your speech recognizer publishes what it heard on `/themind/heard`, naming

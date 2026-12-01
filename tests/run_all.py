@@ -4358,4 +4358,192 @@ ok(snI.acted('{"id": "in_none", "outcome": "done"}') is False and snI.acted("don
 for d in (dI0, dI):
     shutil.rmtree(d, ignore_errors=True)
 
+# ── 43. plug-in perception: what a robot's own perception reports ────────────
+print("plug-in perception")
+adapters_P = load_R2("themind_ros_adapters_test", os.path.join(ROS_PKG, "themind_ros", "adapters.py"))
+ZONES_P = {"zones": [{"name": "kitchen", "min": [-6, -3], "max": [-2, 3]},
+                     {"name": "garden", "polygon": [[2, -3], [8, -3], [8, 3], [2, 3]]},
+                     {"name": "", "min": [0, 0], "max": [1, 1]},
+                     {"name": "broken", "min": ["x", 0], "max": [1, 1]},
+                     {"name": "line", "polygon": [[0, 0], [1, 1]]}]}
+zP = adapters_P.Zones(ZONES_P, settle=1.0)
+ok([z[0] for z in zP.zones] == ["kitchen", "garden"],
+   "zones are boxes or polygons, by name; a zone it cannot read is left out")
+ok(zP.feed(-4, 0, 10.0) is None and zP.feed(-4, 0.2, 10.5) is None and zP.feed(-4, 0.1, 11.0) == "kitchen"
+   and zP.feed(-4, 0, 12.0) is None,
+   "settled in a zone for a second, it is there; being there still is not news")
+ok(zP.feed(0, 0, 13.0) is None and zP.reported == "kitchen",
+   "between zones (a corridor, a doorway) it is still where it last was")
+ok(zP.feed(2.5, 0, 14.0) is None and zP.feed(1.5, 0, 14.5) is None and zP.feed(2.5, 0, 15.0) is None
+   and zP.feed(5, 1, 15.6) is None and zP.feed(5, 1, 16.1) == "garden",
+   "brushing a zone's edge is not arriving: it has to settle there")
+ok(zP.feed(float("nan"), 0, 17) is None and zP.feed(5, 1, None) is None, "a pose it cannot read is nothing")
+fileZ = os.path.join(tempfile.mkdtemp(prefix="zones_"), "zones.json")
+json.dump(ZONES_P, open(fileZ, "w"))
+ok(adapters_P.Zones(fileZ).zone_at(5, 0) == "garden", "zones come from a file you write once")
+
+sP = adapters_P.Sightings(min_score=0.5, min_frames=3, window=2.0, cooldown=1800)
+ok(sP.feed([("cup", 0.9)], 0.0, "kitchen") == [] and sP.feed([("cup", 0.9)], 0.1, "kitchen") == []
+   and sP.feed([("cup", 0.9), ("person", 0.99)], 0.2, "kitchen") == ["cup"],
+   "a detector seeing a cup three frames running is one moment: it saw the cup")
+ok(all(sP.feed([("cup", 0.9)], 0.3 + i * 0.1, "kitchen") == [] for i in range(100)),
+   "seeing it a hundred more times is not a hundred moments")
+ok(sP.feed([("cup", 0.9)], 60, "garden") == [] and sP.feed([("cup", 0.9)], 60.1, "garden") == []
+   and sP.feed([("cup", 0.9)], 60.2, "garden") == ["cup"],
+   "the same thing somewhere else is a moment of its own")
+ok(sP.feed([("cup", 0.9)], 1900, "kitchen") == [] and sP.feed([("cup", 0.9)], 1900.1, "kitchen") == []
+   and sP.feed([("cup", 0.9)], 1900.2, "kitchen") == ["cup"],
+   "and in the same place, again only after a long while")
+ok(all(sP.feed([("person", 0.99), ("Face", 0.9), ("vase", 0.3)], 3000 + i * 0.1, "kitchen") == []
+       for i in range(10)),
+   "a person-shaped detection is never a thing it saw, and a guess below the line is nothing")
+ok(all(sP.feed([("kettle", 0.9)], 4000 + i * 3.0, "kitchen") == [] for i in range(5)),
+   "a flicker every few seconds never adds up to seeing it")
+sP2 = adapters_P.Sightings(min_frames=1, ignore=["chair"])
+ok(sP2.feed([("apple_tree", 0.8), ("chair", 0.9), ("pottedPlant", 0.9)], 1, None)
+   == ["apple tree", "potted plant"]
+   and adapters_P.Sightings.moment("apple tree") == {"text": "I saw the apple tree.",
+                                                    "kind": "saw", "source": "camera",
+                                                    "entities": ["apple tree"]},
+   "labels become words, what you ignore is ignored, and a sighting is a moment it lived")
+
+pP = adapters_P.Presence(settle=1.0, gone=15.0)
+ok(pP.feed(["Sam", "unknown"], 0.0) is None and pP.feed(["Sam", "unknown", "?"], 0.5) is None
+   and pP.feed(["Sam", "unknown", "?"], 1.2) == ["Sam"] and pP.feed(["Unknown"], 1.3) is None,
+   "someone recognized for a second is there; a face nobody recognized is nobody")
+ok(pP.feed(["Ana"], 2.0) is None and pP.tick(20.0) == [] and pP.present == [],
+   "a glimpse is not someone arriving, and someone not seen for a while has left")
+ok(pP.feed(["Sam"], 30) is None and pP.feed(["Sam"], 31.5) == ["Sam"] and pP.feed([], 40) is None
+   and pP.tick(45) is None and pP.feed(["Sam"], 44) is None and pP.tick(58) is None
+   and pP.tick(60) == [],
+   "looking away for a moment is not leaving")
+pP2 = adapters_P.Presence(settle=0.0, gone=5.0)
+ok(pP2.feed(["Sam", "Ana"], 0) == ["Sam", "Ana"] and pP2.feed(["Ana"], 4) is None
+   and pP2.tick(6) == ["Ana"], "people come and go one at a time")
+
+spP = adapters_P.Speech(speaker_window=3.0)
+spP.speaker("Sam", 10.0)
+ok(spP.feed("I start at the bakery today", 11.0) == {"who": "Sam", "text": "I start at the bakery today"}
+   and spP.feed("still nervous", 20.0) == {"text": "still nervous"},
+   "speech is named by the speaker recognized as it was said, and only then")
+spP.speaker("unknown", 21.0)
+ok(spP.feed("who's there?", 21.5) == {"text": "who's there?"} and spP.feed("   ", 22) is None,
+   "a speaker it did not recognize is not named")
+spP.saying("Good luck at the bakery today. You'll be great!", 30.0)
+ok(spP.feed("good luck at the bakery today", 31.0) is None
+   and spP.feed("you'll be great", 31.5) is None
+   and spP.feed("thanks, I hope so", 32.0) == {"text": "thanks, I hope so"}
+   and spP.feed("today", 31.7) is None,
+   "its own voice coming back through the microphone is never heard as someone else's")
+
+soP = adapters_P.Sounds(min_score=0.5, cooldown=600)
+ok(soP.feed("Dog_bark", 0.8, 0, "garden") == "dog bark" and soP.feed("dog bark", 0.9, 10, "garden") is None
+   and soP.feed("dog bark", 0.9, 10, "kitchen") == "dog bark"
+   and soP.feed("dog bark", 0.9, 700, "garden") == "dog bark",
+   "a sound is one moment where it was heard, and again only after a while")
+ok(soP.feed("Speech", 0.99, 0) is None and soP.feed("silence", 0.9, 0) is None
+   and soP.feed("doorbell", 0.2, 0) is None and soP.feed("", 0.9, 0) is None,
+   "speech, silence and a guess below the line are not sounds to live through")
+ok(adapters_P.Sounds.moment("alarm")["text"] == "I heard an alarm."
+   and adapters_P.Sounds.moment("dog bark")["text"] == "I heard a dog bark.",
+   "and a sound heard is said plainly")
+ok(adapters_P.parse_label('{"label": "doorbell", "score": 0.7}') == ("doorbell", 0.7)
+   and adapters_P.parse_label("doorbell") == ("doorbell", None)
+   and adapters_P.parse_label("{broken") == (None, None)
+   and adapters_P.parse_names('["Sam", 3, "Ana"]') == ["Sam", "Ana"]
+   and adapters_P.parse_names("Sam, Ana") == ["Sam", "Ana"] and adapters_P.parse_names("{") == [],
+   "labels and names come plain or as JSON; broken JSON is nothing")
+
+# the node, on fakes: its perception in, only the bridge's topics out
+class Odom_P:
+    def __init__(self, x=0.0, y=0.0):
+        pos = types_R2.SimpleNamespace(x=x, y=y)
+        self.pose = types_R2.SimpleNamespace(pose=types_R2.SimpleNamespace(position=pos))
+
+
+class Det2D_P:
+    def __init__(self, labels=()):
+        self.detections = [types_R2.SimpleNamespace(results=[types_R2.SimpleNamespace(
+            hypothesis=types_R2.SimpleNamespace(class_id=c, score=s))]) for c, s in labels]
+
+
+fakes_P = dict(fakes_R2)
+fakes_P.update({
+    "nav_msgs": types_R2.SimpleNamespace(), "geometry_msgs": types_R2.SimpleNamespace(),
+    "vision_msgs": types_R2.SimpleNamespace(),
+    "nav_msgs.msg": types_R2.SimpleNamespace(Odometry=Odom_P),
+    "geometry_msgs.msg": types_R2.SimpleNamespace(PoseWithCovarianceStamped=Odom_P,
+                                                   PoseStamped=Odom_P),
+    "vision_msgs.msg": types_R2.SimpleNamespace(Detection2DArray=Det2D_P, Detection3DArray=Det2D_P),
+})
+saved_P = {k: sys.modules.get(k) for k in list(fakes_P) + ["themind_ros", "themind_ros.adapters",
+                                                          "themind_ros.perception"]}
+try:
+    sys.modules.update(fakes_P)
+    pkg_specP = ilu_R2.spec_from_file_location(
+        "themind_ros", os.path.join(ROS_PKG, "themind_ros", "__init__.py"),
+        submodule_search_locations=[os.path.join(ROS_PKG, "themind_ros")])
+    pkgP = ilu_R2.module_from_spec(pkg_specP)
+    sys.modules["themind_ros"] = pkgP
+    pkg_specP.loader.exec_module(pkgP)
+    perception_P = importlib_R2.import_module("themind_ros.perception")
+    FakeNode_R2.PARAMS = {"zones": fileZ}
+    FakeNode_R2.ROS_NS = 0
+    nodeP = perception_P.Perception()
+    sentP = []
+    for topic, pub in nodeP.pubs.items():
+        pub.publish = (lambda t: lambda msg: sentP.append((t, msg.data)))(topic)
+    ok(set(nodeP.pubs) == {"/themind/place", "/themind/present", "/themind/experience",
+                           "/themind/heard"}
+       and not any("cmd" in t for t in nodeP.pubs),
+       "the perception node publishes only what the bridge listens to, and never a command")
+    ok({"/odom", "/detections", "/themind/faces", "/speech/text", "/speech/speaker",
+        "/audio/label", "/themind/said", "/themind/place"} == set(nodeP.subs),
+       "it listens to pose, detections, faces, speech, speaker and sounds, as their own types")
+
+    def feedP(topic, msg, secs):
+        FakeNode_R2.ROS_NS = int(secs * 1e9)
+        nodeP.subs[topic][1](msg)
+
+    def strP(text):
+        m = String_R2()
+        m.data = text
+        return m
+
+    for i in range(4):
+        feedP("/odom", Odom_P(-4, 0), 1 + i * 0.5)
+    for i in range(3):
+        feedP("/detections", Det2D_P([("cup", 0.9), ("person", 0.95)]), 3 + i * 0.1)
+    for i in range(3):
+        feedP("/themind/faces", strP('["Sam"]'), 4 + i * 0.6)
+    feedP("/speech/speaker", strP("Sam"), 6.0)
+    feedP("/speech/text", strP("I start at the bakery today"), 6.5)
+    feedP("/themind/said", strP('{"text": "Good luck today."}'), 7.0)
+    feedP("/speech/text", strP("good luck today"), 7.5)
+    feedP("/audio/label", strP('{"label": "doorbell", "score": 0.8}'), 8.0)
+    FakeNode_R2.ROS_NS = int(40 * 1e9)
+    for seconds, fn in nodeP.timers:
+        fn()
+    ok([t for t, _d in sentP] == ["/themind/place", "/themind/experience", "/themind/present",
+                                  "/themind/heard", "/themind/experience", "/themind/present"]
+       and sentP[0][1] == "kitchen" and json.loads(sentP[1][1])["text"] == "I saw the cup."
+       and json.loads(sentP[2][1]) == ["Sam"]
+       and json.loads(sentP[3][1]) == {"who": "Sam", "text": "I start at the bakery today"}
+       and json.loads(sentP[4][1])["text"] == "I heard a doorbell." and json.loads(sentP[5][1]) == [],
+       "a pose, a detector, a face, speech and a sound become a morning: arrived, saw, came in, "
+       "said, heard, left; and its own voice was not heard back")
+    FakeNode_R2.PARAMS = {"pose_topic": "", "detections_topic": "", "faces_topic": "",
+                          "speech_topic": "", "sounds_topic": ""}
+    nodeP2 = perception_P.Perception()
+    ok(set(nodeP2.subs) == {"/themind/place"} and not nodeP2.timers
+       and "nothing" in nodeP2.logs[-1],
+       "every input can be turned off, and then it says so")
+finally:
+    for k, v in saved_P.items():
+        if v is None:
+            sys.modules.pop(k, None)
+        else:
+            sys.modules[k] = v
+shutil.rmtree(os.path.dirname(fileZ), ignore_errors=True)
+
 print("\nall %d assertions passed" % PASS)
