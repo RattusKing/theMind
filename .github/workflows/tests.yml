@@ -37,7 +37,8 @@ jobs:
 
   ros2:
     # The ROS 2 add-on, end to end on real ROS 2: built with colcon, the
-    # bridge run beside a simulated robot, and what the mind lived checked.
+    # bridge run beside a simulated robot, then the perception adapters fed
+    # a morning in real message types, and what the mind lived checked.
     name: ROS 2 (Jazzy)
     runs-on: ubuntu-24.04
     container: ros:jazzy-ros-base
@@ -46,6 +47,11 @@ jobs:
       - name: the bridge beside a simulated robot
         shell: bash
         run: ros2/live_check.sh
+      - name: vision_msgs, for the perception adapters
+        run: apt-get update && apt-get install -y --no-install-recommends ros-jazzy-vision-msgs
+      - name: a morning through the robot's own perception, in its real message types
+        shell: bash
+        run: ros2/perception_check.sh
 
   physics:
     # Gazebo, headless and faster than real time: a robot drives from the
