@@ -54,5 +54,12 @@ wheres = [s.get("where") for s in report.get("states") or []]
 check("kitchen" in wheres and "garden" in wheres and any(
     b.get("signal") == "energy" for s in report["states"] for b in s.get("body") or []),
       "its state was published for anyone watching, as it moved and as its body changed")
-print("\n%d of %d" % (9 - len(failures), 9))
+wants = report.get("intentions") or []
+charged = by_text.get("I went back to my dock and charged.", {})
+check(len(wants) == 1 and wants[0].get("text") == "I need to charge."
+      and wants[0].get("need") == "energy" and charged.get("kind") == "did"
+      and charged.get("where") == "garden" and not mind.live("intentions"),
+      "running low, it said it needed to charge, once; the robot went, and that was lived")
+total = 10
+print("\n%d of %d" % (total - len(failures), total))
 sys.exit(1 if failures else 0)

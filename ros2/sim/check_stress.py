@@ -62,7 +62,8 @@ for path in logs:
 check(not bad, "no errors in any log" + ("" if not bad else " (%d): %s" % (len(bad), bad[0])))
 pubs = w.get("themind_publishes")
 check(isinstance(pubs, list) and not any("cmd_vel" in p for p in pubs)
-      and set(pubs) <= {"/themind/context", "/themind/reach", "/themind/state", "/rosout",
+      and set(pubs) <= {"/themind/context", "/themind/reach", "/themind/intention",
+                        "/themind/state", "/rosout",
                         "/parameter_events"},
       "it published nothing but what it offers, never a command")
 

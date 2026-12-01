@@ -1062,8 +1062,8 @@ ok("your own mind" in init["result"]["instructions"],
 names = {t["name"] for t in rpc("tools/list")["result"]["tools"]}
 ok(names == {"open_inner_context", "observe_exchange", "submit_extraction",
              "begin_thought", "submit_thought", "remember", "my_stance",
-             "reach_out", "reached_out", "lived_through"},
-   "all ten doors of the voluntary half are listed")
+             "reach_out", "reached_out", "lived_through", "want_to_do", "did_it"},
+   "all twelve doors of the voluntary half are listed")
 
 ok("INNER CONTEXT" in tcall("open_inner_context", {"message": "hey"}),
    "inner context serves over MCP")
@@ -3465,7 +3465,7 @@ mB, dB = fresh()
 ctx0 = mB.context("hello there")
 ok(not any(t in ctx0 for t in ("WHERE YOU ARE (", "HOW YOUR BODY IS", "WHAT YOU'VE LIVED")),
    "a mind never given a body has none of it: nothing new reaches its context")
-ok(mB.manifest.data["format"] == "themind/0.13", "the format is 0.13")
+ok(mB.manifest.data["format"] == "themind/0.14", "the format is 0.14")
 ok(valid_src_B({"kind": "sensed", "quote": "The door opened.", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "The door opened."}),
@@ -3695,7 +3695,7 @@ def call_W(method, path, body=None, token="tok-W", raw=None):
 ok(call_W("GET", "/api", token=None)[0] == 401 and call_W("POST", "/api/context", {}, token=None)[0] == 401,
    "without the secret, the API gives nothing")
 stW, idxW = call_W("GET", "/api")
-ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.13",
+ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.14",
    "GET /api says what it offers")
 stO, specW = call_W("GET", "/tok-W/api/openapi.json", token=None)
 ok(stO == 200 and specW["openapi"].startswith("3.") and specW["servers"][0]["url"] == baseW + "/tok-W"
@@ -4038,11 +4038,12 @@ try:
     node_R2 = bridge_R2.Bridge()
     ok(set(node_R2.subs) == {"/battery_state", "/themind/body", "/themind/place",
                              "/themind/present", "/themind/experience", "/themind/heard",
-                             "/themind/said"}
+                             "/themind/said", "/themind/acted"}
        and node_R2.subs["/battery_state"][0] is Battery_R2
-       and set(node_R2.pubs) == {"/themind/context", "/themind/reach", "/themind/state"}
-       and len(node_R2.timers) == 3 and node_R2.server is None,
-       "the node listens to the robot's senses, offers three things back, and commands nothing")
+       and set(node_R2.pubs) == {"/themind/context", "/themind/reach", "/themind/intention",
+                                 "/themind/state"}
+       and len(node_R2.timers) == 4 and node_R2.server is None,
+       "the node listens to the robot's senses, offers four things back, and commands nothing")
 
     def deliver_R2(topic, data):
         kind, fn = node_R2.subs[topic]
@@ -4076,9 +4077,18 @@ try:
     states_R2 = [json.loads(d) for t, d in sent_R2 if t == "/themind/state"]
     ok(states_R2 and states_R2[-1]["where"] == "porch" and states_R2[-1]["present"] == ["Ana"],
        "now and then it says how it is, for anyone watching")
+    wants_R2 = [json.loads(d) for t, d in sent_R2 if t == "/themind/intention"]
+    ok(len(wants_R2) == 1 and wants_R2[0]["text"] == "I need to charge."
+       and states_R2[-1]["would_like"]["id"] == wants_R2[0]["id"],
+       "a body running low says what it needs, once, and it shows in how it is")
+    node_R2._on_intend()
+    deliver_R2("/themind/acted", json.dumps({"id": wants_R2[0]["id"], "outcome": "declined"}))
+    ok(len([t for t, d in sent_R2 if t == "/themind/intention"]) == 1
+       and Mind(dB2).intend() is None,
+       "…and what the robot answers is what comes of it")
     FakeNode_R2.PARAMS = {"mind": dB2, "api_port": 0}
     node_R3 = bridge_R2.Bridge()
-    ok(len(node_R3.timers) == 2 and node_R3.mind.llm is None,
+    ok(len(node_R3.timers) == 3 and node_R3.mind.llm is None,
        "without a model it still lives through everything, and its thinking waits for one")
 
     # simulated time: a simulation running fast must not leave the mind on the wall clock
@@ -4124,5 +4134,228 @@ ok("<build_type>ament_python</build_type>" in pkgxml_R2 and "<exec_depend>rclpy<
 for d in (dS2b, dRR, dB2):
     shutil.rmtree(d, ignore_errors=True)
 
+
+# ── 42. wanting to do something: offers to whatever drives the body (0.14) ───
+print("wanting to do something")
+from themind.cognition import intend as intend_I
+from themind import show as show_I
+from themind.store import Jsonl as Jsonl_I
+import re as re_I
+
+
+def arch_I(d):
+    return Jsonl_I(os.path.join(d, "archive", "intentions.jsonl"), validate=False).load()
+
+
+mI0, dI0 = fresh(llm=lambda s, u, m: "WANT: I want to go somewhere. | KIND: go | TARGET: x | ROOTS: y")
+for _ in range(4):
+    mI0.observe("tell me about the harbor", "It was busy.")
+ok(not intend_I.has_body(mI0) and mI0.intend() is None and mI0.intending() == []
+   and not intend_I.due(mI0, mI0.manifest.state)
+   and "WHAT YOU'D LIKE TO DO" not in mI0.context("what would you like to do?"),
+   "a mind never given a body wants nothing done with one")
+ok(mI0.acted("in_nothing", "done") is False, "and there is nothing to answer for")
+
+# needs: straight from the body, at any stage, first, and met when it comes back
+mI, dI = fresh()
+mI.experience("I arrived at the garden.", kind="arrived", where="garden", at=hours_ago_B(6))
+mI.experience("Frost on the garden path.", kind="saw", where="garden", at=hours_ago_B(6))
+mI.experience("I saw the kettle.", kind="saw", where="kitchen", at=hours_ago_B(3))
+mI.experience("The kettle whistled.", kind="heard", where="kitchen", entities=["kettle"],
+              at=hours_ago_B(3))
+mI.experience("Rain on the window.", kind="heard", where="kitchen")
+ok(mI.stage()["stage"] == 0 and mI.intend() is None and not intend_I.due(mI, mI.manifest.state),
+   "a body newly met forms no wants of its own yet: those open with the stage")
+mI.sense_body({"energy": 0.1})
+needI = mI.intend()
+ok(needI and needI["text"] == "I need to charge." and needI["need"] == "energy"
+   and needI["kind"] == "rest" and needI["id"].startswith("in_"),
+   "a body running low says what it needs, even at the very start")
+recNeed = mI.live("intentions")[0]
+ok(recNeed["src"]["kind"] == "record" and recNeed["src"]["ref"] == mI.live("experiences")[-1]["id"]
+   and mI.live("experiences")[-1]["text"] == "My energy ran very low.",
+   "the need is rooted in the moment the body felt it")
+mI.sense_body({"energy": 0.08})
+ok(len(mI.live("intentions")) == 1, "staying low is one need, not a stream of them")
+ctxI = mI.context("hey")
+ok("WHAT YOU'D LIKE TO DO" in ctxI and "- I need to charge." in ctxI
+   and "you cannot move yourself" in ctxI and "never insist" in ctxI,
+   "what it would like to do reaches its context, as its own, waiting on whoever drives the body")
+mI.sense_body({"energy": 0.9})
+ok(mI.intend() is None and [a.get("retired") for a in arch_I(dI)] == ["met"],
+   "when the body comes back, the need is met and goes")
+
+# wants of its own: rooted, about places and things it knows, never about a person
+mI.manifest.state["stage"] = 1
+mI.manifest.save()
+mI.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+ownI = {x["text"]: x["id"] for x in mI.live("experiences")}
+idsI = set(ownI.values())
+targetsI = ["garden", "kitchen", "kettle"]
+spotI = mI.place()
+ok(spotI and spotI["name"] == "kitchen", "it is in the kitchen")
+
+
+def store_I(line):
+    return intend_I._store(mI, line, idsI, targetsI, mI.place())
+
+
+ok(not store_I("WANT: I'd like to go back to the garden. | KIND: go | TARGET: garden | ROOTS: r_made_up")
+   and not store_I("WANT: I'd like to go back to the garden. | KIND: go | TARGET: garden | ROOTS: "),
+   "a want that names nothing it holds is not kept: rooted or nothing")
+ok(not store_I("WANT: I want to go to the moon. | KIND: go | TARGET: moon | ROOTS: "
+               + ownI["Frost on the garden path."]),
+   "it only wants to go where it has been, or look at what it has met")
+ok(not store_I("WANT: I want to go to the kitchen again. | KIND: go | TARGET: kitchen | ROOTS: "
+               + ownI["Rain on the window."]),
+   "never to go where it already is")
+ok(not store_I("WANT: I want to follow them to the garden. | KIND: go | TARGET: garden | ROOTS: "
+               + ownI["Frost on the garden path."])
+   and not store_I("WANT: I'd like to go to the garden with Sam. | KIND: go | TARGET: garden | "
+                   "ROOTS: " + ownI["Frost on the garden path."])
+   and not store_I("WANT: I'd like to watch them in the kitchen. | KIND: look | TARGET: kitchen | "
+                   "ROOTS: " + ownI["Rain on the window."]),
+   "never toward a person: not following, not watching, not anyone by name")
+ok(not store_I("WANT: The robot wants to go to the garden. | KIND: go | TARGET: garden | ROOTS: "
+               + ownI["Frost on the garden path."])
+   and not store_I("WANT: I'd like to fly to the garden. | KIND: fly | TARGET: garden | ROOTS: "
+                   + ownI["Frost on the garden path."])
+   and not store_I("WANT: I'd like to go out. | KIND: go | TARGET: garden | ROOTS: "
+                   + ownI["Frost on the garden path."]),
+   "in its own voice, of a kind it knows, and about what it names")
+ok(not store_I("WANT: I want to go to the garden; it's been so long. | KIND: go | TARGET: garden "
+               "| ROOTS: " + ownI["Frost on the garden path."]),
+   "never a tug: the words refused in speaking first are refused here")
+
+calls_I = []
+
+
+def llm_I(system, user, max_tokens):
+    calls_I.append((system, user))
+    return ("WANT: I'd like to go back to the garden; the frost was on the path this morning. "
+            "| KIND: go | TARGET: garden | ROOTS: %s\n"
+            "WANT: I want to look at the kettle again. | KIND: look | TARGET: kettle | ROOTS: %s\n"
+            "WANT: I want to find Sam. | KIND: go | TARGET: garden | ROOTS: %s"
+            % (ownI["Frost on the garden path."], ownI["The kettle whistled."],
+               ownI["Frost on the garden path."]))
+
+
+mI.llm = llm_I
+ok(intend_I.due(mI, mI.manifest.state), "with a body, its stage, and new moments, it is due")
+ledger_I = len(mI.ledger.load())
+intend_I.run(mI)
+ok(len(calls_I) == 1 and len(mI.ledger.load()) == ledger_I + 1
+   and mI.ledger.load()[-1]["purpose"] == "intend",
+   "one call to the model, ledgered, for the whole pass")
+ok("garden" in calls_I[0][1] and "kettle" in calls_I[0][1] and "WHERE YOU ARE: kitchen" in calls_I[0][1]
+   and "Sam" not in calls_I[0][1].split("THINGS YOU HAVE MET:")[1].split("\n\n")[0],
+   "it is shown the places it knows and the things it has met, never people as things")
+wantsI = mI.intending()
+ok([w["kind"] for w in wantsI] == ["go", "look"] and wantsI[0]["target"] == "garden"
+   and wantsI[1]["target"] == "kettle" and all(w["expires"] > now_iso() for w in wantsI),
+   "what it would like to do is kept, with what it is about and until when; the rest is dropped")
+ok(not intend_I.due(mI, mI.manifest.state), "and it does not wonder again straight away")
+ok("would like to: I'd like to go back to the garden" in show_I.render(show_I.report(mI)),
+   "show says what it would like to do")
+outsI = Mind(dI).intending()
+ok([w["id"] for w in outsI] == [w["id"] for w in wantsI], "another door on the folder sees the same")
+
+# what the body did with it
+goI = wantsI[0]
+ok(mI.acted(goI["id"], "done"), "the body went")
+lastI = mI.live("experiences")[-1]
+ok(lastI["text"] == "I did what I wanted to: go back to the garden." and lastI["kind"] == "did"
+   and lastI["where"] == "garden" and mI.place()["name"] == "garden",
+   "done is something it lived, and going somewhere takes it there")
+ok(mI.acted(goI["id"], "done") is False and mI.acted(wantsI[1]["id"], "maybe") is False,
+   "settled once; and only done, declined or failed")
+lookI = wantsI[1]
+ok(mI.acted(lookI["id"], "failed", "The kettle was not on the counter."), "the body tried")
+ok(mI.live("experiences")[-1]["text"] == "The kettle was not on the counter."
+   and mI.live("experiences")[-1]["where"] == "garden",
+   "failing is lived too, in the body's own words")
+mI.stores["intentions"].append(make_record("in", {"kind": "inference",
+                                                   "ref": ownI["Rain on the window."]},
+                                           salience=0.5, text="I want to look at the kettle.",
+                                           kind="look", target="kettle",
+                                           roots=[ownI["Rain on the window."]],
+                                           expires=intend_I._expires("look")))
+declI = mI.intend()["id"]
+ok(mI.acted(declI, "declined") and mI.intend() is None, "declined is let go")
+ok(not store_I("WANT: I want to look at the kettle once more. | KIND: look | TARGET: kettle | "
+               "ROOTS: " + ownI["The kettle whistled."]),
+   "and what was declined is not wanted again for a while")
+ok(sorted(a.get("retired") for a in arch_I(dI)) == ["declined", "done", "failed", "met"],
+   "nothing is deleted: each want ends in the archive, with what came of it")
+mI.stores["intentions"].append(make_record("in", {"kind": "inference",
+                                                   "ref": ownI["Rain on the window."]},
+                                           salience=0.5, text="I'd like to go to the kitchen.",
+                                           kind="go", target="kitchen",
+                                           roots=[ownI["Rain on the window."]],
+                                           expires="2001-01-01T00:00:00Z"))
+ok(mI.intend() is None and arch_I(dI)[-1].get("retired") == "expired",
+   "a want that waited too long expires")
+mI.sense_body({"heat": 0.95})
+mI.manifest.settings["intend"] = False
+mI.manifest.save()
+ok(mI.intend() is None and not intend_I.due(mI, mI.manifest.state)
+   and "WHAT YOU'D LIKE TO DO" not in mI.context("hey"),
+   "the host can turn it off, needs and all")
+mI.manifest.settings["intend"] = True
+mI.manifest.save()
+ok(mI.intend()["text"] == "I need to rest and cool down.", "and back on")
+
+# the doors: the web API, MCP, and the robot
+apiI = api_W.MindAPI(mI, mcp_W.MindMCP(mI))
+offI = apiI.intend({}, "")
+ok(offI["intend"]["need"] == "heat" and offI["all"][0]["id"] == offI["intend"]["id"],
+   "GET /api/intend: what it would like to do")
+try:
+    apiI.acted({"id": offI["intend"]["id"], "outcome": "whatever"}, "")
+    badI = False
+except api_W.APIError as e:
+    badI = e.status == 400
+ok(badI and apiI.acted({"id": offI["intend"]["id"], "outcome": "declined"}, "")["ok"]
+   and apiI.acted({"id": "in_none", "outcome": "done"}, "")["ok"] is False,
+   "POST /api/acted: done, declined or failed, and nothing else")
+coreI = mcp_W.MindMCP(mI)
+mI.sense_body({"strain": 0.95})
+
+
+def tool_I(name, args):
+    return coreI._call_tool(name, args)["content"][0]["text"]
+
+
+wantTxt = tool_I("want_to_do", {})
+idI = re_I.search(r"id (in_[A-Za-z0-9_]+)", wantTxt).group(1)
+ok("I need to stop and rest for a while." in wantTxt and "cannot move yourself" in wantTxt,
+   "over MCP, the agent is told what it would like to do, and that the body decides")
+ok("Lived" in tool_I("did_it", {"id": idI, "outcome": "done"})
+   and "no such want" in tool_I("did_it", {"id": idI, "outcome": "done"})
+   and "outcome must be" in tool_I("did_it", {"id": idI, "outcome": "x"}),
+   "and tells the mind what came of it")
+ok("nothing you particularly want" in tool_I("want_to_do", {}), "nothing waiting, nothing offered")
+
+snI = senses_R2.Senses(mI)
+snI.battery(0.05)
+wI = snI.intention()
+ok(wI and wI["text"] == "I need to charge." and snI.intention() is None
+   and snI.state()["would_like"]["id"] == wI["id"],
+   "the robot is offered a want once, and can always see it in how the mind is")
+mI.stores["intentions"].append(make_record("in", {"kind": "inference",
+                                                   "ref": ownI["Frost on the garden path."]},
+                                           salience=0.5, text="I'd like to go to the kitchen.",
+                                           kind="go", target="kitchen",
+                                           roots=[ownI["Frost on the garden path."]],
+                                           expires=intend_I._expires("go")))
+ok(snI.acted(json.dumps({"id": wI["id"], "outcome": "declined"})), "the robot declines")
+w2I = snI.intention()
+ok(w2I and w2I["target"] == "kitchen" and snI.acted('{"id": "%s", "outcome": "done"}' % w2I["id"])
+   and snI.where == "kitchen" and snI.place("kitchen") is None,
+   "going somewhere it wanted to is the arrival: the place topic saying so is not a second one")
+ok(snI.acted('{"id": "in_none", "outcome": "done"}') is False and snI.acted("done") is False
+   and snI.acted('{"broken') is False, "an answer to nothing changes nothing")
+for d in (dI0, dI):
+    shutil.rmtree(d, ignore_errors=True)
 
 print("\nall %d assertions passed" % PASS)

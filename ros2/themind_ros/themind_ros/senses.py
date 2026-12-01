@@ -9,7 +9,8 @@ node around it.
 The same contracts as the rest of theMind hold here:
 - It is told, never guesses. A speaker nobody names is the person the mind
   usually talks with, and a reading it cannot read is ignored, not imagined.
-- It never moves anything. Nothing here publishes a command to the body.
+- It never moves anything. Nothing here publishes a command to the body; what
+  it would like to do is an offer, and the robot decides.
 - What happened around someone stays with the people who were there: every
   moment carries who was in the room when it happened.
 """
@@ -79,6 +80,7 @@ class Senses:
         self.present = []
         self.heard = None      # (who, text): said to it, waiting for its reply
         self.offered = None    # the reach-out last offered, by id
+        self.wanted = None     # the intention last offered
         self.out_of_100 = False   # this battery counts its percentage to 100
 
     def _source(self, topic):
@@ -209,10 +211,42 @@ class Senses:
         self.offered = r["id"]
         return dict(r, who=who)
 
+    # ── wanting ──────────────────────────────────────────────────────────────
+    def intention(self):
+        """Something it would like to do with its body, as {"id", "text",
+        "kind", "target", "need", "expires"}: once per offer. Only an offer:
+        whatever drives the robot decides, and says what came of it."""
+        w = self.mind.intend()
+        if not w or (self.wanted and w["id"] == self.wanted["id"]):
+            return None
+        self.wanted = w
+        return w
+
+    def acted(self, text):
+        """What came of a want: {"id", "outcome": done|declined|failed, "note"}.
+        Done is lived; declined is let go; failed is lived as trying."""
+        data = _payload(text)
+        if not data or not isinstance(data.get("id"), str):
+            return False
+        outcome = data.get("outcome")
+        note = data.get("note") if isinstance(data.get("note"), str) else None
+        if not self.mind.acted(data["id"], outcome, note):
+            return False
+        w = self.wanted if self.wanted and self.wanted["id"] == data["id"] else None
+        if w and outcome == "done" and w.get("kind") == "go" and w.get("target"):
+            self.where = w["target"]   # it went there: the arrival is already lived
+        if w:
+            self.wanted = None
+        return True
+
     def state(self):
-        """How it is, for anyone watching: where, who, its body, its stage."""
+        """How it is, for anyone watching: where, who, its body, its stage,
+        and what it would like to do, if anything."""
         spot = self.mind.place()
+        w = self.mind.intend()
         return {"where": (spot or {}).get("name") or self.where, "present": list(self.present),
                 "body": [{"signal": n.replace("body ", "", 1), "level": lv, "note": note}
                          for n, lv, note in self.mind.sense_body({})],
-                "stage": self.mind.stage().get("name")}
+                "stage": self.mind.stage().get("name"),
+                "would_like": {k: w.get(k) for k in ("id", "text", "kind", "target")}
+                if w else None}

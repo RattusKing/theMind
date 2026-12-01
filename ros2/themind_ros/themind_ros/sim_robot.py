@@ -3,8 +3,9 @@
     ros2 run themind_ros sim_robot
 
 It does what a real robot's own nodes would: reports its battery, where it
-is and who is in the room, says what happens, and holds one conversation,
-waiting for the mind's context before it answers. Its replies are scripted;
+is and who is in the room, says what happens, holds one conversation,
+waiting for the mind's context before it answers, and when the mind says it
+needs to charge, goes and does (or says it did). Its replies are scripted;
 a real robot's would come from its own model, with the context added to its
 system prompt. With `-p report:=/path/file.json` it writes down what it got
 back, so the bridge can be checked end to end.
@@ -32,10 +33,11 @@ MORNING = [
                                   "source": "camera"}),
     (8.0, "battery", 0.12),
     (9.0, "/themind/present", []),
-    (10.0, "battery", 0.95),
+    (11.0, "battery", 0.95),
 ]
 REPLY = "Good luck at the bakery today. You'll be great."
-DONE_AT = 12.0
+CHARGED = "I went back to my dock and charged."
+DONE_AT = 13.0
 
 
 class SimRobot(Node):
@@ -48,7 +50,9 @@ class SimRobot(Node):
         self.said = self.create_publisher(String, "/themind/said", 10)
         self.create_subscription(String, "/themind/context", self._on_context, 10)
         self.create_subscription(String, "/themind/state", self._on_state, 10)
-        self.got = {"context": None, "states": [], "replied": False}
+        self.create_subscription(String, "/themind/intention", self._on_intention, 10)
+        self._pub("/themind/acted")
+        self.got = {"context": None, "states": [], "replied": False, "intentions": []}
         for _at, topic, _payload in MORNING:
             if topic != "battery":
                 self._pub(topic)
@@ -96,6 +100,21 @@ class SimRobot(Node):
         self.said.publish(reply)
         self.got["replied"] = True
         self.get_logger().info("answered %s, with the mind's context in hand" % data.get("who"))
+
+    def _on_intention(self, msg):
+        # The robot's own behavior decides what to do with a want. This one
+        # goes to charge when the mind needs to, and says so; anything else
+        # it lets go.
+        data = json.loads(msg.data)
+        self.got["intentions"].append(data)
+        out = String()
+        if data.get("need") == "energy":
+            out.data = json.dumps({"id": data["id"], "outcome": "done", "note": CHARGED})
+        else:
+            out.data = json.dumps({"id": data["id"], "outcome": "declined"})
+        self._pub("/themind/acted").publish(out)
+        self.get_logger().info("it wanted: %s (%s)" % (data.get("text"), "done" if data.get(
+            "need") == "energy" else "declined"))
 
     def _on_state(self, msg):
         self.got["states"].append(json.loads(msg.data))

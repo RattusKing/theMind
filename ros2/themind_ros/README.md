@@ -6,8 +6,9 @@ where it is, who is in the room, what happens, what is said to it) and turns
 it into what its mind lives through. It is tested on ROS 2 Jazzy.
 
 **It never commands anything.** Nothing it publishes moves the robot. It offers
-context to your robot's own dialogue, and says when there is something the mind
-would bring up first. What the robot does stays your code's.
+context to your robot's own dialogue, says when there is something the mind
+would bring up first, and says what it would like to do with its body. What
+the robot does stays your code's.
 
 ## Install
 
@@ -63,6 +64,7 @@ All `std_msgs/String` except the battery.
 | `/themind/experience` | a moment: `The kettle whistled.`, or `{"text", "kind", "where", "with", "source", "intensity"}` |
 | `/themind/heard` | what someone said to it: plain words, or `{"who": "Sam", "text": "..."}` |
 | `/themind/said` | what it said aloud: plain words, or `{"text": "...", "reach_id": "..."}` |
+| `/themind/acted` | what came of something it wanted: `{"id": "...", "outcome": "done"}` (or `declined`, or `failed`), with an optional `note` in the body's own words |
 
 Moments are tagged with where it is and who is there, unless they say
 otherwise. A moment that says where it happened tells the bridge where the
@@ -76,7 +78,31 @@ there.
 | --- | --- | --- |
 | `/themind/context` | after something is heard | `{"who", "heard", "context"}`: add `context` to your dialogue's system prompt before it answers |
 | `/themind/reach` | when there is exactly one person in the room and something real to raise | `{"id", "text", "kind", "who", "messages"}`: say it if you choose, then publish what you said on `/themind/said` with its `reach_id` |
-| `/themind/state` | every few seconds | `{"where", "present", "body", "stage"}` |
+| `/themind/intention` | once per offer, checked every few seconds | `{"id", "text", "kind", "target", "need", "expires"}`: something it would like to do. Do it if you choose, then answer on `/themind/acted` |
+| `/themind/state` | every few seconds | `{"where", "present", "body", "stage", "would_like"}` |
+
+## What it would like to do
+
+A mind with a body comes to want things to do with it, and the bridge offers
+them on `/themind/intention`:
+
+```json
+{"id": "in_…", "kind": "go", "target": "garden", "need": null,
+ "text": "I'd like to go back to the garden; the frost was on the path this morning."}
+```
+
+`kind` is `go` (to a place it has been, by the name your `/themind/place`
+gave it), `look` (at a thing it has met), `rest`, or `do`. Its body's needs
+come first and from day one: a battery running low offers `"I need to
+charge."` with `"need": "energy"`, and it goes away by itself once the
+battery comes back. Wants of its own start once it has grown a little.
+
+It is only an offer. Your behavior tree, state machine or navigation stack
+decides, and answers on `/themind/acted`: `done` becomes something it did (a
+`go` that was done takes it to its target, so the place topic saying so
+afterwards is not a second arrival), `failed` is lived as trying, and
+`declined` is let go and not offered again for a while. A want is never about
+a person: it never asks to find, follow or watch anyone.
 
 ## The conversation loop
 
@@ -99,6 +125,7 @@ there.
 | `model_base_url`, `model` | | an OpenAI-compatible endpoint it may think with |
 | `think_seconds` | `300` | its heartbeat: one owed thought this often, when it has a model |
 | `reach_seconds` | `60` | how often it checks for something to bring up first |
+| `intend_seconds` | `10` | how often it checks for something it would like to do |
 | `state_seconds` | `10` | how often it publishes its state |
 | `battery_topic` | `/battery_state` | where your battery reports |
 

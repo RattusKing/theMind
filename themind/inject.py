@@ -166,6 +166,16 @@ def build_blocks(mind, incoming_text=None, who=None):
                               "and how you are; say it plainly if it matters, never as a "
                               "complaint or a claim on them):",
                               ["- " + n for _s, _l, n in aches if n]), False))
+    try:
+        from .cognition import intend
+        wants = intend.offerable(mind)[:2]
+    except Exception:
+        wants = []
+    if wants:
+        blocks.append((_block("WHAT YOU'D LIKE TO DO (yours — you may say so if it fits; you "
+                              "cannot move yourself, so it waits on whoever drives your body, "
+                              "and you never insist):",
+                              ["- " + w.get("text", "") for w in wants]), False))
 
     story = mind.story_doc.load(default={})
     cur_s = (story.get("current") or {}).get("text") if isinstance(story.get("current"), dict) else None

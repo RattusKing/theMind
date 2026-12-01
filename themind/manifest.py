@@ -8,7 +8,7 @@ import os
 from .envelope import now_iso
 from .store import JsonDoc
 
-FORMAT = "themind/0.13"
+FORMAT = "themind/0.14"
 
 
 class Manifest:
@@ -44,6 +44,7 @@ class Manifest:
         st.setdefault("last_interest", None)
         st.setdefault("last_reach", None)
         st.setdefault("last_lived", None)
+        st.setdefault("last_intend", None)
         self.data = data
         self.persist = persist
         if persist:
