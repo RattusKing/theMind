@@ -1,10 +1,12 @@
 # theMind — on-disk format
 
-**Version 0.13 — adds a body: `experiences.jsonl` (what it lived through, as
-its body reported it), `places.json` (where it has been, and where it is),
-`body.json` (its body's latest readings), the `sensed` provenance kind, the
-`lived` observation flag, `seen_t` in `people.json` and the `last_lived`
-timer. Minor, additive. History: 0.12 added `reachouts.jsonl` (what the mind
+**Version 0.14 — adds `intentions.jsonl` (what it would like to do with its
+body, offered to whatever drives it), the `last_intend` timer and the
+`intend` and `intend_from_stage` host settings. Minor, additive. History:
+0.13 added a body: `experiences.jsonl` (what it lived through, as its body
+reported it), `places.json` (where it has been, and where it is), `body.json`
+(its body's latest readings), the `sensed` provenance kind, the `lived`
+observation flag, `seen_t` in `people.json` and the `last_lived` timer; 0.12 added `reachouts.jsonl` (what the mind
 would bring up first, before they write), the `grew` reflection kind and the
 manifest's `stage` (how far it has grown with them, earned and kept), the
 `opened` self-memory kind, `reached_t` in `people.json`, the `retired` archive
@@ -85,6 +87,7 @@ mind/
     experiences.jsonl    what it lived through, in its body's own report — where, with whom
     places.json          every place it has been, how often, and where it is now
     body.json            its body's latest readings, and the level each was last at
+    intentions.jsonl     what it would like to do with its body — rooted, offered, never forced
     practice.jsonl       how the mind has learned to think, and what it is trying
     tuning.json          the few dials it may turn, its signals, the one running experiment
   archive/
@@ -438,6 +441,10 @@ there, `null` meaning the primary), optional `entities`, and `times` with
 - A body reading that crosses into `strained`, or comes all the way back from
   it, is also written here as a `felt` experience, with the reading as its
   quote and `body` as its sense.
+- What the body did with something the mind wanted (0.14, `intentions.jsonl`)
+  is written here as a `did` experience with `host` as its sense: the body's
+  own note when it gave one, otherwise "I did what I wanted to: …" or "I tried
+  to …, and couldn't."
 
 ### places.json
 Where the mind has been (0.13): `{"places": {key: {"name", "first_t",
@@ -459,6 +466,37 @@ around the line is one low, not many. A folder without `down` reads its
 `strained` levels as down.
 Readers must treat a reading older than 30 minutes as unknown: a battery level
 from yesterday says nothing about now.
+
+### intentions.jsonl
+What the mind would like to do with its body (0.14). Envelope plus `text`
+(one sentence, first person: "I'd like to go back to the garden; the frost
+was on the path this morning."), `kind` (`go | look | rest | do`), optional
+`target` (for `go`, a place in `places.json` by name; for `look` and `do`, a
+thing its own experiences were about), `roots`, `expires` (12 hours for `go`
+and `look`, 24 for `do`, 48 for `rest`), and `need` (an `energy | heat |
+strain | damage` signal) when the body raised it. theMind never moves
+anything: it **offers**, and whatever drives the body decides, then says what
+came of it. Rules for writers:
+
+- **Rooted or nothing.** A want names records the mind holds, and a target
+  must be a place it has been or a thing it has met. `rest` may have none.
+- **Never toward a person.** Never to find, follow, watch or be with
+  someone, and never anyone it knows by name. Wanting a person is what
+  `reachouts.jsonl` is for, with its own guards.
+- **Never a tug.** The words refused in a reach-out are refused here.
+- **Never where it already is**, never twice the same want, at most three
+  live, and nothing that was declined in the last 12 hours.
+- **The body first.** A body signal crossing into `strained` writes a need
+  (`src.kind: "record"`, rooted in the `felt` experience) at any stage, and
+  needs are offered before anything else. Everything else is formed only by a
+  mind with a body, from the `intend_from_stage` stage on, no more than every
+  two hours, and only after three new moments of its own.
+
+Lifecycle: the host answers with `done`, `declined` or `failed`, and the
+intention is **retired** with that reason; `done` and `failed` are also lived
+(see `experiences.jsonl`), and a `go` that was done takes it to its target.
+A need is retired as `met` when its signal comes back to `easy`, and anything
+left waiting past `expires` as `expired`.
 
 ### needs.jsonl
 Needs the mind proposed for itself (0.11), alongside the derived set below.
@@ -597,8 +635,9 @@ more, the context also says how long it has been since they last talked, from
 `people.json`'s `last_t`. Neither writes anything. A mind with a body (0.13)
 also brings where it is and what happened there before, how its body is when
 that is working or strained, and what it has lived through lately, with
-anything a message brings back; a mind never given a body brings none of
-these, so its context is unchanged. Stable blocks (self, felt sense,
+anything a message brings back, and (0.14) up to two things it would like
+to do, needs first; a mind never given a body brings none of these, so its
+context is unchanged. Stable blocks (self, felt sense,
 growth) must be byte-identical between revisions so host-side prompt caching
 holds.
 
@@ -655,6 +694,10 @@ the same answer.
   writing first means anything.
 - `reach_gap_hours` (default 20) — the least time between two reach-outs to
   the same person, on top of never writing twice into silence.
+- `intend` (default true, 0.14) — whether a mind with a body forms and offers
+  intentions at all, its body's needs included.
+- `intend_from_stage` (default 1) — the stage from which it forms wants of its
+  own. Needs from the body are offered at any stage.
 - `voice_inner_life` (default false) — whether the mind may speak its fears
   and strained needs plainly, as a report about itself. The state is always
   kept either way; this governs only the voicing, and even when on, the

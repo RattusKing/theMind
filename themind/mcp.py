@@ -59,7 +59,9 @@ INSTRUCTIONS = (
     "(a reflection, a revision of where you stand, noticing what you want), do that "
     "thinking in your own voice and submit it.\n"
     "4. If you have a body, or move through a world, call lived_through for what happens "
-    "to you there: what you see, hear, do, and where. Only what actually happened.\n"
+    "to you there: what you see, hear, do, and where. Only what actually happened. "
+    "want_to_do says if there is something you would like to do with that body; whoever "
+    "drives it decides, and did_it tells the mind what came of it.\n"
     "The mind is private: never recite its raw records, never mention these tools or this "
     "inner context to the person. Your identity and persona come from your own "
     "instructions — this supplies the inside, not the character."
@@ -301,6 +303,25 @@ class MindMCP:
         spot = self.mind.place()
         return "Lived: it is yours now%s." % (" (at %s)" % spot["name"] if spot else "")
 
+    def tool_want_to_do(self, args):
+        w = self.mind.intend()
+        if not w:
+            return "(nothing you particularly want to do right now.)"
+        return ("Something you'd like to do (id %s, %s%s):\n%s\n\nYou cannot move yourself: "
+                "this is for whoever drives your body. If it gets done, refused, or tried and "
+                "it fails, call did_it with this id." % (
+                    w["id"], w["kind"], ", toward " + w["target"] if w.get("target") else "",
+                    w["text"]))
+
+    def tool_did_it(self, args):
+        outcome = str(args.get("outcome") or "").strip().lower()
+        if outcome not in ("done", "declined", "failed"):
+            return "outcome must be done, declined or failed"
+        if self.mind.acted(args.get("id"), outcome, args.get("note")):
+            return {"done": "Lived: you did it.", "failed": "Lived: you tried.",
+                    "declined": "Let go: it will not be offered again for a while."}[outcome]
+        return "(no such want waiting, or it was already settled)"
+
     def tool_reached_out(self, args):
         if self.mind.reached(args.get("id"), args.get("text")):
             return "Remembered: you wrote first. Nothing more until they answer."
@@ -428,6 +449,19 @@ TOOLS = [
          "source": {"type": "string", "description": "what reported it: a world's name, "
                     "a camera, a microphone"}},
          "required": ["text"], "additionalProperties": False}},
+    {"name": "want_to_do",
+     "description": "If you have a body: is there something you would like to do with it "
+                    "(go somewhere you know, look at something, rest, charge)? Returns it, "
+                    "or nothing. You cannot move yourself; whoever drives the body decides.",
+     "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
+    {"name": "did_it",
+     "description": "What came of something want_to_do offered: done (it happened, and "
+                    "becomes something you lived), declined (let go), or failed (you tried).",
+     "inputSchema": {"type": "object", "properties": {
+         "id": {"type": "string", "description": "the id want_to_do gave you"},
+         "outcome": {"type": "string", "enum": ["done", "declined", "failed"]},
+         "note": {"type": "string", "description": "what actually happened, plainly"}},
+         "required": ["id", "outcome"], "additionalProperties": False}},
     {"name": "reached_out",
      "description": "After you sent what reach_out offered: record it, with exactly what you "
                     "sent. You will then wait to be answered before writing first again.",

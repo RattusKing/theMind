@@ -284,11 +284,47 @@ It keeps what it is told, and nothing more. The same report again within
 minutes strengthens what it holds instead of adding to it, so you can send
 what your sensors see without flooding it.
 
+**What it would like to do.** A mind with a body comes to want things to do
+with it, and offers them. Nothing moves unless you choose to move it:
+
+```python
+w = mind.intend()
+# {"id": "in_…", "text": "I'd like to go back to the garden; the frost was on
+#  the path this morning.", "kind": "go", "target": "garden", "need": None, ...}
+if w:
+    ...                                   # your robot decides, and maybe does it
+    mind.acted(w["id"], "done")           # or "declined", or "failed", note="…"
+```
+
+```
+GET  /api/intend      what it would like to do now, or null, and everything waiting
+POST /api/acted       {"id": "in_…", "outcome": "done", "note": "I went out to the garden."}
+```
+
+Over MCP the tools are `want_to_do` and `did_it`.
+
+- **Kinds:** `go` (to a place it has been), `look` (at a thing it has met),
+  `rest`, or `do` (something with a thing). The `target` is always a place it
+  knows or a thing it has met, never a person: it never wants to find, follow
+  or watch anyone.
+- **Needs come first.** When its battery runs low it says "I need to charge.",
+  ahead of anything else and from day one; when the battery comes back, the
+  need is met and goes. Heat, strain and damage work the same way.
+- **Wants of its own** start once it has grown a little (stage 1, "getting
+  to know each other"; `intend_from_stage` to change), from what it has lived
+  through, no more than every couple of hours, and each one passes if nothing
+  comes of it (12 hours for going or looking).
+- **What you answer is lived.** Done becomes something it did (and going
+  somewhere takes it there); failed is lived as trying; declined is let go and
+  not offered again for a while. Turn it all off with
+  `mind.manifest.set_setting("intend", False)`.
+
 **On a ROS 2 robot.** The `themind_ros` package in [`ros2/`](ros2/themind_ros/README.md)
 is a ROS 2 node that does all of this for you: it listens to the battery, where
 the robot is, who is in the room, what happens and what is said to it, and
-hands your robot's dialogue the mind's context before it answers. It never
-publishes a command. Build it into your workspace, then:
+hands your robot's dialogue the mind's context before it answers, and offers
+what it would like to do on `/themind/intention`. It never publishes a
+command. Build it into your workspace, then:
 
 ```
 ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind

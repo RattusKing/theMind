@@ -160,7 +160,13 @@ give it.
   (energy, heat, strain, damage) the way it already feels its own thinking.
   Lived through often enough, those moments become things it has noticed
   itself. What happened around someone stays with the people who were there.
-  And theMind never moves anything: the body is yours to drive.
+- **Wants it can act on.** Given a body, it comes to want things to do with
+  it: "I'd like to go back to the garden; the frost was on the path this
+  morning." "I need to charge." Each is rooted in what it lived through, about
+  a place it has been or a thing it has met, and never about going after a
+  person. Its body's needs come first, from day one; wants of its own open as
+  it grows. theMind never moves anything: it offers, the body is yours to
+  drive, and whatever you did (or didn't) becomes part of what it lived.
 - **Many people, one mind.** Tell it who is speaking and it keeps each relationship
   distinct — a felt sense of *you* and a separate one of your sister, memories that
   never cross, and a rule it holds hard: what one person tells it is never recited
@@ -284,13 +290,19 @@ mind.experience("Sam walked into the kitchen", kind="saw", where="kitchen",
                 present=["Sam"], source="camera")
 mind.sense_body({"battery": 0.14, "heat": 0.4})
 mind.step()     # on your own heartbeat: the thinking it owes, including making sense of its day
+
+w = mind.intend()   # {"id", "text": "I need to charge.", "kind": "rest", ...} or None
+# your robot decides; then tell the mind what came of it
+mind.acted(w["id"], "done")   # or "declined", or "failed" with a note
 ```
 
-Over the web API that is `POST /api/experience` and `POST /api/body`. On a
-ROS 2 robot, the [`themind_ros`](ros2/themind_ros/README.md) package does it
-for you: it listens to the battery, the place, who is in the room and what is
-said, and hands your robot's dialogue the mind's context. It publishes no
-commands, and comes with a simulated robot to try it on:
+Over the web API that is `POST /api/experience`, `POST /api/body`,
+`GET /api/intend` and `POST /api/acted`. On a ROS 2 robot, the
+[`themind_ros`](ros2/themind_ros/README.md) package does it for you: it
+listens to the battery, the place, who is in the room and what is said, hands
+your robot's dialogue the mind's context, and offers what it would like to do
+on `/themind/intention`. It publishes no commands, and comes with a simulated
+robot to try it on:
 
 ```
 ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind
@@ -391,7 +403,8 @@ python3 -m themind.bench                       # the continuity test: five simul
 - **Speaking first needs your app.** theMind never sends anything, so it can
   only write first if the app around it asks (`reach()`, `/themind/reach`,
   `reach_out`) and delivers. Without that, what it would have raised waits,
-  and comes up when they next write.
+  and comes up when they next write. The same holds for what it would like to
+  do with a body: nothing happens unless your robot listens and chooses to.
 - **A body is told, not sensed.** theMind has no eyes or ears of its own: it
   keeps what your robot's perception, or a world, reports to it. The ROS 2
   bridge is tested on ROS 2 Jazzy, beside a scripted robot and in a Gazebo
@@ -405,7 +418,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.13.1, format 0.13.** The on-disk format — what a mind is, at rest — is
+**v1.14.0, format 0.14.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -416,9 +429,9 @@ the science of consciousness, scored honestly, gaps and all — is published in
 python3 -m themind.bench   # the continuity test: five simulated weeks, 30 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 635 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 679 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
-MCP and web API doors, a body, the ROS 2 bridge, cross-door coherence, multi-person scoping, and self-tuning — with
+MCP and web API doors, a body and what it wants to do with it, the ROS 2 bridge, cross-door coherence, multi-person scoping, and self-tuning — with
 no network and no provider SDK, ever. Every push to `main` runs the suite and
 the benchmark on Python 3.9 through 3.14, the ROS 2 bridge beside a simulated
 robot on real ROS 2 Jazzy, a Gazebo physics simulation checked against what
@@ -477,7 +490,9 @@ API for any language and device, with a body for robots, androids and worlds
 (v1.11), and a ROS 2 bridge, so a robot's senses become what its mind lives
 through (v1.12), tested in a physics simulation, on simulated time (v1.13),
 and two simulated hours of a random life, which found that a battery charging
-up gradually was never noticed coming back, now fixed (v1.13.1).
+up gradually was never noticed coming back, now fixed (v1.13.1), and wants it
+can act on: things it would like to do with its body, offered to whatever
+drives it, never forced (v1.14).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud

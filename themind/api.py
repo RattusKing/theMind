@@ -225,6 +225,16 @@ class MindAPI:
         return {"body": _rows(self.mind.sense_body(
             readings, at=body.get("at") if isinstance(body.get("at"), str) else None))}
 
+    def intend(self, body, base_url):
+        return {"intend": self.mind.intend(), "all": self.mind.intending()}
+
+    def acted(self, body, base_url):
+        outcome = _text(body, "outcome", 20).lower()
+        if outcome not in ("done", "declined", "failed"):
+            raise APIError(400, "outcome must be done, declined or failed")
+        return {"ok": bool(self.mind.acted(_text(body, "id", 80), outcome,
+                                           _text(body, "note", 400) or None))}
+
     def place(self, body, base_url):
         from . import body as body_
         return {"place": self.mind.place(),
@@ -281,6 +291,8 @@ ROUTES = {
     ("GET", "/body"): MindAPI.body_get,
     ("POST", "/body"): MindAPI.body_post,
     ("GET", "/place"): MindAPI.place,
+    ("GET", "/intend"): MindAPI.intend,
+    ("POST", "/acted"): MindAPI.acted,
 }
 
 PUBLIC = {("GET", "/openapi.json")}   # the description of the API holds nothing of the mind
@@ -369,6 +381,15 @@ def spec(base_url=""):
             "post": _op("senseBody", "The body's readings", _obj(readings), body_out)},
         "/api/place": {"get": _op("getPlace", "Where it is, and every place it knows",
                                   method="get")},
+        "/api/intend": {"get": _op(
+            "getIntention", "Something it would like to do with its body, or null. An offer "
+            "only: nothing here moves anything", method="get")},
+        "/api/acted": {"post": _op(
+            "reportActed", "What the body did with what it wanted: done, declined or failed",
+            _obj({"id": _S, "outcome": {"type": "string", "enum": ["done", "declined",
+                                                                    "failed"]},
+                  "note": {"type": "string", "description": "the body's own report"}},
+                 ["id", "outcome"]))},
         "/api/stage": {"get": _op("getStage", "How far it has grown with them", method="get")},
         "/api/show": {"get": _op("showMind", "Everything it holds, as one report",
                                  method="get")},

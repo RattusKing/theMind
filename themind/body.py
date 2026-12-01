@@ -324,9 +324,17 @@ def sense(mind, readings, at=None):
     mind.body_doc.save(doc)
     spot = here(mind)
     for name, which, value in crossings:
-        _record(mind, SIGNALS[name]["crossed"][which], "%s %.2f" % (name, value), "felt",
-                spot["name"] if spot else None, None, "body",
-                0.8 if which == 0 else 0.4, None, t)
+        rid = _record(mind, SIGNALS[name]["crossed"][which], "%s %.2f" % (name, value), "felt",
+                      spot["name"] if spot else None, None, "body",
+                      0.8 if which == 0 else 0.4, None, t)
+        try:   # a body running low needs something; coming back, the need is met
+            from .cognition import intend
+            if which == 0:
+                intend.need(mind, name, rid)
+            else:
+                intend.met(mind, name)
+        except Exception:
+            pass
     return read(mind)
 
 

@@ -40,7 +40,7 @@ from .retrieval import _words
 STORES = ("facts", "self_memory", "beliefs", "tensions", "aches", "desires",
           "person_model", "own_desires", "expectations", "reflections", "practice",
           "apprehensions", "interests", "observations", "needs", "reachouts",
-          "experiences")
+          "experiences", "intentions")
 
 # Passes a stronger model is worth spending on, when the host offers one.
 CORTEX_PURPOSES = ("story", "self", "challenge", "tune", "consolidate", "apprehend",
@@ -279,6 +279,40 @@ class Mind:
             return body.sense(self, readings, at=at)
         except Exception:
             return []
+
+    def intend(self):
+        """Something it would like to do with its body now, or None:
+        `{"id", "text", "kind", "target", "need"}`. theMind never moves
+        anything; this is an offer. Do it if you choose, then call
+        `acted(id, "done" | "declined" | "failed", note)`. A need from the
+        body (charge, cool down, rest) comes first, at any stage."""
+        offers = self.intending()
+        return offers[0] if offers else None
+
+    def intending(self):
+        """Everything it would like to do now, needs first."""
+        try:
+            from .cognition import intend
+            return [{"id": r["id"], "text": r.get("text", ""), "kind": r.get("kind"),
+                     "target": r.get("target"), "need": r.get("need"),
+                     "expires": r.get("expires")}
+                    for r in intend.offerable(self)]
+        except Exception:
+            return []
+
+    def acted(self, intention_id, outcome, note=None):
+        """What the body did with something it wanted: "done" (it becomes a
+        moment it lived, and a `go` takes it there), "declined" (let go, and
+        not offered again for a while) or "failed" (lived, as trying).
+        `note` is the body's own report, if it has one. Returns True if
+        recorded."""
+        if self.readonly:
+            return False
+        try:
+            from .cognition import intend
+            return intend.acted(self, intention_id, outcome, note)
+        except Exception:
+            return False
 
     def place(self):
         """Where it is now, if its body has said lately: {key, name, visits,

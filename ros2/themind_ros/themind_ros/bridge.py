@@ -16,6 +16,8 @@ Topics it listens to (all std_msgs/String unless said otherwise):
     /themind/experience   a moment: plain words, or {"text", "kind", "where", ...}
     /themind/heard        what someone said to it: plain words, or {"who", "text"}
     /themind/said         what it said aloud: plain words, or {"text", "reach_id"}
+    /themind/acted        what came of something it wanted:
+                          {"id", "outcome": "done"|"declined"|"failed", "note"}
 
 Topics it publishes (std_msgs/String, JSON):
 
@@ -23,7 +25,13 @@ Topics it publishes (std_msgs/String, JSON):
                           the inner context for the robot's reply
     /themind/reach        something it would bring up first, to the one person
                           in the room: {"id", "text", "kind", "who", "messages"}
-    /themind/state        now and then: {"where", "present", "body", "stage"}
+    /themind/intention    something it would like to do with its body, once per
+                          offer: {"id", "text", "kind", "target", "need", "expires"}.
+                          kind is go, look, rest or do; target is a place it knows
+                          or a thing it has met. Only an offer: the robot decides,
+                          and answers on /themind/acted
+    /themind/state        now and then: {"where", "present", "body", "stage",
+                          "would_like"}
 
 It also serves the web API and the MCP door on `api_port` (default 6464), on
 the same mind, so anything else on the robot can reach it over HTTP.
@@ -35,7 +43,7 @@ Parameters: `mind` (the folder), `api_port` (0 turns it off), `api_token`,
 `model_base_url` and `model` (an OpenAI-compatible endpoint the mind may
 think with, such as a local Ollama; the key, if any, is read from
 THEMIND_MODEL_KEY or OPENAI_API_KEY and kept in memory only), `think_seconds`,
-`reach_seconds`, `state_seconds`, and `battery_topic`. With no model, the
+`reach_seconds`, `intend_seconds`, `state_seconds`, and `battery_topic`. With no model, the
 mind still lives through everything; its thinking is then handed out over the
 web API, for whatever model the robot has.
 """
@@ -85,7 +93,8 @@ class Bridge(Node):
         p = {name: self.declare_parameter(name, default).value for name, default in (
             ("mind", os.path.expanduser("~/themind-mind")), ("api_port", 6464),
             ("api_token", ""), ("model_base_url", ""), ("model", ""),
-            ("think_seconds", 300.0), ("reach_seconds", 60.0), ("state_seconds", 10.0),
+            ("think_seconds", 300.0), ("reach_seconds", 60.0), ("intend_seconds", 10.0),
+            ("state_seconds", 10.0),
             ("battery_topic", "/battery_state"))}
         llm = openai_llm(p["model_base_url"], p["model"]) \
             if p["model_base_url"] and p["model"] else None
@@ -110,15 +119,19 @@ class Bridge(Node):
         for topic, fn in (("/themind/body", self._on_body), ("/themind/place", self._on_place),
                           ("/themind/present", self._on_present),
                           ("/themind/experience", self._on_experience),
-                          ("/themind/heard", self._on_heard), ("/themind/said", self._on_said)):
+                          ("/themind/heard", self._on_heard), ("/themind/said", self._on_said),
+                          ("/themind/acted", self._on_acted)):
             self.create_subscription(String, topic, fn, 10)
         self.context_pub = self.create_publisher(String, "/themind/context", 10)
         self.reach_pub = self.create_publisher(String, "/themind/reach", 10)
+        self.intention_pub = self.create_publisher(String, "/themind/intention", 10)
         self.state_pub = self.create_publisher(String, "/themind/state", 10)
         if float(p["think_seconds"]) > 0 and llm is not None:
             self.create_timer(float(p["think_seconds"]), self._on_think)
         if float(p["reach_seconds"]) > 0:
             self.create_timer(float(p["reach_seconds"]), self._on_reach)
+        if float(p["intend_seconds"]) > 0:
+            self.create_timer(float(p["intend_seconds"]), self._on_intend)
         if float(p["state_seconds"]) > 0:
             self.create_timer(float(p["state_seconds"]), self._on_state)
         self.get_logger().info("theMind is listening (mind: %s%s; %s)" % (
@@ -161,6 +174,16 @@ class Bridge(Node):
         offer = self.senses.reach()
         if offer is not None:
             self._publish(self.reach_pub, offer)
+
+    # ── wanting ──────────────────────────────────────────────────────────────
+    def _on_intend(self):
+        offer = self.senses.intention()
+        if offer is not None:
+            self._publish(self.intention_pub, offer)
+
+    def _on_acted(self, msg):
+        if not self.senses.acted(msg.data):
+            self.get_logger().debug("no such want waiting: %r" % (msg.data[:80],))
 
     def _on_state(self):
         self._publish(self.state_pub, self.senses.state())

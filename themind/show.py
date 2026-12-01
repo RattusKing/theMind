@@ -68,6 +68,7 @@ def report(mind):
                 "lived": {"count": len(exps),
                           "latest": [body.describe(mind, x) for x in exps[-6:][::-1]]},
                 "noticed": [o.get("text") for o in mind.live("observations") if o.get("lived")],
+                "would_like_to": [w["text"] for w in mind.intending()],
             }
     except Exception:
         pass
@@ -174,6 +175,8 @@ def render(r):
             item("- " + t)
         for t in bod.get("noticed") or []:
             item("- noticed: " + t)
+        for t in bod.get("would_like_to") or []:
+            item("- would like to: " + t)
     head("WHAT IT'S INTO")
     for i in r["interests"] or [{"text": "(nothing of its own yet)", "stage": None}]:
         item("- %s%s" % (i["text"], (" (%s)" % i["stage"]) if i.get("stage") else ""))
