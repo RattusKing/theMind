@@ -413,10 +413,10 @@ python3 -m themind.bench                       # the continuity test: five simul
 - **A body is told, not sensed.** theMind has no eyes or ears of its own: it
   keeps what your robot's perception, or a world, reports to it. The
   perception node is checked against a morning published in real message
-  types, not yet against a real detector or recognizer running on a camera. The ROS 2
-  bridge is tested on ROS 2 Jazzy, beside a scripted robot and in a Gazebo
-  physics simulation, and the body in a text world, but not yet on robot
-  hardware.
+  types, not yet against a real detector or recognizer running on a camera.
+  The ROS 2 bridge is tested on ROS 2 Jazzy and Humble beside a scripted
+  robot, and on Jazzy in a Gazebo physics simulation, and the body in a text
+  world, but not yet on robot hardware.
 - **The MCP door is built to the spec and tested against our own client.** It
   has not yet been exercised against every real platform's connector
   implementation, and the one-click hosted mind for the ChatGPT and Claude apps
@@ -425,7 +425,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.15.0, format 0.14.** The on-disk format — what a mind is, at rest — is
+**v1.15.1, format 0.14.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -441,8 +441,8 @@ grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body and what it wants to do with it, the ROS 2 bridge and its perception adapters, cross-door coherence, multi-person scoping, and self-tuning — with
 no network and no provider SDK, ever. Every push to `main` runs the suite and
 the benchmark on Python 3.9 through 3.14, the ROS 2 bridge beside a simulated
-robot on real ROS 2 Jazzy, a morning through the perception adapters in real
-ROS message types, a Gazebo physics simulation checked against what
+robot on real ROS 2 Jazzy and Humble, a morning through the perception
+adapters in real ROS message types on both, a Gazebo physics simulation checked against what
 the physics really did (with a two-hour stress run of a random life on
 demand), and `tests/guards.py`, which
 checks by machine that the library imports nothing outside the standard
@@ -501,7 +501,8 @@ and two simulated hours of a random life, which found that a battery charging
 up gradually was never noticed coming back, now fixed (v1.13.1), and wants it
 can act on: things it would like to do with its body, offered to whatever
 drives it, never forced (v1.14), and plug-in perception, so what a robot
-already sees and hears becomes moments instead of a flood (v1.15).
+already sees and hears becomes moments instead of a flood (v1.15), checked on
+ROS 2 Humble as well as Jazzy (v1.15.1).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud
