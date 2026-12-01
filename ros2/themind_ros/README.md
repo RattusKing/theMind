@@ -3,7 +3,7 @@
 A robot's senses in, a mind of its own beside it. This package is a ROS 2 node
 (`bridge`) that listens to what your robot's other nodes report (its battery,
 where it is, who is in the room, what happens, what is said to it) and turns
-it into what its mind lives through. It is tested on ROS 2 Jazzy.
+it into what its mind lives through. It is tested on ROS 2 Jazzy and Humble.
 
 **It never commands anything.** Nothing it publishes moves the robot. It offers
 context to your robot's own dialogue, says when there is something the mind
@@ -16,7 +16,8 @@ theMind itself is plain Python with no dependencies. Install it for the Python
 your ROS 2 uses:
 
 ```
-pip install --break-system-packages git+https://github.com/RattusKing/theMind.git
+pip install --break-system-packages git+https://github.com/RattusKing/theMind.git   # Jazzy (Ubuntu 24.04)
+pip install git+https://github.com/RattusKing/theMind.git                           # Humble (Ubuntu 22.04)
 ```
 
 (or put a clone on `PYTHONPATH`). Then put this package in your workspace and
@@ -193,7 +194,7 @@ python3 -m themind show /tmp/sim-mind                            # what it lived
 ```
 
 `ros2/live_check.sh` in the repository does all of that and checks the result.
-It runs on every change, on ROS 2 Jazzy.
+It runs on every change, on ROS 2 Jazzy and on ROS 2 Humble.
 
 ## In a physics simulation
 
@@ -213,7 +214,9 @@ what it saw where it saw it, the battery running low where the robot really
 was, and the time between moments as the simulation counted it. Every log
 must be free of errors, and theMind's node must have published nothing but
 what it offers. It needs `ros-jazzy-ros-gz-sim` and `ros-jazzy-ros-gz-bridge`,
-and it runs on every change.
+and it runs on every change, on Jazzy with Gazebo Harmonic. (Humble pairs
+with an older Gazebo whose topics differ; the bridge itself is the same on
+both, and `use_sim_time` works the same way.)
 
 ## How heavy it is
 
