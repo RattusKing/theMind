@@ -108,6 +108,32 @@ afterwards is not a second arrival), `failed` is lived as trying, and
 `declined` is let go and not offered again for a while. A want is never about
 a person: it never asks to find, follow or watch anyone.
 
+### Turning wants into movement: an example of your side
+
+`ros2/examples/go_where_it_wants.py` in the repository is the other half,
+written as the robot owner would: it reads `/themind/intention` and, for the
+wants it chooses to act on, sends Nav2 a `NavigateToPose` goal, then answers
+on `/themind/acted` with how Nav2 got on.
+
+```
+python3 ros2/examples/go_where_it_wants.py --ros-args -p zones:=/home/robot/zones.json -p dock:=dock
+```
+
+As written, it drives to the middle of a zone for a `go` to a room on your
+map, to the `dock` zone when the mind needs to charge, declines a place that
+is not on the map, and leaves everything else (look, do, rest) to your other
+code (`decline_others:=true` to decline those too). One goal at a time, in
+order; it waits for Nav2 to be up. It is not part of the package on purpose:
+**it moves your robot**, so read it and make it yours. theMind itself still
+never moves anything. It needs `nav2_msgs` and Nav2 running; Nav2 does the
+driving and avoids what is in the way.
+
+`ros2/nav_check.sh` runs it on real ROS 2 against a stand-in Nav2 that can
+reach the garden and the dock but not the attic: the garden is done and
+lived there, the attic is lived as trying, the battery running low on the way
+takes it to the dock, and looking at the kettle is left alone. It runs on
+every change, on Jazzy and Humble.
+
 ## Plug in your robot's perception
 
 Your robot already sees and hears, but its perception does not speak in
@@ -310,6 +336,8 @@ did. It runs by hand, from the repository's `stress` workflow.
 
 ## The two halves
 
-`senses.py` turns plain values into calls on the mind and knows nothing about
-ROS, so it can be used under any robot framework. `bridge.py` is the thin ROS 2
-node around it.
+Everything that is not ROS lives in the library, `themind.robot`: the senses
+(plain values into calls on the mind), the perception filters, and the
+talking loop. The nodes here are thin ROS 2 wrappers around it. A robot
+without ROS uses the same code through `themind.robot.RobotMind`; see the
+main README and `examples/robot_without_ros.py`.

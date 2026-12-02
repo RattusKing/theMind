@@ -47,14 +47,17 @@ jobs:
       - name: the bridge beside a simulated robot
         shell: bash
         run: ros2/live_check.sh
-      - name: vision_msgs, for the perception adapters
-        run: apt-get update && apt-get install -y --no-install-recommends ros-jazzy-vision-msgs
+      - name: vision_msgs and nav2_msgs, for the perception adapters and the Nav2 example
+        run: apt-get update && apt-get install -y --no-install-recommends ros-jazzy-vision-msgs ros-jazzy-nav2-msgs
       - name: a morning through the robot's own perception, in its real message types
         shell: bash
         run: ros2/perception_check.sh
       - name: a conversation out loud, speaking first, and the moods it shows
         shell: bash
         run: ros2/talk_check.sh
+      - name: wants into movement, through the Nav2 example and a stand-in Nav2
+        shell: bash
+        run: ros2/nav_check.sh
 
   ros2-humble:
     # The same on ROS 2 Humble (Ubuntu 22.04, Python 3.10), the long-term
@@ -67,14 +70,17 @@ jobs:
       - name: the bridge beside a simulated robot
         shell: bash
         run: ros2/live_check.sh
-      - name: vision_msgs, for the perception adapters
-        run: apt-get update && apt-get install -y --no-install-recommends ros-humble-vision-msgs
+      - name: vision_msgs and nav2_msgs, for the perception adapters and the Nav2 example
+        run: apt-get update && apt-get install -y --no-install-recommends ros-humble-vision-msgs ros-humble-nav2-msgs
       - name: a morning through the robot's own perception, in its real message types
         shell: bash
         run: ros2/perception_check.sh
       - name: a conversation out loud, speaking first, and the moods it shows
         shell: bash
         run: ros2/talk_check.sh
+      - name: wants into movement, through the Nav2 example and a stand-in Nav2
+        shell: bash
+        run: ros2/nav_check.sh
 
   physics:
     # Gazebo, headless and faster than real time: a robot drives from the
