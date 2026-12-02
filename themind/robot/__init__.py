@@ -1,0 +1,229 @@
+"""theMind for a robot without ROS: one object, fed from any SDK, any loop.
+
+    from themind.robot import RobotMind, openai_chat
+
+    robot = RobotMind("~/pip-mind", chat=openai_chat("http://localhost:11434/v1", "llama3.2"),
+                      persona="You are Pip, a small, curious house robot.",
+                      zones="zones.json")
+
+    # whenever your robot's SDK reports something:
+    robot.battery(0.42)
+    robot.pose(x, y)                          # with zones: which room it is in
+    robot.seen([("cup", 0.91)])               # one frame from a detector
+    robot.faces(["Sam"])                      # one frame from face recognition
+    reply = robot.heard("I start at the bakery today", who="Sam")
+    if reply:
+        your_robot.speak(reply)
+
+    # about once a second:
+    for event in robot.tick():
+        if event["type"] == "say":            # it is bringing something up first
+            your_robot.speak(event["text"])
+        elif event["type"] == "mood":         # for its eyes, lights, posture
+            your_robot.show(event["mood"]["label"])
+        elif event["type"] == "intention":    # something it would like to do
+            ...                               # yours to decide; then:
+            robot.acted(event["intention"]["id"], "done")
+
+It is the same code the ROS 2 package runs (`Senses`, the perception
+filters, the talking loop), so a detector repeating itself is one moment, a
+face nobody recognized is nobody, its own voice is never heard as someone
+else's, and nothing here ever moves anything. Everything is optional: give
+it no `chat` and `heard` hands back the mind's context for your own dialogue,
+then tell it what was said with `said`. Pure standard library.
+"""
+import json
+import time
+
+from .. import Mind
+from .adapters import Zones, Sightings, Presence, Speech, Sounds, label_name
+from .senses import Senses
+from .talking import Talk, openai_chat, for_voice
+
+__all__ = ["RobotMind", "Senses", "Zones", "Sightings", "Presence", "Speech", "Sounds",
+           "Talk", "openai_chat", "for_voice", "label_name", "mind_llm"]
+
+
+def mind_llm(chat):
+    """The same model for the mind's own thinking: `chat(messages, max_tokens)`
+    as the `llm(system, user, max_tokens)` callable a Mind takes."""
+    def llm(system, user, max_tokens):
+        return chat([{"role": "system", "content": system},
+                     {"role": "user", "content": user}], max_tokens)
+    return llm
+
+
+class RobotMind:
+    """A robot's senses in, a mind beside it, and (with a model) its voice.
+
+    `folder` is where the mind lives. `chat(messages, max_tokens) -> str` is
+    your model, used both to talk and for the mind's own thinking (see
+    `think`); `openai_chat(base_url, model)` makes one for any OpenAI-style
+    endpoint, or pass any function. `persona` is who the robot is: yours.
+    `zones` (a file or dict, see `Zones`) names the rooms on its map, for
+    `pose`. Every time argument `t` is in seconds and defaults to now."""
+
+    def __init__(self, folder, chat=None, persona="", zones=None, source="robot",
+                 history_turns=6, history_seconds=600.0, max_tokens=200,
+                 min_score=0.5, min_frames=3, seen_cooldown=1800.0, present_seconds=1.0,
+                 gone_seconds=15.0, speak_first=True, mind=None, clock=time.monotonic,
+                 reach_every=30.0, intend_every=10.0, mood_every=5.0):
+        self.mind = mind or Mind(folder, llm=mind_llm(chat) if chat else None)
+        self.senses = Senses(self.mind, prefix=source)
+        self.talk = Talk(chat, persona=persona, history_turns=history_turns,
+                         history_seconds=history_seconds, max_tokens=max_tokens) if chat else None
+        self.zones = Zones(zones) if zones else None
+        self.sightings = Sightings(min_score=min_score, min_frames=min_frames,
+                                   cooldown=seen_cooldown)
+        self.presence = Presence(settle=present_seconds, gone=gone_seconds)
+        self.speech = Speech()
+        self.sounds_ = Sounds(min_score=min_score)
+        self.speak_first = bool(speak_first)
+        self.clock = clock
+        self.every = {"reach": float(reach_every), "intend": float(intend_every),
+                      "mood": float(mood_every)}
+        self._last = {}
+
+    def _t(self, t):
+        return self.clock() if t is None else float(t)
+
+    # ── the body ─────────────────────────────────────────────────────────────
+    def battery(self, level, charge=None, capacity=None):
+        """Its battery: 0..1 (or a percentage), or charge and capacity."""
+        return self.senses.battery(level, charge, capacity)
+
+    def body(self, **readings):
+        """Other readings, each 0..1: heat, strain, damage (energy too)."""
+        return self.mind.sense_body(readings)
+
+    # ── where, what, who ─────────────────────────────────────────────────────
+    def place(self, name):
+        """Where it is, by name, if your robot already knows its rooms."""
+        return self.senses.place(name, topic=None)
+
+    def pose(self, x, y, t=None):
+        """Where it is on its map. With zones, settling in a room is arriving
+        there. Returns the room's name when it arrives somewhere, else None."""
+        if self.zones is None:
+            return None
+        name = self.zones.feed(x, y, self._t(t))
+        if name:
+            self.senses.place(name, topic=None)
+        return name
+
+    def seen(self, detections, t=None, source="camera"):
+        """One frame from an object detector: [(label, score), ...]. Returns
+        what it saw, once each, as words."""
+        names = self.sightings.feed(detections, self._t(t), self.senses.where)
+        for name in names:
+            self.mind.experience("I saw the %s." % name, kind="saw", where=self.senses.where,
+                                 present=self.senses.present or None, source=source,
+                                 entities=[name])
+        return names
+
+    def faces(self, names, t=None):
+        """One frame from face (or person) recognition: the names it
+        recognized. A name it did not recognize is nobody."""
+        now = self.presence.feed(names, self._t(t))
+        if now is not None:
+            self.senses.people(now, topic=None)
+        return now
+
+    def sound(self, label, score=None, t=None, source="microphone"):
+        """A sound classifier's label: 'doorbell', 'dog bark'."""
+        name = self.sounds_.feed(label, score, self._t(t), self.senses.where)
+        if name:
+            self.mind.experience(Sounds.moment(name)["text"], kind="heard",
+                                 where=self.senses.where, present=self.senses.present or None,
+                                 source=source, entities=[name])
+        return name
+
+    def happened(self, text, kind=None, **kw):
+        """Anything else it lived through, in plain words."""
+        return self.mind.experience(text, kind=kind, where=kw.pop("where", self.senses.where),
+                                    present=kw.pop("present", self.senses.present or None), **kw)
+
+    # ── talking ──────────────────────────────────────────────────────────────
+    def speaker(self, name, t=None):
+        """Who speaker recognition says is talking."""
+        self.speech.speaker(name, self._t(t))
+
+    def heard(self, text, who=None, t=None):
+        """Someone said something to it. With a model, returns the words to
+        say (already remembered as said), or None. Without one, returns
+        {"who", "heard", "context"} for your own dialogue; then call `said`.
+        Its own voice coming back through the microphone returns None."""
+        t = self._t(t)
+        if who:
+            self.speech.speaker(who, t)
+        line = self.speech.feed(text, t)
+        if not line:
+            return None
+        out = self.senses.hear(json.dumps(line))
+        if out is None or self.talk is None:
+            return out
+        reply = self.talk.reply(out, t)
+        if reply:
+            self.said(reply, t=t)
+        return reply
+
+    def said(self, text, reach_id=None, t=None):
+        """What it said out loud, if your own dialogue did the talking."""
+        self.speech.saying(text, self._t(t))
+        return self.senses.said(json.dumps({"text": text, "reach_id": reach_id} if reach_id
+                                           else {"text": text}))
+
+    # ── its own side ─────────────────────────────────────────────────────────
+    def tick(self, t=None):
+        """Call about once a second. Returns a list of events: someone left
+        ("present"), something it brings up first ("say", with a model),
+        something it would like to do ("intention"), how it is ("mood")."""
+        t = self._t(t)
+        events = []
+        now = self.presence.tick(t)
+        if now is not None:
+            self.senses.people(now, topic=None)
+            events.append({"type": "present", "present": now})
+        if self._due("reach", t) and self.talk is not None and self.speak_first:
+            offer = self.senses.reach()
+            if offer:
+                text = self.talk.opener(offer, t)
+                if text:
+                    self.speech.saying(text, t)
+                    self.senses.said(json.dumps({"text": text, "reach_id": offer["id"]}))
+                    events.append({"type": "say", "text": text, "who": offer.get("who")})
+        if self._due("intend", t):
+            w = self.senses.intention()
+            if w:
+                events.append({"type": "intention", "intention": w})
+        if self._due("mood", t):
+            m = self.senses.mood()
+            if m:
+                events.append({"type": "mood", "mood": m})
+        return events
+
+    def _due(self, what, t):
+        last = self._last.get(what)
+        if last is not None and t - last < self.every[what]:
+            return False
+        self._last[what] = t
+        return True
+
+    def acted(self, intention_id, outcome, note=None):
+        """What came of something it wanted: done, declined or failed."""
+        payload = {"id": intention_id, "outcome": outcome}
+        if note:
+            payload["note"] = note
+        return self.senses.acted(json.dumps(payload))
+
+    def mood(self):
+        return self.mind.mood()
+
+    def think(self):
+        """One owed thought, with your model: run it now and then on its own
+        thread (every few minutes is plenty). Returns what it thought about,
+        or None when nothing is owed."""
+        return self.mind.step()
+
+    def state(self):
+        return self.senses.state()

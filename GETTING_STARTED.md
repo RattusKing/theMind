@@ -360,6 +360,51 @@ And for eyes, lights or posture, `/themind/mood` says how it is when that
 changes: hurt, tired, uncomfortable, alert, keyed up, curious or settled
 (`mind.mood()` and `GET /api/mood` off ROS).
 
+When it would like to go somewhere, the robot decides. If you use Nav2,
+`ros2/examples/go_where_it_wants.py` is a starting point for your side: it
+sends Nav2 to the room it wants (or to the dock when it needs to charge) and
+tells the mind how that went. It moves your robot, so read it and make it
+yours; theMind itself never does.
+
+**A robot without ROS.** Everything above that isn't ROS lives in the library
+as `themind.robot`, so a robot on LeRobot, Reachy's or Unitree's Python SDK,
+or your own code gets the same senses, perception filters and voice. Call it
+from wherever your SDK hands you something:
+
+```python
+from themind.robot import RobotMind, openai_chat
+
+robot = RobotMind("./pip-mind",
+                  chat=openai_chat("http://localhost:11434/v1", "llama3.2"),  # optional
+                  persona="You are Pip, a small, curious house robot.",
+                  zones="zones.json")                                         # optional
+
+robot.battery(0.42)                       # 0..1, or a percentage
+robot.pose(x, y)                          # with zones: which room it is in
+robot.seen([("cup", 0.91), ("person", 0.97)])   # one detector frame
+robot.faces(["Sam"])                      # one face-recognition frame
+robot.sound("doorbell", 0.8)              # a sound classifier
+reply = robot.heard("I start at the bakery today", who="Sam")
+if reply:
+    your_robot.speak(reply)
+
+for event in robot.tick():                # about once a second
+    if event["type"] == "say":            # it brings something up first
+        your_robot.speak(event["text"])
+    elif event["type"] == "mood":         # for eyes, lights, posture
+        your_robot.show(event["mood"]["label"])
+    elif event["type"] == "intention":    # it would like to do something
+        want = event["intention"]         # yours to decide; then:
+        robot.acted(want["id"], "done")   # or "declined", or "failed"
+
+robot.think()   # now and then, on its own thread: the thinking it owes
+```
+
+With no `chat`, `heard` returns the mind's context for your own dialogue;
+call `robot.said(text)` with what the robot said. `examples/robot_without_ros.py`
+runs a whole morning on a pretend robot, with no ROS and no network; with
+`THEMIND_BASE_URL` and `THEMIND_MODEL` set, it talks.
+
 In a Gazebo simulation, add `use_sim_time:=true` and the mind lives on the
 simulation's clock, however fast it runs.
 

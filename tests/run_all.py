@@ -3956,7 +3956,8 @@ class FakeNode_R2:
 
     def get_clock(self):
         return types_R2.SimpleNamespace(
-            now=lambda: types_R2.SimpleNamespace(nanoseconds=FakeNode_R2.ROS_NS))
+            now=lambda: types_R2.SimpleNamespace(nanoseconds=FakeNode_R2.ROS_NS,
+                                                 to_msg=lambda: None))
 
     def create_subscription(self, kind, topic, fn, qos):
         self.subs[topic] = (kind, fn)
@@ -4728,5 +4729,221 @@ finally:
             sys.modules[k] = v
 for d in (dV, dV2, dV3, dV4):
     shutil.rmtree(d, ignore_errors=True)
+
+# ── 45. a robot without ROS: one object, any SDK, any loop ───────────────────
+print("a robot without ROS")
+import themind.robot as robot_X
+from themind.robot import RobotMind as RobotMind_X, mind_llm as mind_llm_X
+from datetime import datetime as dt_X, timedelta as td_X, timezone as tz_X
+from themind import envelope as env_X
+
+ok(robot_X.Senses is senses_R2.Senses and robot_X.Zones is adapters_P.Zones
+   and robot_X.Talk is talking_V.Talk and robot_X.for_voice is talking_V.for_voice,
+   "the ROS package runs the very same code a robot without ROS does")
+ok(hasattr(senses_R2, "_names") and hasattr(adapters_P, "_inside"),
+   "and what moved keeps every name it had where it used to live")
+zX = robot_X.Zones(ZONES_P)
+ok(zX.center("Garden") == (5.0, 0.0) and zX.center("kitchen") == (-4.0, 0.0)
+   and zX.center("moon") is None,
+   "a room on the map has a middle to send a robot to")
+
+chatX_seen = []
+
+
+def chatX(messages, max_tokens):
+    chatX_seen.append(messages)
+    system = messages[0]["content"]
+    if "WRITING FIRST" in system:
+        return "*waves* Hey Sam! How was the bakery?"
+    if "PERSON:" in messages[-1]["content"] or "extraction" in system.lower():
+        return "NONE"
+    return "**Good luck**, Sam. You'll be great! 🎉"
+
+
+llmX = mind_llm_X(chatX)
+ok(llmX("sys", "usr", 50) and chatX_seen[-1] == [{"role": "system", "content": "sys"},
+                                                 {"role": "user", "content": "usr"}],
+   "one model does both: the talking, and the mind's own thinking")
+dX = tempfile.mkdtemp(prefix="mind_")
+rX = RobotMind_X(dX, chat=chatX, persona="You are Pip.", zones=ZONES_P, gone_seconds=4.0,
+                 clock=lambda: 0.0)
+ok(rX.pose(-4, 0, t=0) is None and rX.pose(-4, 0, t=1.2) == "kitchen"
+   and rX.senses.where == "kitchen", "a pose on its map, settled in a room, is arriving there")
+ok(rX.seen([("cup", 0.9), ("person", 0.99)], t=2) == [] and rX.seen([("cup", 0.9)], t=2.1) == []
+   and rX.seen([("cup", 0.9)], t=2.2) == ["cup"] and rX.seen([("cup", 0.9)], t=2.3) == [],
+   "a detector's frames are one sighting, and a person is never a thing it saw")
+ok(rX.faces(["Sam", "unknown"], t=3) is None and rX.faces(["Sam"], t=4.5) == ["Sam"],
+   "a recognized face settles into someone in the room; an unknown one is nobody")
+replyX = rX.heard("I start at the bakery today", who="Sam", t=5)
+talkedX = [m for m in chatX_seen if m[0]["content"].startswith("You are Pip.")]
+ok(replyX == "Good luck, Sam. You'll be great!"
+   and int(rX.mind.manifest.state["exchanges"]) == 1
+   and talkedX and talkedX[-1][-1]["content"] == "I start at the bakery today",
+   "something said to it is answered, as your persona, in words to say, and learned from")
+ok(rX.heard("good luck Sam", t=6) is None and int(rX.mind.manifest.state["exchanges"]) == 1,
+   "its own voice coming back through the microphone is not someone talking to it")
+ok(rX.sound("doorbell", 0.8, t=7) == "doorbell" and rX.sound("doorbell", 0.9, t=8) is None,
+   "a sound is heard once")
+eventsX = rX.tick(t=12)
+ok({"type": "present", "present": []} in eventsX
+   and any(e["type"] == "mood" for e in eventsX),
+   "time passing, someone not seen for a while has left; and it says how it is")
+rX.battery(0.08)
+eventsX2 = rX.tick(t=30)
+wantX = [e["intention"] for e in eventsX2 if e["type"] == "intention"]
+ok(wantX and wantX[0]["text"] == "I need to charge."
+   and any(e["type"] == "mood" and e["mood"]["label"] == "tired" for e in eventsX2),
+   "a battery running low is a need, offered, and it shows tired")
+ok(rX.tick(t=31) == [] and rX.acted(wantX[0]["id"], "done", "I charged at the dock.")
+   and rX.mind.intend() is None and rX.mind.live("experiences")[-1]["text"] == "I charged at the dock.",
+   "the robot does what it chooses and says so; that is lived")
+textsX = [x["text"] for x in rX.mind.live("experiences")]
+ok(textsX[:4] == ["I arrived at the kitchen.", "I saw the cup.", "Sam came in.",
+                  "I heard a doorbell."] and "Sam left." in textsX,
+   "all of it lived, once each, where it happened")
+
+# speaking first, on a tick
+dX2 = tempfile.mkdtemp(prefix="mind_")
+thenX = dt_X.now(tz_X.utc) - td_X(hours=10)
+env_X.set_clock(lambda: thenX)
+try:
+    seedX = Mind(dX2, sync=True)
+    seedX.observe("hi, I'm Sam. I start at the bakery tomorrow", "You'll do well.", who="Sam")
+finally:
+    env_X.set_clock(None)
+seedX.manifest.set_setting("stage_floor", 2)
+seedX.stores["reachouts"].append(make_record(
+    "ro", {"kind": "inference", "ref": "seed"}, salience=0.7,
+    text="I wonder how Sam's first day at the bakery went.", kind="follow_up", roots=["seed"],
+    expires=(dt_X.now(tz_X.utc) + td_X(days=5)).strftime("%Y-%m-%dT%H:%M:%SZ")))
+rX2 = RobotMind_X(dX2, chat=chatX, persona="You are Pip.", present_seconds=0.0)
+rX2.faces(["Sam"], t=0)
+sayX = [e for e in rX2.tick(t=1) if e["type"] == "say"]
+ok(sayX == [{"type": "say", "text": "Hey Sam! How was the bakery?", "who": "Sam"}]
+   and not rX2.mind.reaching("Sam") and rX2.faces(["Sam"], t=39) is None
+   and not [e for e in rX2.tick(t=40) if e["type"] == "say"],
+   "with one person in the room it brings up what is on its mind, once, in words to say")
+callsX = []
+realReachX = rX2.senses.reach
+rX2.senses.reach = lambda: callsX.append(1) or realReachX()
+for tX in (41, 42, 50, 69):
+    rX2.tick(t=tX)
+ok(len(callsX) == 0 and (rX2.tick(t=71) or True) and len(callsX) == 1,
+   "it looks for something to bring up every half minute, not on every tick")
+rX3 = RobotMind_X(dX2, persona="You are Pip.")
+ctxX = rX3.heard("It went well!", who="Sam", t=50)
+ok(isinstance(ctxX, dict) and ctxX["who"] == "Sam" and "INNER CONTEXT" in ctxX["context"]
+   and rX3.said("So glad to hear it.", t=51) == "observed",
+   "without a model it hands your own dialogue the context, and learns from what was said")
+
+# the example, end to end, offline
+spec_X = ilu_R2.spec_from_file_location(
+    "robot_without_ros_example", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
+                                              "examples", "robot_without_ros.py"))
+exX = ilu_R2.module_from_spec(spec_X)
+spec_X.loader.exec_module(exX)
+dX4 = tempfile.mkdtemp(prefix="mind_")
+mindX4, robotX4 = exX.main(folder=dX4, chat=chatX, quiet=True)
+livedX4 = [(x["text"], x.get("where")) for x in mindX4.mind.live("experiences")]
+ok(robotX4.said == ["Good luck, Sam. You'll be great!"]
+   and ("I arrived at the dock.", "dock") in livedX4
+   and ("I did what I wanted to: charge.", "dock") in livedX4
+   and ("I saw the apple tree.", "garden") in livedX4,
+   "the example runs as it says: a morning, a conversation, and a robot that went to charge")
+for d in (dX, dX2, dX4):
+    shutil.rmtree(d, ignore_errors=True)
+
+# ── 46. wants into movement: an example of the robot owner's side ────────────
+print("wants into movement (the owner's side)")
+fakes_N = dict(fakes_R2)
+
+
+class NavGoal_N:
+    def __init__(self):
+        pos = types_R2.SimpleNamespace(x=0.0, y=0.0)
+        ori = types_R2.SimpleNamespace(w=0.0)
+        self.pose = types_R2.SimpleNamespace(
+            header=types_R2.SimpleNamespace(frame_id="", stamp=None),
+            pose=types_R2.SimpleNamespace(position=pos, orientation=ori))
+
+
+class ActionClient_N:
+    sent = []
+    ready = True
+
+    def __init__(self, node, kind, name):
+        self.name = name
+
+    def server_is_ready(self):
+        return ActionClient_N.ready
+
+    def send_goal_async(self, goal):
+        ActionClient_N.sent.append(goal)
+        return types_R2.SimpleNamespace(add_done_callback=lambda fn: None)
+
+
+fakes_N.update({
+    "rclpy.action": types_R2.SimpleNamespace(ActionClient=ActionClient_N),
+    "action_msgs": types_R2.SimpleNamespace(),
+    "action_msgs.msg": types_R2.SimpleNamespace(GoalStatus=types_R2.SimpleNamespace(
+        STATUS_SUCCEEDED=4)),
+    "nav2_msgs": types_R2.SimpleNamespace(),
+    "nav2_msgs.action": types_R2.SimpleNamespace(NavigateToPose=types_R2.SimpleNamespace(
+        Goal=NavGoal_N)),
+})
+saved_N = {k: sys.modules.get(k) for k in fakes_N}
+try:
+    sys.modules.update(fakes_N)
+    spec_N = ilu_R2.spec_from_file_location(
+        "go_where_it_wants_test", os.path.join(ROS_PKG, "..", "examples", "go_where_it_wants.py"))
+    goN = ilu_R2.module_from_spec(spec_N)
+    spec_N.loader.exec_module(goN)
+    zonesN = robot_X.Zones({"zones": [{"name": "garden", "min": [2, -3], "max": [8, 3]},
+                                      {"name": "dock", "min": [-9, -1], "max": [-7, 1]}]})
+    ok(goN.choose({"kind": "go", "target": "Garden"}, zonesN) == ("go", "Garden", (5.0, 0.0))
+       and goN.choose({"kind": "rest", "need": "energy"}, zonesN) == ("go", "dock", (-8.0, 0.0))
+       and goN.choose({"kind": "go", "target": "moon"}, zonesN) == ("decline", None, None)
+       and goN.choose({"kind": "look", "target": "kettle"}, zonesN) == ("leave", None, None)
+       and goN.choose({"kind": "rest", "need": "heat"}, zonesN) == ("leave", None, None)
+       and goN.choose({"kind": "go", "target": "garden"}, zonesN, act_on=("need",))
+       == ("leave", None, None),
+       "the example goes where a room is on the map, charges at the dock, declines what it "
+       "cannot reach, and leaves the rest to the robot's other code")
+    ok(not set(vars(goN.GoWhereItWants)) & RCLPY_NODE_V,
+       "and, like ours, it reuses no name rclpy's Node relies on")
+    fileN = os.path.join(tempfile.mkdtemp(prefix="zones_"), "zones.json")
+    json.dump({"zones": [{"name": "garden", "min": [2, -3], "max": [8, 3]}]}, open(fileN, "w"))
+    FakeNode_R2.PARAMS = {"zones": fileN}
+    ActionClient_N.ready = False
+    nodeN = goN.GoWhereItWants()
+    sentN = []
+    nodeN.acted_pub.publish = lambda msg: sentN.append(json.loads(msg.data))
+
+    def wantN(data):
+        m = String_R2()
+        m.data = json.dumps(data)
+        nodeN.subs["/themind/intention"][1](m)
+
+    wantN({"id": "in_1", "kind": "go", "target": "garden", "text": "I'd like to go to the garden."})
+    wantN({"id": "in_2", "kind": "go", "target": "moon", "text": "I'd like to go to the moon."})
+    ok(not ActionClient_N.sent and len(nodeN.waiting) == 2,
+       "until Nav2 is up, what it wants waits, in order")
+    ActionClient_N.ready = True
+    nodeN._next()
+    goalN = ActionClient_N.sent[-1] if ActionClient_N.sent else None
+    ok(goalN is not None and goalN.pose.header.frame_id == "map"
+       and (goalN.pose.pose.position.x, goalN.pose.pose.position.y) == (5.0, 0.0)
+       and nodeN.busy["id"] == "in_1" and sentN == [],
+       "one goal at a time, to the middle of the room, in the map frame")
+    nodeN._finish("done")
+    ok(sentN == [{"id": "in_1", "outcome": "done"}, {"id": "in_2", "outcome": "declined"}],
+       "when Nav2 is done it says so, then turns to the next want")
+    shutil.rmtree(os.path.dirname(fileN), ignore_errors=True)
+finally:
+    for k, v in saved_N.items():
+        if v is None:
+            sys.modules.pop(k, None)
+        else:
+            sys.modules[k] = v
 
 print("\nall %d assertions passed" % PASS)
