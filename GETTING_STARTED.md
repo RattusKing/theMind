@@ -345,6 +345,21 @@ ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind \
 The [package README](ros2/themind_ros/README.md#plug-in-your-robots-perception)
 lists every topic and what it becomes.
 
+No dialogue on your robot yet? Add `talk:=true`, a model and a persona, and
+the `talk` node answers what was heard as your persona, with the mind's
+context, and publishes the words on `/themind/say` for your text-to-speech.
+It speaks first too, when the mind has something to bring up:
+
+```
+ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind talk:=true \
+    model_base_url:=http://localhost:11434/v1 model:=llama3.2 \
+    persona:="You are Pip, a small, curious house robot."
+```
+
+And for eyes, lights or posture, `/themind/mood` says how it is when that
+changes: hurt, tired, uncomfortable, alert, keyed up, curious or settled
+(`mind.mood()` and `GET /api/mood` off ROS).
+
 In a Gazebo simulation, add `use_sim_time:=true` and the mind lives on the
 simulation's clock, however fast it runs.
 

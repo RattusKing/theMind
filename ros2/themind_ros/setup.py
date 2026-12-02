@@ -4,7 +4,7 @@ package_name = "themind_ros"
 
 setup(
     name=package_name,
-    version="1.15.1",
+    version="1.16.0",
     packages=[package_name],
     data_files=[
         ("share/ament_index/resource_index/packages", ["resource/" + package_name]),
@@ -21,6 +21,7 @@ setup(
             "bridge = themind_ros.bridge:main",
             "sim_robot = themind_ros.sim_robot:main",
             "perception = themind_ros.perception:main",
+            "talk = themind_ros.talk:main",
         ],
     },
 )

@@ -235,6 +235,9 @@ class MindAPI:
         return {"ok": bool(self.mind.acted(_text(body, "id", 80), outcome,
                                            _text(body, "note", 400) or None))}
 
+    def mood(self, body, base_url):
+        return self.mind.mood()
+
     def place(self, body, base_url):
         from . import body as body_
         return {"place": self.mind.place(),
@@ -292,6 +295,7 @@ ROUTES = {
     ("POST", "/body"): MindAPI.body_post,
     ("GET", "/place"): MindAPI.place,
     ("GET", "/intend"): MindAPI.intend,
+    ("GET", "/mood"): MindAPI.mood,
     ("POST", "/acted"): MindAPI.acted,
 }
 
@@ -381,6 +385,10 @@ def spec(base_url=""):
             "post": _op("senseBody", "The body's readings", _obj(readings), body_out)},
         "/api/place": {"get": _op("getPlace", "Where it is, and every place it knows",
                                   method="get")},
+        "/api/mood": {"get": _op(
+            "getMood", "How it is right now, for a body to show (eyes, lights, posture, "
+            "tone): label (hurt, tired, uncomfortable, alert, keyed up, curious, settled), "
+            "activation, strain and energy. How much, never what", method="get")},
         "/api/intend": {"get": _op(
             "getIntention", "Something it would like to do with its body, or null. An offer "
             "only: nothing here moves anything", method="get")},

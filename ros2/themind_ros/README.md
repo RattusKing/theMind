@@ -7,8 +7,10 @@ it into what its mind lives through. It is tested on ROS 2 Jazzy and Humble.
 
 **It never commands anything.** Nothing it publishes moves the robot. It offers
 context to your robot's own dialogue, says when there is something the mind
-would bring up first, and says what it would like to do with its body. What
-the robot does stays your code's.
+would bring up first, says what it would like to do with its body, and says
+how it is, for a face or lights to show. What the robot does stays your
+code's. If your robot has no dialogue of its own yet, the `talk` node is one,
+ready-made.
 
 ## Install
 
@@ -80,7 +82,8 @@ there.
 | `/themind/context` | after something is heard | `{"who", "heard", "context"}`: add `context` to your dialogue's system prompt before it answers |
 | `/themind/reach` | when there is exactly one person in the room and something real to raise | `{"id", "text", "kind", "who", "messages"}`: say it if you choose, then publish what you said on `/themind/said` with its `reach_id` |
 | `/themind/intention` | once per offer, checked every few seconds | `{"id", "text", "kind", "target", "need", "expires"}`: something it would like to do. Do it if you choose, then answer on `/themind/acted` |
-| `/themind/state` | every few seconds | `{"where", "present", "body", "stage", "would_like"}` |
+| `/themind/mood` | when how it is changes | `{"label", "activation", "strain", "energy"}`, for eyes, lights, posture or tone of voice. See below |
+| `/themind/state` | every few seconds | `{"where", "present", "body", "stage", "mood", "would_like"}` |
 
 ## What it would like to do
 
@@ -167,6 +170,73 @@ every change.
 4. It publishes what the robot said on `/themind/said`. The mind learns from
    the exchange.
 
+## Give it a voice: the talk node
+
+If your robot has no dialogue yet, the `talk` node does steps 3 and 4 for
+you. Point it at a model and give it a persona; it publishes the words to say
+on `/themind/say`, plain text for your text-to-speech:
+
+```
+ros2 run themind_ros talk --ros-args -p model_base_url:=http://localhost:11434/v1 \
+    -p model:=llama3.2 -p persona:="You are Pip, a small, curious house robot."
+# or, with the bridge:
+ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind talk:=true \
+    model_base_url:=http://localhost:11434/v1 model:=llama3.2 persona:="You are Pip..."
+```
+
+- **Your persona, its inside.** The persona is who the robot is, and it is
+  yours (`persona`, or `persona_file` for a long one). The mind's context
+  comes after it: memory, how it feels, where it is, what just happened.
+- **Words a voice can say.** It asks the model to talk the way a person
+  talks, and cleans what comes back: no lists, markdown, emoji or stage
+  directions like `*smiles*`, and emphasis keeps its word.
+- **A conversation holds together.** It keeps the last few turns with each
+  person (`history_turns`, `history_seconds`); what it knows of them across
+  days is the mind's. One person's conversation is never carried into
+  another's.
+- **It speaks first, too.** When the mind has something to bring up and one
+  person is in the room (`/themind/reach`), the talk node writes it in your
+  persona and says it. `speak_first:=false` leaves that to you.
+- **It never breaks the robot.** A model that fails or says nothing leaves it
+  silent, with a warning in the log. One reply at a time, in order, off the
+  executor.
+
+Any model with an OpenAI-style endpoint works: a local one through Ollama,
+llama.cpp, vLLM or LM Studio, or a cloud provider that offers that shape. The
+key, if it needs one, is read from `THEMIND_MODEL_KEY` or `OPENAI_API_KEY` and
+kept in memory. With the perception node listening to your speech-to-text,
+the robot can hold a whole conversation with nothing else written:
+microphone, speech-to-text, perception, bridge, talk, text-to-speech.
+
+`ros2/talk_check.sh` in the repository runs it on real ROS 2 with a stand-in
+model: Sam walks in, the robot brings up his first day at the bakery, he
+answers, and it answers him. It runs on every change, on Jazzy and Humble.
+
+## Show how it is: mood
+
+`/themind/mood` says how the mind is, when that changes, for whatever your
+robot shows feelings with: eyes, lights, posture, tone of voice.
+
+```json
+{"label": "tired", "activation": 0.2, "strain": 0.5, "energy": 0.08}
+```
+
+| `label` | when |
+| --- | --- |
+| `hurt` | its body reports damage |
+| `tired` | its battery is low |
+| `uncomfortable` | it is running hot, or strained |
+| `alert` | a lot is pulling at it at once |
+| `keyed up` | something is on its mind |
+| `curious` | there is something of its own it would like to do |
+| `settled` | nothing in particular |
+
+Worst first: a body in trouble shows before anything else. `activation` and
+`strain` run 0 to 1, and `energy` is the battery, or null with no fresh
+reading. It says how much, never what: no fear, want or need appears in it by
+name, so showing it gives nothing of anyone's away. The same is in
+`/themind/state`, at `GET /api/mood`, and `mind.mood()` in Python.
+
 ## Parameters
 
 | Name | Default | |
@@ -178,6 +248,7 @@ every change.
 | `think_seconds` | `300` | its heartbeat: one owed thought this often, when it has a model |
 | `reach_seconds` | `60` | how often it checks for something to bring up first |
 | `intend_seconds` | `10` | how often it checks for something it would like to do |
+| `mood_seconds` | `5` | how often it checks whether its mood has changed |
 | `state_seconds` | `10` | how often it publishes its state |
 | `battery_topic` | `/battery_state` | where your battery reports |
 

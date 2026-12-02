@@ -300,6 +300,17 @@ class Mind:
         except Exception:
             return []
 
+    def mood(self):
+        """How it is right now, coarsely, for a body to show (eyes, lights,
+        posture, tone): `{"label", "activation", "strain", "energy"}`. The
+        label is one of hurt, tired, uncomfortable, alert, keyed up, curious
+        or settled. It says how much, never what: no fear or want by name."""
+        try:
+            from .affect import mood
+            return mood(self)
+        except Exception:
+            return {"label": "settled", "activation": 0.0, "strain": 0.0, "energy": None}
+
     def acted(self, intention_id, outcome, note=None):
         """What the body did with something it wanted: "done" (it becomes a
         moment it lived, and a `go` takes it there), "declined" (let go, and
