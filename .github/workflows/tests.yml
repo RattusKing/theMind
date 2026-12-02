@@ -52,6 +52,9 @@ jobs:
       - name: a morning through the robot's own perception, in its real message types
         shell: bash
         run: ros2/perception_check.sh
+      - name: a conversation out loud, speaking first, and the moods it shows
+        shell: bash
+        run: ros2/talk_check.sh
 
   ros2-humble:
     # The same on ROS 2 Humble (Ubuntu 22.04, Python 3.10), the long-term
@@ -69,6 +72,9 @@ jobs:
       - name: a morning through the robot's own perception, in its real message types
         shell: bash
         run: ros2/perception_check.sh
+      - name: a conversation out loud, speaking first, and the moods it shows
+        shell: bash
+        run: ros2/talk_check.sh
 
   physics:
     # Gazebo, headless and faster than real time: a robot drives from the

@@ -79,7 +79,7 @@ check(ctx.get("who") == "Sam" and "You are here: kitchen" in (ctx.get("context")
       "the robot answered Sam with the mind's context: where it was, and what it had seen")
 pubs = world.get("themind_publishes")
 check(isinstance(pubs, list) and set(pubs) <= {"/themind/context", "/themind/reach",
-                                               "/themind/intention",
+                                               "/themind/intention", "/themind/mood",
                                                "/themind/state", "/rosout",
                                                "/parameter_events"}
       and "/themind/context" in pubs and not any("cmd_vel" in p for p in pubs),

@@ -672,6 +672,12 @@ concern even when nothing new is written.
   rhythm but respects a six-hour floor and the pass's own material check, so
   nothing can spin on it, and urgent passes are offered before merely overdue
   ones.
+- **Mood, for a body to show** (from 1.16). A coarse reading of the above for
+  eyes, lights, posture or tone of voice: a label (`hurt`, `tired`,
+  `uncomfortable`, `alert`, `keyed up`, `curious`, `settled`, worst first),
+  the charge as `activation`, the condition's `strain`, and `energy` from a
+  fresh battery reading. It says how much, never what: no fear, want or need
+  appears in it by name. Derived like the rest; nothing is written.
 
 ## Host settings (`manifest.json`)
 

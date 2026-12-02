@@ -81,6 +81,7 @@ class Senses:
         self.heard = None      # (who, text): said to it, waiting for its reply
         self.offered = None    # the reach-out last offered, by id
         self.wanted = None     # the intention last offered
+        self.shown = None      # the mood last published
         self.out_of_100 = False   # this battery counts its percentage to 100
 
     def _source(self, topic):
@@ -239,14 +240,30 @@ class Senses:
             self.wanted = None
         return True
 
+    # ── showing how it is ────────────────────────────────────────────────────
+    def mood(self):
+        """How it is, for a face, lights or posture to show, when that has
+        changed: a new label, or activation or energy moving by a tenth or
+        more. None when it is much as it was."""
+        m = self.mind.mood()
+        last = self.shown
+        if last is not None and m["label"] == last["label"] and \
+                abs(m["activation"] - last["activation"]) < 0.1 and \
+                ((m["energy"] is None) == (last["energy"] is None)) and \
+                (m["energy"] is None or abs(m["energy"] - last["energy"]) < 0.1):
+            return None
+        self.shown = m
+        return m
+
     def state(self):
         """How it is, for anyone watching: where, who, its body, its stage,
-        and what it would like to do, if anything."""
+        its mood, and what it would like to do, if anything."""
         spot = self.mind.place()
         w = self.mind.intend()
         return {"where": (spot or {}).get("name") or self.where, "present": list(self.present),
                 "body": [{"signal": n.replace("body ", "", 1), "level": lv, "note": note}
                          for n, lv, note in self.mind.sense_body({})],
                 "stage": self.mind.stage().get("name"),
+                "mood": self.mind.mood(),
                 "would_like": {k: w.get(k) for k in ("id", "text", "kind", "target")}
                 if w else None}

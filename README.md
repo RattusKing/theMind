@@ -206,7 +206,9 @@ Four doors and a robot bridge, one engine:
   what its mind lives through, and hands the robot's own dialogue the mind's
   context. A second node plugs in the perception your robot already has
   (odometry, an object detector, face and speaker recognition, speech-to-text,
-  a sound classifier) without flooding it. Neither publishes a command.
+  a sound classifier) without flooding it, and a third is a ready-made voice
+  for a robot that has no dialogue yet: your model, your persona, the mind's
+  context, words a voice can say. None of them publishes a command.
 
 Plus a command line to carry a mind around: export to one file, restore from it,
 or write the curriculum of what the mind has verified.
@@ -296,21 +298,28 @@ mind.step()     # on your own heartbeat: the thinking it owes, including making 
 w = mind.intend()   # {"id", "text": "I need to charge.", "kind": "rest", ...} or None
 # your robot decides; then tell the mind what came of it
 mind.acted(w["id"], "done")   # or "declined", or "failed" with a note
+
+mind.mood()   # {"label": "tired", ...}: for its eyes, lights or posture to show
 ```
 
 Over the web API that is `POST /api/experience`, `POST /api/body`,
-`GET /api/intend` and `POST /api/acted`. On a ROS 2 robot, the
+`GET /api/intend`, `POST /api/acted` and `GET /api/mood`. On a ROS 2 robot, the
 [`themind_ros`](ros2/themind_ros/README.md) package does it for you: it
 listens to the battery, the place, who is in the room and what is said, hands
 your robot's dialogue the mind's context, and offers what it would like to do
 on `/themind/intention`. Its `perception` node plugs in what your robot
 already perceives, in its own message types: a detector repeating "cup"
-thirty times a second becomes one moment, "I saw the cup." It publishes no
-commands, and comes with a simulated robot to try it on:
+thirty times a second becomes one moment, "I saw the cup." Its `talk` node
+is a ready-made voice: what was heard, answered by your model as your
+persona, with the mind's context, in words for your text-to-speech; it
+speaks first too. It publishes how the mind is on `/themind/mood`, for a face
+or lights to show. It publishes no commands, and comes with a simulated robot
+to try it on:
 
 ```
 ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind
-ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind perception:=true zones:=zones.json
+ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind perception:=true zones:=zones.json \
+    talk:=true model_base_url:=http://localhost:11434/v1 model:=llama3.2 persona:="You are Pip."
 ```
 
 **Three lines — the library:**
@@ -413,7 +422,9 @@ python3 -m themind.bench                       # the continuity test: five simul
 - **A body is told, not sensed.** theMind has no eyes or ears of its own: it
   keeps what your robot's perception, or a world, reports to it. The
   perception node is checked against a morning published in real message
-  types, not yet against a real detector or recognizer running on a camera.
+  types, not yet against a real detector or recognizer running on a camera,
+  and the voice loop with a stand-in model, not yet through a real
+  microphone and speaker.
   The ROS 2 bridge is tested on ROS 2 Jazzy and Humble beside a scripted
   robot, and on Jazzy in a Gazebo physics simulation, and the body in a text
   world, but not yet on robot hardware.
@@ -425,7 +436,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.15.1, format 0.14.** The on-disk format — what a mind is, at rest — is
+**v1.16.0, format 0.14.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -436,13 +447,14 @@ the science of consciousness, scored honestly, gaps and all — is published in
 python3 -m themind.bench   # the continuity test: five simulated weeks, 30 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 707 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 731 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
-MCP and web API doors, a body and what it wants to do with it, the ROS 2 bridge and its perception adapters, cross-door coherence, multi-person scoping, and self-tuning — with
+MCP and web API doors, a body and what it wants to do with it, the ROS 2 bridge, its perception adapters and its voice, cross-door coherence, multi-person scoping, and self-tuning — with
 no network and no provider SDK, ever. Every push to `main` runs the suite and
 the benchmark on Python 3.9 through 3.14, the ROS 2 bridge beside a simulated
 robot on real ROS 2 Jazzy and Humble, a morning through the perception
-adapters in real ROS message types on both, a Gazebo physics simulation checked against what
+adapters in real ROS message types and a conversation out loud through the
+voice loop on both, a Gazebo physics simulation checked against what
 the physics really did (with a two-hour stress run of a random life on
 demand), and `tests/guards.py`, which
 checks by machine that the library imports nothing outside the standard
@@ -502,7 +514,9 @@ up gradually was never noticed coming back, now fixed (v1.13.1), and wants it
 can act on: things it would like to do with its body, offered to whatever
 drives it, never forced (v1.14), and plug-in perception, so what a robot
 already sees and hears becomes moments instead of a flood (v1.15), checked on
-ROS 2 Humble as well as Jazzy (v1.15.1).
+ROS 2 Humble as well as Jazzy (v1.15.1), and a voice and a face: a
+ready-made talking loop for a robot that has none, and its mood for eyes and
+lights to show (v1.16).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud

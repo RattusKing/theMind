@@ -4041,9 +4041,9 @@ try:
                              "/themind/said", "/themind/acted"}
        and node_R2.subs["/battery_state"][0] is Battery_R2
        and set(node_R2.pubs) == {"/themind/context", "/themind/reach", "/themind/intention",
-                                 "/themind/state"}
-       and len(node_R2.timers) == 4 and node_R2.server is None,
-       "the node listens to the robot's senses, offers four things back, and commands nothing")
+                                 "/themind/mood", "/themind/state"}
+       and len(node_R2.timers) == 5 and node_R2.server is None,
+       "the node listens to the robot's senses, offers five things back, and commands nothing")
 
     def deliver_R2(topic, data):
         kind, fn = node_R2.subs[topic]
@@ -4088,7 +4088,7 @@ try:
        "…and what the robot answers is what comes of it")
     FakeNode_R2.PARAMS = {"mind": dB2, "api_port": 0}
     node_R3 = bridge_R2.Bridge()
-    ok(len(node_R3.timers) == 3 and node_R3.mind.llm is None,
+    ok(len(node_R3.timers) == 4 and node_R3.mind.llm is None,
        "without a model it still lives through everything, and its thinking waits for one")
 
     # simulated time: a simulation running fast must not leave the mind on the wall clock
@@ -4545,5 +4545,188 @@ finally:
         else:
             sys.modules[k] = v
 shutil.rmtree(os.path.dirname(fileZ), ignore_errors=True)
+
+# ── 44. a voice and a face: talking out loud, and showing how it is ─────────
+print("a voice and a face")
+from themind import affect as affect_V
+
+mV, dV = fresh()
+ok(mV.mood() == {"label": "settled", "activation": 0.0, "strain": 0.0, "energy": None},
+   "a mind with nothing pulling at it is settled, and with no body says nothing of a battery")
+mV.sense_body({"energy": 0.1})
+moodV = mV.mood()
+ok(moodV["label"] == "tired" and moodV["energy"] == 0.1 and moodV["strain"] > 0,
+   "a battery running low shows as tired, with how low")
+mV.sense_body({"damage": 0.9, "heat": 0.9})
+ok(mV.mood()["label"] == "hurt", "damage shows before anything else")
+mV2, dV2 = fresh()
+mV2.sense_body({"heat": 0.95})
+ok(mV2.mood()["label"] == "uncomfortable", "running hot is uncomfortable")
+fearV = "I am afraid the harbor talk is the only place I am much use."
+mV3, dV3 = fresh()
+mV3.stores["apprehensions"].append(
+    make_record("ap", {"kind": "inference", "ref": "a_1"}, salience=0.5, text=fearV,
+                roots=["a_1"], kind="fear"))
+ok(mV3.mood()["label"] == "keyed up" and 0.25 <= mV3.mood()["activation"] < affect_V.HOT,
+   "a fear it holds keys it up")
+mV3.stores["apprehensions"].append(
+    make_record("ap", {"kind": "inference", "ref": "a_2"}, salience=0.95,
+                text="I am afraid of being switched off for good.", roots=["a_2"], kind="fear"))
+moodV3 = mV3.mood()
+ok(moodV3["label"] == "alert" and moodV3["activation"] >= affect_V.HOT,
+   "a loud one makes it alert")
+ok("harbor" not in json.dumps(moodV3) and "switched" not in json.dumps(moodV3)
+   and set(moodV3) == {"label", "activation", "strain", "energy"},
+   "it shows how much, never what: no fear appears in it")
+mV4, dV4 = fresh()
+mV4.experience("The kettle whistled.", where="kitchen", entities=["kettle"])
+mV4.stores["intentions"].append(make_record(
+    "in", {"kind": "inference", "ref": mV4.live("experiences")[0]["id"]}, salience=0.5,
+    text="I want to look at the kettle again.", kind="look", target="kettle",
+    roots=[mV4.live("experiences")[0]["id"]], expires=intend_I._expires("look")))
+mV4.manifest.state["stage"] = 1
+mV4.manifest.save()
+ok(mV4.mood()["label"] == "curious", "something of its own it would like to do makes it curious")
+ok(api_W.MindAPI(mV, mcp_W.MindMCP(mV)).mood({}, "")["label"] == "hurt"
+   and ("GET", "/mood") in api_W.ROUTES, "GET /api/mood, for any body in any language")
+snV = senses_R2.Senses(mV3)
+firstV = snV.mood()
+ok(firstV and firstV["label"] == "alert" and snV.mood() is None
+   and snV.state()["mood"]["label"] == "alert",
+   "the robot is told its mood when it changes, not over and over, and sees it in its state")
+mV3.sense_body({"energy": 0.05})
+ok(snV.mood()["label"] == "tired", "and is told again when it does change")
+
+talking_V = load_R2("themind_ros_talking_test", os.path.join(ROS_PKG, "themind_ros", "talking.py"))
+fv = talking_V.for_voice
+ok(fv("*smiles* That's *so* good to hear! 😊") == "That's so good to hear!"
+   and fv("Assistant: **Good luck** today.\n- you'll be great\n- really") ==
+   "Good luck today. you'll be great. really."
+   and fv("(softly) It opens at six (at nine on Sundays). [laughs]") ==
+   "It opens at six (at nine on Sundays)."
+   and fv("```print(1)```\nOkay! 🎉") == "Okay!" and fv("   ") == "",
+   "what a model writes becomes what a voice can say: no actions, markdown, lists or emoji, "
+   "and emphasis keeps its word")
+ok(len(fv("This is a sentence. " * 60)) <= 600 and fv("This is a sentence. " * 60).endswith("."),
+   "and a model that runs on is cut at a sentence")
+
+seenV = []
+
+
+def chatV(messages, max_tokens):
+    seenV.append(messages)
+    if messages[-1]["content"] == "boom":
+        raise RuntimeError("model down")
+    if messages[-1]["content"] == "nothing":
+        return "  "
+    return "*nods* Good luck at the bakery! 😊"
+
+
+tk = talking_V.Talk(chatV, persona="You are Pip, a small house robot.", history_turns=2,
+                    history_seconds=600)
+outV = tk.reply({"who": "Sam", "heard": "I start at the bakery today",
+                 "context": "INNER CONTEXT: Sam is nervous about new things."}, 100.0)
+sysV = seenV[-1][0]["content"]
+ok(outV == "Good luck at the bakery!" and sysV.startswith("You are Pip")
+   and talking_V.VOICE in sysV and "Sam is nervous" in sysV
+   and seenV[-1][-1] == {"role": "user", "content": "I start at the bakery today"},
+   "what was heard is answered by your model, as your persona, with the mind's context, "
+   "in words fit to say")
+tk.reply({"who": "Sam", "heard": "thanks Pip", "context": "c"}, 110.0)
+ok([m["content"] for m in seenV[-1][1:]] == ["I start at the bakery today",
+                                             "Good luck at the bakery!", "thanks Pip"],
+   "a conversation holds together: the last few turns with them come along")
+tk.reply({"who": "Ana", "heard": "hi Pip", "context": "c"}, 120.0)
+ok([m["role"] for m in seenV[-1]] == ["system", "user"],
+   "what was said with one person is not carried into talking with another")
+tk.reply({"who": "Sam", "heard": "back again", "context": "c"}, 2000.0)
+ok([m["role"] for m in seenV[-1]] == ["system", "user"],
+   "after a long while it starts fresh; what it knows of them across days is the mind's")
+ok(tk.reply({"who": "Sam", "heard": "boom", "context": "c"}, 2001.0) is None
+   and "model down" in tk.last_error
+   and tk.reply({"who": "Sam", "heard": "nothing", "context": "c"}, 2002.0) is None
+   and tk.reply({"who": "Sam", "heard": "  "}, 2003.0) is None
+   and tk.reply("not a dict", 2004.0) is None,
+   "a model that fails or says nothing leaves it silent, never broken")
+openerV = tk.opener({"id": "rch_1", "who": "Sam", "messages": [
+    {"role": "system", "content": "INNER CONTEXT\n\n[YOU'RE WRITING FIRST. ...]"},
+    {"role": "user", "content": "(They haven't written yet. You are writing first.)"}]}, 2100.0)
+ok(openerV == "Good luck at the bakery!" and seenV[-1][0]["content"].startswith("You are Pip")
+   and "YOU'RE WRITING FIRST" in seenV[-1][0]["content"]
+   and talking_V.VOICE in seenV[-1][0]["content"]
+   and tk.history["Sam"][-1][1:] == ("assistant", "Good luck at the bakery!"),
+   "something the mind would bring up first is written in your persona, out loud, and "
+   "remembered as said")
+
+# the node, on fakes
+fakes_V = dict(fakes_R2)
+saved_V = {k: sys.modules.get(k) for k in list(fakes_V) + ["themind_ros", "themind_ros.talking",
+                                                          "themind_ros.talk"]}
+try:
+    sys.modules.update(fakes_V)
+    specV = ilu_R2.spec_from_file_location(
+        "themind_ros", os.path.join(ROS_PKG, "themind_ros", "__init__.py"),
+        submodule_search_locations=[os.path.join(ROS_PKG, "themind_ros")])
+    pkgV = ilu_R2.module_from_spec(specV)
+    sys.modules["themind_ros"] = pkgV
+    specV.loader.exec_module(pkgV)
+    talk_V = importlib_R2.import_module("themind_ros.talk")
+    talk_V.openai_chat = lambda base, model, timeout=60.0: chatV
+    # rclpy's Node keeps its own state under these names: a node that reuses
+    # one breaks at startup on real ROS, which no fake would notice.
+    RCLPY_NODE_V = {"handle", "context", "_context", "executor", "default_callback_group",
+                    "publishers", "subscriptions", "clients", "services", "timers", "guards",
+                    "waitables", "_parameters", "_logger", "_clock", "_executor",
+                    "_parameter_overrides", "_descriptors", "_publishers", "_subscriptions",
+                    "_timers", "_clients", "_services", "_guards", "_waitables"}
+    ok(not any(set(vars(cls)) & RCLPY_NODE_V for cls in (bridge_R2.Bridge, perception_P.Perception,
+                                                        talk_V.TalkNode)),
+       "no node of ours reuses a name rclpy's Node relies on")
+    FakeNode_R2.PARAMS = {}
+    quietV = talk_V.TalkNode()
+    ok(quietV.talk is None and not quietV.subs and any("no model" in str(l) for l in quietV.logs),
+       "with no model it says so and stays quiet")
+    FakeNode_R2.PARAMS = {"model_base_url": "http://127.0.0.1:1/v1", "model": "m",
+                          "persona": "You are Pip."}
+    nodeV = talk_V.TalkNode()
+    sentV = []
+    for topic, pub in nodeV.pubs.items():
+        pub.publish = (lambda t: lambda msg: sentV.append((t, msg.data)))(topic)
+    ok(set(nodeV.subs) == {"/themind/context", "/themind/reach"}
+       and set(nodeV.pubs) == {"/themind/say", "/themind/said"},
+       "the talk node hears the mind's context and its offers, and only speaks")
+
+    def strV(text):
+        m = String_R2()
+        m.data = text
+        return m
+
+    nodeV.subs["/themind/context"][1](strV(json.dumps(
+        {"who": "Sam", "heard": "I start at the bakery today", "context": "c"})))
+    nodeV.subs["/themind/reach"][1](strV(json.dumps(
+        {"id": "rch_9", "who": "Sam", "messages": [{"role": "user", "content": "(first)"}]})))
+    nodeV.subs["/themind/context"][1](strV("{broken"))
+    settle(lambda: len(sentV) >= 4, timeout=10)
+    ok(sentV[:4] == [("/themind/say", "Good luck at the bakery!"),
+                     ("/themind/said", json.dumps({"text": "Good luck at the bakery!"})),
+                     ("/themind/say", "Good luck at the bakery!"),
+                     ("/themind/said", json.dumps({"text": "Good luck at the bakery!",
+                                                   "reach_id": "rch_9"}))],
+       "it answers in order, says it for the text-to-speech, and tells the mind what it said")
+    nodeV.destroy_node()
+    FakeNode_R2.PARAMS = {"model_base_url": "http://x/v1", "model": "m", "speak_first": False,
+                          "say_topic": "/tts/say"}
+    nodeV2 = talk_V.TalkNode()
+    ok(set(nodeV2.subs) == {"/themind/context"} and "/tts/say" in nodeV2.pubs,
+       "speaking first can be left to the robot, and the words go wherever its voice listens")
+    nodeV2.destroy_node()
+finally:
+    for k, v in saved_V.items():
+        if v is None:
+            sys.modules.pop(k, None)
+        else:
+            sys.modules[k] = v
+for d in (dV, dV2, dV3, dV4):
+    shutil.rmtree(d, ignore_errors=True)
 
 print("\nall %d assertions passed" % PASS)

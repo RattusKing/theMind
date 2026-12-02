@@ -103,3 +103,59 @@ def note(mind):
     if c >= 0.25:
         return "somewhat keyed up, but still ranging"
     return "settled, with room to wander"
+
+
+# How it is, for a body to show (v1.16). Worst first: a body in trouble shows
+# that before anything else, as anything with a body does.
+MOODS = ("hurt", "tired", "uncomfortable", "alert", "keyed up", "curious", "settled")
+
+
+def mood(mind):
+    """How it is right now, coarsely, for a body to SHOW: eyes, lights,
+    posture, tone of voice. `{"label", "activation", "strain", "energy"}`:
+
+    - `label`, worst first: hurt (damage), tired (energy low), uncomfortable
+      (heat or strain), alert or keyed up (how activated it is), curious
+      (there is something of its own it would like to do), else settled.
+    - `activation` is the charge above, 0..1; `strain` is how much of its
+      own condition is against it, 0..1; `energy` is its battery, 0..1, or
+      None when there is no fresh reading.
+
+    Derived at read time, never stored. It says how much, never what: no
+    fear, want or need appears here by name, so showing it gives nothing of
+    the person's away."""
+    activation = charge(mind)
+    try:
+        body_strain = strain(mind)
+    except Exception:
+        body_strain = 0.0
+    levels, energy = {}, None
+    try:
+        from . import body
+        levels = {name: level for name, level, _n in body.read(mind)}
+        if "body energy" in levels:
+            sig = (mind.body_doc.load(default={}) or {}).get("signals", {}).get("energy") or {}
+            energy = round(max(0.0, min(1.0, float(sig.get("value")))), 3)
+    except Exception:
+        pass
+    wanting = False
+    try:
+        from .cognition import intend
+        wanting = any(not r.get("need") for r in intend.offerable(mind))
+    except Exception:
+        pass
+    if levels.get("body damage") == "strained":
+        label = "hurt"
+    elif levels.get("body energy") == "strained":
+        label = "tired"
+    elif "strained" in (levels.get("body heat"), levels.get("body strain")):
+        label = "uncomfortable"
+    elif activation >= HOT:
+        label = "alert"
+    elif activation >= MIN_CHARGE:
+        label = "keyed up"
+    elif wanting:
+        label = "curious"
+    else:
+        label = "settled"
+    return {"label": label, "activation": activation, "strain": body_strain, "energy": energy}
