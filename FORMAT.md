@@ -1,9 +1,11 @@
 # theMind — on-disk format
 
-**Version 0.14 — adds `intentions.jsonl` (what it would like to do with its
-body, offered to whatever drives it), the `last_intend` timer and the
-`intend` and `intend_from_stage` host settings. Minor, additive. History:
-0.13 added a body: `experiences.jsonl` (what it lived through, as its body
+**Version 0.15 — adds `heard_by` (who else was in the room to hear what a
+person said), so a body speaking out loud in a shared room keeps what was
+said one-on-one out of what it says in company. Minor, additive. History:
+0.14 added `intentions.jsonl` (what it would like to do with its body,
+offered to whatever drives it), the `last_intend` timer and the `intend` and
+`intend_from_stage` host settings; 0.13 added a body: `experiences.jsonl` (what it lived through, as its body
 reported it), `places.json` (where it has been, and where it is), `body.json`
 (its body's latest readings), the `sensed` provenance kind, the `lived`
 observation flag, `seen_t` in `people.json` and the `last_lived` timer; 0.12 added `reachouts.jsonl` (what the mind
@@ -147,6 +149,17 @@ alongside it.
   one the mind has always known — which is why a mind written before 0.7 reads
   exactly as it did. Readers must scope by `who`: what one person told the
   mind is never served to another.
+- `heard_by` (optional, format 0.15) is who ELSE was in the room to hear what
+  the record was learned from: a list of `people.json` keys (`null` meaning
+  the primary), written on the records an exchange produces (`facts`,
+  `person_model`, `desires`, `aches`). **Absent means it was said one-on-one**,
+  as every record before 0.15 was. When a reply will be heard by others
+  (`context(..., present=[...])`), readers serve a speaker's record only if
+  every one of those others is in its `heard_by`, and none of it when someone
+  unrecognized can hear. What was said in front of someone may be spoken of
+  in front of them again; what was said one-on-one stays one-on-one.
+  Records the mind infers later (expectations, tensions) carry no `heard_by`
+  and so stay private in company.
 
 ## The stores
 
@@ -430,7 +443,15 @@ there, `null` meaning the primary), optional `entities`, and `times` with
   nothing. What the body does is the host's.
 - **What happened around someone stays with the people who were there.** An
   experience with `with` is served only to a speaker whose key is in it; one
-  with no `with` is the mind's own and may be served to anyone.
+  with no `with` is the mind's own and may be served to anyone. When others
+  can hear the reply (0.15), an experience with `with` is served only if all
+  of them were there too, and not at all with a stranger listening.
+- **Strangers and introductions** (0.15). Someone the body cannot recognize
+  arriving or leaving is lived as "Someone I didn't recognize came in." (or
+  "left."), never as a name. When someone unrecognized says who they are, or
+  is introduced, it is lived as "I met Ana.", and the host is told, so its
+  recognizer can learn the face; their face arriving under that name soon
+  after is not a second arrival.
 - **A flood earns nothing.** The same `kind`, `text` and `where` again within
   15 minutes strengthens the existing record (`times`, `salience`, `last_t`)
   instead of adding one, and at most 120 may be added in an hour.
@@ -637,7 +658,10 @@ also brings where it is and what happened there before, how its body is when
 that is working or strained, and what it has lived through lately, with
 anything a message brings back, and (0.14) up to two things it would like
 to do, needs first; a mind never given a body brings none of these, so its
-context is unchanged. Stable blocks (self, felt sense,
+context is unchanged. When the reply will be heard by others (0.15), the
+context names who else is there, says that what the speaker said one-on-one
+has been left out, and serves only what passes `heard_by`; what it had meant
+to bring up waits until they are alone. Stable blocks (self, felt sense,
 growth) must be byte-identical between revisions so host-side prompt caching
 holds.
 

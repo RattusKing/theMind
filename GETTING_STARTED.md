@@ -284,6 +284,27 @@ It keeps what it is told, and nothing more. The same report again within
 minutes strengthens what it holds instead of adding to it, so you can send
 what your sensors see without flooding it.
 
+**Others in the room.** A body speaks out loud, so tell the mind who can hear:
+
+```python
+mind.context(text, who="Sam", present=["Sam", "Ana"])        # strangers=True if someone unrecognized is there
+mind.observe(text, reply, who="Sam", present=["Sam", "Ana"])
+```
+
+With Ana there, what Sam told it when they were alone stays out of the
+context, and what Sam said in front of Ana may come up. It is told that
+others can hear, and what it meant to bring up waits until Sam is alone.
+With someone it doesn't recognize listening, nothing private of Sam's comes
+along at all. Over the web API, `present` and `strangers` go in the body of
+`POST /api/context`, `/api/enrich` and `/api/observe`. On a robot, the ROS 2
+bridge and `RobotMind` pass them for you.
+
+**Meeting someone new.** When someone the robot doesn't recognize says "Hi,
+I'm Ana" (or Sam says "this is my friend Ana"), the mind meets her, lives it
+as "I met Ana.", and tells the robot so its face recognition can learn her
+face: `/themind/introduced` on ROS 2, an `introduced` event from
+`RobotMind.tick()`. Until it does, that unrecognized face is taken to be Ana.
+
 **What it would like to do.** A mind with a body comes to want things to do
 with it, and offers them. Nothing moves unless you choose to move it:
 

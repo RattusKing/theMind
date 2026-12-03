@@ -43,6 +43,15 @@ def _text(body, key, limit=4000):
     return v.strip()[:limit] if isinstance(v, str) else ""
 
 
+def _names(body, key="present"):
+    v = body.get(key)
+    if v is None:
+        return None
+    if not isinstance(v, list):
+        raise APIError(400, "%s must be a list of names" % key)
+    return [n.strip()[:80] for n in v if isinstance(n, str) and n.strip()][:20]
+
+
 class MindAPI:
     """Routes in, (status, JSON-able dict) out. `core` is the MCP door's
     core, whose borrowed-cognition machinery (and open thought) this shares,
@@ -83,13 +92,17 @@ class MindAPI:
 
     def context(self, body, base_url):
         return {"context": self.mind.context(_text(body, "message") or None,
-                                             who=_text(body, "who", 80) or None)}
+                                             who=_text(body, "who", 80) or None,
+                                             present=_names(body),
+                                             strangers=body.get("strangers") is True)}
 
     def enrich(self, body, base_url):
         msgs = body.get("messages")
         if not isinstance(msgs, list):
             raise APIError(400, "messages must be a list of {role, content}")
-        return {"messages": self.mind.enrich(msgs, who=_text(body, "who", 80) or None)}
+        return {"messages": self.mind.enrich(msgs, who=_text(body, "who", 80) or None,
+                                             present=_names(body),
+                                             strangers=body.get("strangers") is True)}
 
     def remember(self, body, base_url):
         from .retrieval import recall, recent
@@ -116,15 +129,19 @@ class MindAPI:
         if not user_text:
             raise APIError(400, "user_text is required: what the person said")
         who = _text(body, "who", 80) or None
+        present = _names(body)
         own = self.mind.llm is not None
-        self.mind.observe(user_text, reply, who=who)   # it happened, whoever does the thinking
+        self.mind.observe(user_text, reply, who=who, present=present)   # whoever does the thinking
         if own:
             return {"task": None, "thinking": "its own model is learning from this"}
         key = self.mind.people.resolve(who)
-        need = self.core._capture(lambda m: extract.run(m, user_text, reply, who=key))
+        heard_by = (self.mind.company(who, present) or {}).get("others") or None
+        need = self.core._capture(lambda m: extract.run(m, user_text, reply, who=key,
+                                                        heard_by=heard_by))
         if need is None:
             return {"task": None, "thinking": "nothing to remember from this"}
-        task = self._task("extract", need, {"user_text": user_text, "reply": reply, "who": key})
+        task = self._task("extract", need, {"user_text": user_text, "reply": reply, "who": key,
+                                            "heard_by": heard_by})
         return {"task": task, "thinking": "yours: run the task on your model, then POST "
                                           "the reply to /api/submit"}
 
@@ -165,7 +182,8 @@ class MindAPI:
             d = held["data"]
             stored = self.core._one_shot_run(
                 "extract", output,
-                lambda: extract.run(self.mind, d["user_text"], d["reply"], who=d["who"]))
+                lambda: extract.run(self.mind, d["user_text"], d["reply"], who=d["who"],
+                                    heard_by=d.get("heard_by")))
             self._grew()
             return {"ok": True, "held": stored or 0,
                     "message": "remembered what held; anything ungrounded was dropped"}
@@ -313,6 +331,10 @@ def _obj(props, required=()):
 _S = {"type": "string"}
 _WHO = {"type": "string", "description": "who is speaking, by name, only if it is not the "
                                          "person the mind usually talks with. Never guessed."}
+_PRESENT = {"type": "array", "items": {"type": "string"},
+            "description": "everyone who can hear, by name, when the reply is spoken out loud "
+                           "in a shared room: what the speaker said one-on-one stays out"}
+_STRANGERS = {"type": "boolean", "description": "someone it does not recognize can hear too"}
 _TASK = _obj({"id": _S, "purpose": _S, "system": _S, "user": _S,
               "max_tokens": {"type": "integer"}})
 _TASK_OUT = _obj({"task": {"anyOf": [_TASK, {"type": "null"}],
@@ -350,19 +372,21 @@ def spec(base_url=""):
         "/api": {"get": _op("index", "What this API offers", method="get")},
         "/api/context": {"post": _op(
             "getInnerContext", "The mind's inner context for this turn, to add to your "
-            "system prompt", _obj({"message": _S, "who": _WHO}), _obj({"context": _S}))},
+            "system prompt", _obj({"message": _S, "who": _WHO, "present": _PRESENT,
+                                   "strangers": _STRANGERS}), _obj({"context": _S}))},
         "/api/enrich": {"post": _op(
             "enrichMessages", "OpenAI-shaped messages in, the same with the inner context "
             "folded into the system side",
-            _obj({"messages": {"type": "array", "items": {"type": "object"}}, "who": _WHO},
-                 ["messages"]))},
+            _obj({"messages": {"type": "array", "items": {"type": "object"}}, "who": _WHO,
+                  "present": _PRESENT, "strangers": _STRANGERS}, ["messages"]))},
         "/api/remember": {"post": _op(
             "remember", "What it remembers about the person, most relevant first",
             _obj({"query": _S, "who": _WHO}))},
         "/api/observe": {"post": _op(
             "observeExchange", "Tell the mind about an exchange. Returns a task for your "
             "model: the act of remembering it", _obj({"user_text": _S, "reply": _S,
-                                                      "who": _WHO}, ["user_text"]),
+                                                      "who": _WHO, "present": _PRESENT},
+                                                     ["user_text"]),
             _TASK_OUT)},
         "/api/think": {"post": _op(
             "think", "A quiet moment: returns thinking the mind owes itself, as a task, or "

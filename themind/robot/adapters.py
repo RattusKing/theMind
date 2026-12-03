@@ -206,8 +206,12 @@ class Presence:
     """Who is in the room, from whatever recognizes people by name. Someone
     is there once recognized for `settle` seconds, and gone once not seen for
     `gone` seconds, so a face turning away is not someone leaving. An
-    unrecognized face is nobody: it never becomes a name. `feed` returns the
-    whole list when it changes, else None."""
+    unrecognized face never becomes a name, but it is not nothing either:
+    `strangers` says someone it does not know is there, settled and gone the
+    same way, because a stranger can hear. `feed` returns the whole list of
+    names when it or `strangers` changes, else None."""
+
+    STRANGER = "\0stranger"
 
     def __init__(self, settle=1.0, gone=15.0):
         self.settle = float(settle)
@@ -215,6 +219,9 @@ class Presence:
         self._first = {}   # name -> first seen in this run of sightings
         self._last = {}    # name -> last seen
         self.present = []
+        self.strangers = False
+        self._as = None      # the name an unrecognized face here has said it has
+        self._as_t = None
 
     def feed(self, names, t):
         t = _finite(t)
@@ -225,7 +232,11 @@ class Presence:
                 continue
             n = " ".join(n.split())[:80]
             if n.lower() in UNKNOWN_NAMES:
-                continue
+                if self._as:
+                    self._as_t = t
+                    n = self._as        # the one who just told it their name
+                else:
+                    n = self.STRANGER   # someone, unrecognized: never a name
             if n not in self._last or t - self._last[n] > self.gone:
                 self._first[n] = t
             self._last[n] = t
@@ -236,18 +247,45 @@ class Presence:
         t = _finite(t)
         if t is None:
             return None
+        if self._as and t - (self._as_t or t) > self.gone:
+            self._as = None     # the face that said its name has gone
         now = []
-        for n in list(self.present):
+        for n in list(self.present) + ([self.STRANGER] if self.strangers else []):
             if t - self._last.get(n, -1e18) <= self.gone:
                 now.append(n)
         for n, first in self._first.items():
             if n not in now and t - self._last.get(n, -1e18) <= self.gone \
                     and self._last[n] - first >= self.settle:
                 now.append(n)
-        if now != self.present:
-            self.present = now
+        strangers = self.STRANGER in now
+        now = [n for n in now if n != self.STRANGER]
+        if now != self.present or strangers != self.strangers:
+            self.present, self.strangers = now, strangers
             return list(now)
         return None
+
+    def introduce(self, name, t):
+        """The someone it did not recognize has said who they are (or was
+        introduced). Until recognition knows their face, an unrecognized
+        face here is them, not a stranger. Returns the list of names if that
+        changed who is here, else None."""
+        name = " ".join(str(name or "").split())[:80]
+        t = _finite(t)
+        if not name or t is None or name.lower() in UNKNOWN_NAMES:
+            return None
+        first = self._first.pop(self.STRANGER, None)
+        last = self._last.pop(self.STRANGER, None)
+        if last is not None:
+            self._first[name] = min(first, self._first.get(name, first))
+            self._last[name] = max(last, self._last.get(name, last))
+            if name not in self.present:
+                self.present.append(name)   # they have been here all along
+            self.strangers = False
+            changed = True
+        else:
+            changed = False
+        self._as, self._as_t = name, t
+        return list(self.present) if changed else None
 
 
 # ── what it hears: speech-to-text, and who said it ───────────────────────────
@@ -337,6 +375,45 @@ def _with_article(name):
     if re.match(r"^(?:a|an|the|some)\b", name):
         return name
     return ("an " if name[:1] in "aeiou" else "a ") + name
+
+
+# ── meeting someone: "I'm Ana", "this is my friend Ana" ─────────────────────
+_NAME = r"([A-Z][a-z'\u00C0-\u017F]+(?:-[A-Z][a-z'\u00C0-\u017F]+)?)"
+_SELF = re.compile(r"(?:^|[.!?,]\s*|\b(?i:hi|hello|hey|oh)\b,?\s+)"
+                   r"(?i:i'm|i am|my name is|my name's|call me|you can call me)\s+" + _NAME + r"\b")
+_OTHER = re.compile(r"\b(?i:this is|meet|here's|say hi to|say hello to)\s+"
+                    r"(?:(?i:my)\s+(?i:friend|sister|brother|mom|mum|mother|dad|father|wife|"
+                    r"husband|partner|son|daughter|cousin|aunt|uncle|colleague|coworker|"
+                    r"neighbor|neighbour|roommate|boss|girlfriend|boyfriend|grandma|grandpa|"
+                    r"niece|nephew|kid|teacher|doctor)\s+)?" + _NAME + r"\b")
+# Capitalized words that follow "I'm" or "this is" without being anyone.
+NOT_NAMES = {
+    "Sorry", "Fine", "Good", "Great", "Not", "Here", "Back", "Home", "Just", "So", "Very",
+    "Really", "Going", "Tired", "Happy", "Glad", "Sure", "Okay", "Ok", "Ready", "Done", "The",
+    "A", "An", "In", "On", "At", "From", "Hungry", "Late", "Busy", "Free", "Alright", "Afraid",
+    "Still", "Also", "Only", "Always", "Never", "Thinking", "Trying", "Looking", "Off", "Out",
+    "Up", "Down", "Over", "Fun", "Amazing", "Awesome", "Nice", "Cool", "Weird", "Crazy",
+    "Lucky", "Sad", "Scared", "Excited", "Nervous", "Bored", "Cold", "Hot", "Sick", "Well",
+    "What", "It", "That", "This", "Me", "You", "Him", "Her", "Them", "Us", "Everyone",
+    "Nobody", "Somebody", "Someone", "Mine", "Yours", "Robot", "Pip", "Monday", "Tuesday",
+    "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Today", "Tomorrow", "Tonight",
+    "Hi", "Hello", "Hey", "Yes", "No", "Yeah", "Nope", "Why", "How", "Who", "Where", "When",
+    "Exhausted", "Stuck", "Lost", "Starving", "Finished", "Leaving", "Coming", "Staying",
+    "American", "English", "British", "Canadian", "French", "German", "Spanish", "Italian"}
+
+
+def introduction(text):
+    """Someone saying who they are, or introducing someone: ("Ana", True)
+    for "Hi, I'm Ana", ("Ana", False) for "this is my friend Ana", else
+    None. Only a capitalized name counts, as speech-to-text writes names,
+    and only one that is not a common word."""
+    text = str(text or "")
+    for pattern, mine in ((_SELF, True), (_OTHER, False)):
+        for m in pattern.finditer(text):
+            name = m.group(1)
+            if name not in NOT_NAMES and len(name) >= 2:
+                return name, mine
+    return None
 
 
 def parse_label(text):

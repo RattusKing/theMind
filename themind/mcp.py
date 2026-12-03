@@ -160,7 +160,9 @@ class MindMCP:
         return out
 
     def tool_open_inner_context(self, args):
-        ctx = self.mind.context(args.get("message"), who=args.get("who"))
+        present = args.get("present") if isinstance(args.get("present"), list) else None
+        ctx = self.mind.context(args.get("message"), who=args.get("who"), present=present,
+                                strangers=args.get("strangers") is True)
         return ctx or "(a newborn mind — nothing held yet; it will grow as you observe)"
 
     def tool_observe_exchange(self, args):
@@ -382,7 +384,13 @@ TOOLS = [
          "message": {"type": "string", "description": "the person's latest message, for recall"},
          "who": {"type": "string", "description": "who is speaking, by name, ONLY if it is "
                  "not the person you usually talk with (a group, a shared device, a friend); "
-                 "omit for the usual person. Never guess a name."}},
+                 "omit for the usual person. Never guess a name."},
+         "present": {"type": "array", "items": {"type": "string"},
+                     "description": "if you speak out loud with others around (a body, a "
+                     "shared room, a world): everyone who can hear, by name. What the speaker "
+                     "said one-on-one is then kept out."},
+         "strangers": {"type": "boolean", "description": "someone you don't recognize can "
+                       "hear too"}},
          "additionalProperties": False}},
     {"name": "observe_exchange",
      "description": "Begin remembering an exchange. Returns the act of remembering for "

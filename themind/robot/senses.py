@@ -18,6 +18,9 @@ The same contracts as the rest of theMind hold here:
 import json
 import math
 
+from ..envelope import now as _clock_now
+from .adapters import introduction
+
 
 def _names(value):
     """A list of names from a JSON list, a comma-separated string, or a list."""
@@ -79,7 +82,9 @@ class Senses:
         self.prefix = prefix
         self.where = None
         self.present = []
-        self.heard = None      # (who, text): said to it, waiting for its reply
+        self.strangers = False   # someone it does not recognize is here
+        self.met = {}            # name -> when it just met them (their face may lag)
+        self.heard = None      # (who, text, present): said to it, waiting for its reply
         self.offered = None    # the reach-out last offered, by id
         self.wanted = None     # the intention last offered
         self.shown = None      # the mood last published
@@ -129,23 +134,50 @@ class Senses:
                                     source=self._source(topic))
 
     def people(self, value, topic="/themind/present"):
-        """Who is in the room now, from whatever recognizes them. Someone
-        coming in or leaving is a moment, shared with whoever was there."""
+        """Who is in the room now, from whatever recognizes them: a list of
+        names, or {"names": [...], "strangers": true} when someone it does
+        not recognize is there too. Someone coming in or leaving is a
+        moment, shared with whoever was there; so is a stranger."""
+        strangers = False
+        if isinstance(value, str) and value.strip().startswith("{"):
+            try:
+                value = json.loads(value)
+            except Exception:
+                return []
+        if isinstance(value, dict):
+            strangers = bool(value.get("strangers"))
+            value = value.get("names") or []
         names = _names(value)
         if names is None:
             return []
         came = [n for n in names if n not in self.present]
         went = [n for n in self.present if n not in names]
-        before = list(self.present)
-        self.present = names
+        before, was_strangers = list(self.present), self.strangers
+        self.present, self.strangers = names, strangers
+        just_met = [n for n in came if self._met_lately(n)]
         ids = []
         for n in came:
+            if n in just_met:
+                self.met.pop(n, None)   # met a moment ago: recognition has caught up
+                continue
             ids.append(self.mind.experience("%s came in." % n, kind="arrived", where=self.where,
                                             present=names, source=self._source(topic)))
         for n in went:
             ids.append(self.mind.experience("%s left." % n, kind="left", where=self.where,
                                             present=before, source=self._source(topic)))
+        if strangers and not was_strangers:
+            ids.append(self.mind.experience("Someone I didn't recognize came in.", kind="arrived",
+                                            where=self.where, present=names or None,
+                                            source=self._source(topic)))
+        elif was_strangers and not strangers and not just_met:
+            ids.append(self.mind.experience("Someone I didn't recognize left.", kind="left",
+                                            where=self.where, present=before or None,
+                                            source=self._source(topic)))
         return ids
+
+    def _met_lately(self, name):
+        t = self.met.get(name)
+        return t is not None and (_clock_now() - t).total_seconds() < 600
 
     def experience(self, text, topic="/themind/experience"):
         """A moment, as plain words or a JSON object with text, kind, where,
@@ -172,14 +204,45 @@ class Senses:
     def hear(self, text):
         """Someone said something to it: plain words, or {"who", "text"}.
         Returns what the robot's dialogue should add to its system prompt:
-        {"who", "heard", "context"}, or None."""
+        {"who", "heard", "context"}, or None. The context knows who else is
+        in the room to hear the reply, and keeps what is private out of it.
+
+        When someone it does not recognize says who they are ("Hi, I'm
+        Ana"), or is introduced ("this is my friend Ana"), it meets them,
+        and the result carries "introduced": {"name", "by"} so the robot's
+        face recognition can learn that face. It is told, never guesses."""
         data = _payload(text)
         if not data or not isinstance(data.get("text"), str) or not data["text"].strip():
             return None
         who = data.get("who") if isinstance(data.get("who"), str) and data["who"].strip() else None
         said = data["text"].strip()
-        self.heard = (who, said)
-        return {"who": who, "heard": said, "context": self.mind.context(said, who=who)}
+        met = None
+        intro = introduction(said)
+        if intro:
+            name, theirs = intro
+            known = name in self.present or self.mind.people.entry(
+                self.mind.people.resolve(name)).get("first_t") is not None
+            if theirs and who is None and (self.strangers or known
+                                           or not self.mind.people.primary_name):
+                who = name                     # they told it who they are
+                if self.strangers and name not in self.present:
+                    met = {"name": name, "by": None}
+            elif not theirs and self.strangers and name not in self.present and name != who:
+                met = {"name": name, "by": who}
+        if met:
+            self.met[met["name"]] = _clock_now()
+            self.mind.experience("I met %s." % met["name"], kind="happened", where=self.where,
+                                 present=self.present + [met["name"]],
+                                 source=self._source("/themind/heard"))
+        present = list(self.present) + ([met["name"]] if met and
+                                          met["name"] not in self.present else [])
+        self.heard = (who, said, present)   # the one just met heard it too
+        out = {"who": who, "heard": said,
+               "context": self.mind.context(said, who=who, present=present,
+                                            strangers=self.strangers and not met)}
+        if met:
+            out["introduced"] = met
+        return out
 
     def said(self, text):
         """What the robot said aloud: plain words, or {"text", "reach_id"}.
@@ -191,9 +254,9 @@ class Senses:
         words = data["text"].strip()
         rid = data.get("reach_id") or (self.offered if self.heard is None else None)
         if self.heard is not None:
-            who, heard = self.heard
+            who, heard, present = self.heard
             self.heard = None
-            self.mind.observe(heard, words, who=who)
+            self.mind.observe(heard, words, who=who, present=present)
             return "observed"
         if rid and self.mind.reached(rid, words):
             self.offered = None
@@ -203,8 +266,9 @@ class Senses:
     def reach(self):
         """Something it would bring up first, to the one person in the room,
         as {"id", "text", "kind", "who", "messages"}: only when exactly one
-        person is there to say it to, and only once per offer."""
-        if len(self.present) != 1:
+        person is there to say it to, with nobody it doesn't know listening,
+        and only once per offer."""
+        if len(self.present) != 1 or self.strangers:
             return None
         who = self.present[0]
         r = self.mind.reach(None, who=who)
@@ -262,6 +326,7 @@ class Senses:
         spot = self.mind.place()
         w = self.mind.intend()
         return {"where": (spot or {}).get("name") or self.where, "present": list(self.present),
+                "strangers": self.strangers,
                 "body": [{"signal": n.replace("body ", "", 1), "level": lv, "note": note}
                          for n, lv, note in self.mind.sense_body({})],
                 "stage": self.mind.stage().get("name"),

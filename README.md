@@ -172,6 +172,12 @@ give it.
   never cross, and a rule it holds hard: what one person tells it is never recited
   to another. Say nothing and it assumes the person it has always known; it never
   guesses.
+- **Discretion out loud.** A robot speaks where others can hear. Tell it who is
+  in the room and what someone told it alone stays out of what it says in front
+  of others, while what they said in front of those same people may come up.
+  Someone it doesn't recognize counts as listening. And when a stranger says
+  "Hi, I'm Ana", it meets her and tells your robot, so its face recognition
+  can learn her.
 
 ## What it is not
 
@@ -449,6 +455,8 @@ python3 -m themind.bench                       # the continuity test: five simul
   types, not yet against a real detector or recognizer running on a camera,
   the voice loop with a stand-in model, not yet through a real microphone and
   speaker, and the Nav2 example against a stand-in Nav2, not a real one.
+  Introductions are heard in English phrasing ("I'm Ana", "this is my friend
+  Ana") and rely on speech-to-text writing names with a capital letter.
   The ROS 2 bridge is tested on ROS 2 Jazzy and Humble beside a scripted
   robot, and on Jazzy in a Gazebo physics simulation, and the body in a text
   world, but not yet on robot hardware.
@@ -460,7 +468,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.17.0, format 0.14.** The on-disk format — what a mind is, at rest — is
+**v1.18.0, format 0.15.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -471,16 +479,17 @@ the science of consciousness, scored honestly, gaps and all — is published in
 python3 -m themind.bench   # the continuity test: five simulated weeks, 30 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 754 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 787 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body and what it wants to do with it, the ROS 2 bridge, its perception adapters and its voice, a robot without ROS,
-cross-door coherence, multi-person scoping, and self-tuning — with
+cross-door coherence, multi-person scoping, discretion in a shared room, and
+self-tuning — with
 no network and no provider SDK, ever. Every push to `main` runs the suite and
 the benchmark on Python 3.9 through 3.14, the ROS 2 bridge beside a simulated
 robot on real ROS 2 Jazzy and Humble, a morning through the perception
 adapters in real ROS message types, a conversation out loud through the
-voice loop and wants turned into movement through a stand-in Nav2 on both, a
-Gazebo physics simulation checked against what
+voice loop, wants turned into movement through a stand-in Nav2, and a room
+with a stranger who introduces herself, on both, a Gazebo physics simulation checked against what
 the physics really did (with a two-hour stress run of a random life on
 demand), and `tests/guards.py`, which
 checks by machine that the library imports nothing outside the standard
@@ -543,7 +552,8 @@ already sees and hears becomes moments instead of a flood (v1.15), checked on
 ROS 2 Humble as well as Jazzy (v1.15.1), and a voice and a face: a
 ready-made talking loop for a robot that has none, and its mood for eyes and
 lights to show (v1.16), and robots without ROS, in plain Python, with an
-example of turning what it wants into where the robot goes (v1.17).
+example of turning what it wants into where the robot goes (v1.17), and a
+room with others in it: discretion out loud, and meeting someone new (v1.18).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud

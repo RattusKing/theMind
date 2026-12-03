@@ -37,8 +37,11 @@ check(texts["I saw the apple tree."] == 1 and by_text["I saw the apple tree."]["
 check(not any("person" in t or "vase" in t for t in texts),
       "a person-shaped detection was never a thing it saw, and a weak guess was nothing")
 check(texts["Sam came in."] == 1 and texts["Sam left."] == 1
+      and texts["Someone I didn't recognize came in."] == 1
+      and texts["Someone I didn't recognize left."] == 1
       and not any("unknown" in t.lower() for t in texts),
-      "face recognition at 5 Hz was Sam coming in once and leaving once; the unknown face, nobody")
+      "face recognition at 5 Hz was Sam coming in once and leaving once; the unknown face was "
+      "someone it didn't recognize, once, and never a name")
 check(len(report.get("context") or []) == 1 and report["context"][0].get("who") == "Sam"
       and report["context"][0].get("heard") == "I start at the bakery today and I'm nervous",
       "speech-to-text, named by speaker recognition, reached the robot's dialogue as Sam's")
@@ -47,8 +50,8 @@ check(int(mind.manifest.state.get("exchanges") or 0) == 1,
 check(texts["I heard a doorbell."] == 1 and by_text["I heard a doorbell."]["where"] == "garden"
       and not any("speech" in t for t in texts),
       "the sound classifier's doorbell was heard once, where it rang; speech was not a sound")
-check(all(x.get("src", {}).get("kind") == "sensed" for x in xs) and len(xs) == 7,
-      "seven moments in all, each in the body's own report")
+check(all(x.get("src", {}).get("kind") == "sensed" for x in xs) and len(xs) == 9,
+      "nine moments in all, each in the body's own report")
 total = 9
 print("\n%d of %d" % (total - len(failures), total))
 sys.exit(1 if failures else 0)

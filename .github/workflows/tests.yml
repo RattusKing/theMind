@@ -58,6 +58,9 @@ jobs:
       - name: wants into movement, through the Nav2 example and a stand-in Nav2
         shell: bash
         run: ros2/nav_check.sh
+      - name: a room with others in it, discretion out loud, and meeting someone new
+        shell: bash
+        run: ros2/company_check.sh
 
   ros2-humble:
     # The same on ROS 2 Humble (Ubuntu 22.04, Python 3.10), the long-term
@@ -81,6 +84,9 @@ jobs:
       - name: wants into movement, through the Nav2 example and a stand-in Nav2
         shell: bash
         run: ros2/nav_check.sh
+      - name: a room with others in it, discretion out loud, and meeting someone new
+        shell: bash
+        run: ros2/company_check.sh
 
   physics:
     # Gazebo, headless and faster than real time: a robot drives from the

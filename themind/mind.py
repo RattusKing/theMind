@@ -147,25 +147,53 @@ class Mind:
                 "particulars": defaults.particulars_for(mid),
                 "history": [], "default": True}
 
-    def context(self, incoming_text=None, who=None):
+    def context(self, incoming_text=None, who=None, present=None, strangers=False):
         """The inner-context block for this turn. Empty string on any failure —
         the host's chat path must never see an error from this layer.
         `who` names the speaker when it isn't the person the mind usually
-        talks with; omitted means the primary person. Never guessed."""
+        talks with; omitted means the primary person. Never guessed.
+        `present` (0.15) names everyone who can hear the reply, for a body
+        that speaks out loud in a shared room, and `strangers` says someone
+        it does not recognize is there too. In company, what the speaker
+        said one-on-one is left out, and so is anything the others did not
+        live through with them."""
         if self.shadow:
             return ""   # shadow mode: it is still learning, it is just not speaking yet
-        return self.preview(incoming_text, who=who)
+        return self.preview(incoming_text, who=who, present=present, strangers=strangers)
 
-    def preview(self, incoming_text=None, who=None):
+    def company(self, who=None, present=None, strangers=False):
+        """Who else can hear, as {"others": [keys], "names": [as given],
+        "strangers": bool}, or None when it is only the speaker. Read-only."""
+        from .people import norm_who
+        key = self.people.resolve(who)
+        prim = norm_who(self.people.primary_name)
+        others, names = [], []
+        for name in present or []:
+            if not isinstance(name, str) or not name.strip():
+                continue
+            if who and norm_who(name) == norm_who(who):
+                continue   # the speaker
+            # A name here is someone in the room, never the unnamed primary by
+            # default: guessing wrong that way would let a stranger hear it all.
+            k = None if prim and norm_who(name) == prim else norm_who(name)
+            if k != key and k not in others:
+                others.append(k)
+                names.append(" ".join(name.split())[:80])
+        if not others and not strangers:
+            return None
+        return {"others": others, "names": names, "strangers": bool(strangers)}
+
+    def preview(self, incoming_text=None, who=None, present=None, strangers=False):
         """Exactly what `context()` would serve, shadow mode or not. The way
         to read a mind before letting it reach a live conversation."""
         try:
             key = self.people.resolve(who)
-            return inject.build_context(self, incoming_text, self.budget_tokens, who=key)
+            return inject.build_context(self, incoming_text, self.budget_tokens, who=key,
+                                        company=self.company(who, present, strangers))
         except Exception:
             return ""
 
-    def enrich(self, messages, who=None):
+    def enrich(self, messages, who=None, present=None, strangers=False):
         """OpenAI-shaped messages in, same shape out with the inner context
         folded into the system side. The original list is not mutated.
         The speaker is `who`, else the last user message's `name`, else the
@@ -177,7 +205,7 @@ class Mind:
             incoming = last_user.get("content") if last_user else None
             if who is None and last_user and isinstance(last_user.get("name"), str):
                 who = last_user.get("name")
-            ctx = self.context(incoming, who=who)
+            ctx = self.context(incoming, who=who, present=present, strangers=strangers)
             if not ctx:
                 return msgs
             for m in msgs:
@@ -334,11 +362,13 @@ class Mind:
             return None
 
     # ── learning ─────────────────────────────────────────────────────────────
-    def observe(self, user_text, assistant_text, who=None):
+    def observe(self, user_text, assistant_text, who=None, present=None):
         """Learn from one exchange. Extraction plus at most one due deep pass —
         on a background thread by default so the host's turn never waits.
         `who` names the speaker (omitted = the primary person; the first name
-        a mind ever hears becomes the primary's)."""
+        a mind ever hears becomes the primary's). `present` (0.15) names
+        everyone else who heard it: what was said in front of them may be
+        spoken of in front of them again."""
         if self.readonly:
             return
         self.manifest.bump("exchanges")
@@ -358,10 +388,14 @@ class Mind:
             pass
         if self.llm is None:
             return
+        try:
+            heard_by = (self.company(who, present) or {}).get("others") or None
+        except Exception:
+            heard_by = None
         if self.sync:
-            self._learn(user_text, assistant_text, key)
+            self._learn(user_text, assistant_text, key, heard_by)
         else:
-            threading.Thread(target=self._learn, args=(user_text, assistant_text, key),
+            threading.Thread(target=self._learn, args=(user_text, assistant_text, key, heard_by),
                              daemon=True).start()
 
     def _recall_signal(self, who, assistant_text):
@@ -376,11 +410,11 @@ class Mind:
         self.tuning.bump("recall_served", len(served))
         self.tuning.bump("recall_used", used)
 
-    def _learn(self, user_text, assistant_text, who=None):
+    def _learn(self, user_text, assistant_text, who=None, heard_by=None):
         if not self._busy.acquire(blocking=False):
             return  # a prior pass is still thinking; this turn's learning is skipped, not queued
         try:
-            extract.run(self, user_text, assistant_text, who=who)
+            extract.run(self, user_text, assistant_text, who=who, heard_by=heard_by)
             due = cognition.due_passes(self)
             if due:
                 name, fn = due[0]  # one deep pass per turn, never the whole backlog
