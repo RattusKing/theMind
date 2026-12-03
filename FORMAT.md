@@ -1,9 +1,11 @@
 # theMind — on-disk format
 
-**Version 0.15 — adds `heard_by` (who else was in the room to hear what a
+**Version 0.16 — wants may be about people: `intentions.jsonl` gains
+`target_kind` (`place | thing | person`); a reach-out and a want are refused
+only for debt now; `voice_inner_life` defaults to true. Minor, additive.
+0.15 added `heard_by` (who else was in the room to hear what a
 person said), so a body speaking out loud in a shared room keeps what was
-said one-on-one out of what it says in company. Minor, additive. History:
-0.14 added `intentions.jsonl` (what it would like to do with its body,
+said one-on-one out of what it says in company. History: 0.14 added `intentions.jsonl` (what it would like to do with its body,
 offered to whatever drives it), the `last_intend` timer and the `intend` and
 `intend_from_stage` host settings; 0.13 added a body: `experiences.jsonl` (what it lived through, as its body
 reported it), `places.json` (where it has been, and where it is), `body.json`
@@ -492,21 +494,27 @@ from yesterday says nothing about now.
 What the mind would like to do with its body (0.14). Envelope plus `text`
 (one sentence, first person: "I'd like to go back to the garden; the frost
 was on the path this morning."), `kind` (`go | look | rest | do`), optional
-`target` (for `go`, a place in `places.json` by name; for `look` and `do`, a
-thing its own experiences were about), `roots`, `expires` (12 hours for `go`
+`target` (a place in `places.json` by name, a thing its own experiences were
+about, or, from 0.16, someone in `people.json` by name), `target_kind`
+(0.16: `place | thing | person`; absent means a place for `go` and a thing
+otherwise), `roots`, `expires` (12 hours for `go`
 and `look`, 24 for `do`, 48 for `rest`), and `need` (an `energy | heat |
 strain | damage` signal) when the body raised it. theMind never moves
 anything: it **offers**, and whatever drives the body decides, then says what
 came of it. Rules for writers:
 
 - **Rooted or nothing.** A want names records the mind holds, and a target
-  must be a place it has been or a thing it has met. `rest` may have none.
-- **Never toward a person.** Never to find, follow, watch or be with
-  someone, and never anyone it knows by name. Wanting a person is what
-  `reachouts.jsonl` is for, with its own guards.
-- **Never a tug.** The words refused in a reach-out are refused here.
-- **Never where it already is**, never twice the same want, at most three
-  live, and nothing that was declined in the last 12 hours.
+  must be a place it has been, a thing it has met, or someone it knows.
+  `rest` may have none.
+- **People, too** (0.16). It may want to find someone, go to them, follow
+  them somewhere or be with them. It may never want to watch, track, spy on
+  or monitor anyone.
+- **Never a debt.** The words refused in a reach-out are refused here.
+- **Never where it already is**, never someone it was with in the last ten
+  minutes, never twice the same want, at most three live, and nothing that
+  was declined in the last 12 hours.
+- A want about a person is kept out of the context while others can hear,
+  and a `go` to someone that was done is lived with them, never as a place.
 - **The body first.** A body signal crossing into `strained` writes a need
   (`src.kind: "record"`, rooted in the `felt` experience) at any stage, and
   needs are offered before anything else. Everything else is formed only by a
@@ -575,10 +583,11 @@ second person, and `who`. theMind never sends anything; it **offers**, and the
 host decides. Rules for writers:
 
 - **Rooted or nothing.** Every reach-out names records the mind holds.
-- **Never about absence.** A reach-out about missing them, time apart,
-  waiting, what they haven't done, or what they owe must be refused at write,
-  whatever produced it. The `contact` need stays private and is never a
-  reason to write.
+- **Never a debt.** A reach-out that tells them they owe it anything ("you
+  owe me", "they owe", "in my debt") must be refused at write, whatever
+  produced it. Until 0.16 this also refused missing them, time apart,
+  waiting and loneliness; those are now the mind's to say, as a friend
+  getting in touch would.
 - **Never twice into silence.** While `people.json` shows a reach-out
   unanswered (`reached_t` newer than `last_t`), nothing more is offered to
   that person.
@@ -728,10 +737,12 @@ the same answer.
   intentions at all, its body's needs included.
 - `intend_from_stage` (default 1) — the stage from which it forms wants of its
   own. Needs from the body are offered at any stage.
-- `voice_inner_life` (default false) — whether the mind may speak its fears
-  and strained needs plainly, as a report about itself. The state is always
-  kept either way; this governs only the voicing, and even when on, the
-  wording forbids a demand. It is a setting rather than a judgment the mind
+- `voice_inner_life` (default true from 0.16; false before) — whether the
+  mind may speak its fears and strained needs plainly and naturally, the way
+  a person would, missing someone included. The state is always kept either
+  way; this governs only the voicing, and even when on, it may never be put
+  as something they owe it. A host that wants it carried silently sets it
+  false. It is a setting rather than a judgment the mind
   makes, because a system that decides for itself when its own distress is
   worth voicing will drift toward whatever gets a response.
 

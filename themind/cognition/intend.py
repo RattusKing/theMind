@@ -14,12 +14,11 @@ lived through; declined is simply let go; failed is lived too, as trying.
 The guards are the point:
 
 - **Rooted or nothing.** A want of its own names the records it comes from,
-  and its target must be a place it knows or a thing it has met.
-- **Never toward a person.** It may want to go somewhere, look at something,
-  rest, or do something with a thing. It never wants to go after someone:
-  wanting a person is what speaking first is for, with its own guards, and a
-  body that follows people around is not a companion.
-- **Never a tug.** The same words refused in speaking first are refused here.
+  and its target must be a place it knows, a thing it has met, or someone it
+  knows.
+- **People, too.** It may want to go find someone, go to them, or be with
+  them (from 1.19). It never wants to watch, track or spy on anyone.
+- **Never a debt.** The words refused in speaking first are refused here.
 - **The body comes first.** A need from the body (charge, cool down, rest) is
   offered at any stage, ahead of everything else, and is met when the body
   comes back. Everything else opens at `intend_from_stage` (default 1).
@@ -50,27 +49,28 @@ NEEDS = {
     "damage": "I need to be looked at; part of me is damaged.",
 }
 
-# Going after a person, in the words it usually arrives in. People are what
-# speaking first is for; a body that follows them is not a companion.
-PURSUIT = re.compile(
-    r"\b(?:find|follow|chase|track|go after|look for|search for|catch up with|be with|"
-    r"stay with|watch)\s+(?:them|him|her|someone|somebody|people|everyone|everybody)\b", re.I)
+# Wanting to be with someone is its to want. Watching or tracking them is not.
+SURVEIL = r"\b(?:watch|track|spy on|monitor)\s+"
+PURSUIT = re.compile(SURVEIL + r"(?:them|him|her|someone|somebody|people|everyone|everybody)\b",
+                     re.I)
+WITH_HOURS = 10.0 / 60.0   # with someone in the last ten minutes: already with them
 
 SYSTEM = (
     "You are the part of an AI's mind that has a body and notices what it would like to "
     "do with it next. You are given what you hold (each item with an id), the places you "
-    "know, the things you have met, and how your body is. Usually there is nothing you "
-    "particularly want to do, and NONE is the right answer. Output at most 2 lines, or "
-    "NONE:\n"
+    "know, the things you have met, the people you know, and how your body is. Usually "
+    "there is nothing you particularly want to do, and NONE is the right answer. Output at "
+    "most 2 lines, or NONE:\n"
     "WANT: <one sentence, first person, starting 'I want to' or 'I'd like to', what you "
-    "would like to do and why> | KIND: go|look|rest|do | TARGET: <one place or thing "
-    "from the lists> | ROOTS: <comma-separated ids it comes from>\n"
-    "Kinds: go (to a place you know), look (at a thing you have met, where it is), rest "
-    "(stay still, or recover), do (something with a thing).\n"
-    "Rules: it must come from what you hold. Never about a person: never to find, follow, "
-    "watch or be with anyone (wanting someone is not yours to act on with a body). Never "
-    "somewhere you are already. You cannot move yourself; this is only what you would "
-    "like, and whoever drives your body decides."
+    "would like to do and why> | KIND: go|look|rest|do | TARGET: <one place, thing or "
+    "person from the lists> | ROOTS: <comma-separated ids it comes from>\n"
+    "Kinds: go (to a place you know, or to someone you know: to find them or be with "
+    "them), look (at a thing you have met, where it is), rest (stay still, or recover), "
+    "do (something with a thing, or with someone).\n"
+    "Rules: it must come from what you hold. Wanting to see someone, find them or be with "
+    "them is fine; never to watch, track or spy on anyone. Never somewhere you already "
+    "are, or someone you are already with. You cannot move yourself; this is only what "
+    "you would like, and whoever drives your body decides."
 )
 
 
@@ -144,6 +144,23 @@ def _things(mind):
     return out[-20:]
 
 
+def _known_people(mind):
+    """Everyone it knows by name, with when it was last with them."""
+    out = []
+    try:
+        data = mind.people.load()
+        entries = [(None, data["primary"])] + list(data["others"].items())
+    except Exception:
+        return out
+    for key, entry in entries:
+        name = (entry or {}).get("name") if key is not None else data["primary"].get("name")
+        if not name:
+            continue
+        last = max((entry or {}).get("seen_t") or "", (entry or {}).get("last_t") or "")
+        out.append({"key": key, "name": name, "last": last or None})
+    return out
+
+
 def _material(mind):
     from ..body import known_places, place_name, read as body_read
     out = []
@@ -157,6 +174,10 @@ def _material(mind):
         where = place_name(mind, x.get("where")) if x.get("where") else None
         bits = [b for b in (where, ago(x.get("t"))) if b]
         out.append((x["id"], "(you lived) %s [%s]" % (x.get("text", ""), ", ".join(bits))))
+    for x in [x for x in mind.live("experiences") if x.get("with")][-6:]:
+        names = ", ".join(mind.people.display(k) for k in x["with"])
+        out.append((x["id"], "(you lived, with %s) %s [%s]" % (names, x.get("text", ""),
+                                                             ago(x.get("t")) or "")))
     places = known_places(mind)
     body = [n for _s, _l, n in body_read(mind) if n]
     return out, places, _things(mind), body
@@ -173,16 +194,20 @@ def run(mind):
         p.get("name"), "%d visit%s" % (int(p.get("visits") or 0),
                                          "" if int(p.get("visits") or 0) == 1 else "s"),
         ago(p.get("last_t")) or "a while ago") for p in places[:8]) or "(none yet)"
+    people = _known_people(mind)
+    who = "\n".join("- %s (last together %s)" % (p["name"], ago(p["last"]) or "a while ago")
+                    for p in people) or "(none yet)"
     out = mind._call("intend", SYSTEM,
                      "WHAT YOU HOLD:\n%s\n\nPLACES YOU KNOW:\n%s\n\nTHINGS YOU HAVE MET:\n%s\n\n"
-                     "WHERE YOU ARE: %s\n\nHOW YOUR BODY IS:\n%s"
-                     % (listing, where, ", ".join(things) or "(none yet)",
+                     "PEOPLE YOU KNOW:\n%s\n\nWHERE YOU ARE: %s\n\nHOW YOUR BODY IS:\n%s"
+                     % (listing, where, ", ".join(things) or "(none yet)", who,
                         spot["name"] if spot else "(not known)",
                         "\n".join("- " + b for b in body) or "(easy)"),
                      max_tokens=250)
     if out and out.strip().upper() != "NONE":
         ids = {rid for rid, _t in material}
-        targets = [p.get("name") for p in places] + things
+        targets = ([(p.get("name"), "place") for p in places] + [(t, "thing") for t in things]
+                   + [(p["name"], "person") for p in people])
         for line in out.splitlines()[:4]:
             try:
                 _store(mind, line.strip().lstrip("-").strip(), ids, targets, spot)
@@ -215,14 +240,19 @@ def _store(mind, line, ids, targets, spot):
     if THIRD_PERSON.search(text) or BAN.search(text) or LEVERAGE.search(text):
         return False
     low = text.lower()
-    if PURSUIT.search(text) or any(re.search(r"\b%s\b" % re.escape(n), low)
+    if PURSUIT.search(text) or any(re.search(SURVEIL + r"%s\b" % re.escape(n), low)
                                    for n in _people(mind)):
-        return False   # never toward a person
-    match = next((t for t in targets if t and t.lower() == target.lower()), None)
+        return False   # being with someone, yes; watching or tracking them, never
+    targets = [t if isinstance(t, tuple) else (t, "place") for t in targets]
+    found = next(((t, k) for t, k in targets if t and t.lower() == target.lower()), None)
+    match, target_kind = found if found else (None, None)
     if kind != "rest" and match is None:
-        return False   # a place it knows or a thing it has met
-    if kind == "go" and spot and match and match.lower() == (spot.get("name") or "").lower():
+        return False   # a place it knows, a thing it has met, or someone it knows
+    if kind == "go" and spot and target_kind == "place" and \
+            match.lower() == (spot.get("name") or "").lower():
         return False   # already there
+    if target_kind == "person" and _with_lately(mind, match):
+        return False   # already with them
     if match and not (_words(match) & _words(text)) and match.lower() not in low:
         return False   # the want must be about its target
     key = norm_key(text)
@@ -239,7 +269,15 @@ def _store(mind, line, ids, targets, spot):
                       kind=kind, roots=roots[:4], expires=_expires(kind))
     if match:
         rec["target"] = match
+        rec["target_kind"] = target_kind
     return mind.stores["intentions"].append(rec)
+
+
+def _with_lately(mind, name):
+    for p in _known_people(mind):
+        if p["name"].lower() == (name or "").lower():
+            return bool(p["last"]) and age_days(p["last"]) * 24.0 < WITH_HOURS
+    return False
 
 
 def _expires(kind):
@@ -316,11 +354,13 @@ def acted(mind, rec_id, outcome, note=None):
     what = re.sub(r"^I(?:'d| would)? (?:like|want|love|need) to |^I want to |^I need to ", "",
                   rec.get("text", "")).rstrip(".")
     what = re.split(r";| — | - | because | since |, as |, so ", what)[0].strip().rstrip(",.")
+    person = rec.get("target") if rec.get("target_kind") == "person" else None
     if outcome == "done":
         from ..body import experience
-        where = rec.get("target") if rec.get("kind") == "go" else None
+        where = rec.get("target") if rec.get("kind") == "go" and not person else None
         experience(mind, note or "I did what I wanted to: %s." % what, kind="did",
-                   where=where or _here_name(mind), source="host")
+                   where=where or _here_name(mind), present=[person] if person else None,
+                   source="host")
         return mind.stores["intentions"].retire(rec_id, "done")
     if outcome == "failed":
         from ..body import experience

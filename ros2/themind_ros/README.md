@@ -97,7 +97,9 @@ them on `/themind/intention`:
 ```
 
 `kind` is `go` (to a place it has been, by the name your `/themind/place`
-gave it), `look` (at a thing it has met), `rest`, or `do`. Its body's needs
+gave it, or to someone it knows), `look` (at a thing it has met), `rest`, or
+`do`, and `target_kind` says whether the target is a `place`, a `thing` or a
+`person`. Its body's needs
 come first and from day one: a battery running low offers `"I need to
 charge."` with `"need": "energy"`, and it goes away by itself once the
 battery comes back. Wants of its own start once it has grown a little.
@@ -106,8 +108,9 @@ It is only an offer. Your behavior tree, state machine or navigation stack
 decides, and answers on `/themind/acted`: `done` becomes something it did (a
 `go` that was done takes it to its target, so the place topic saying so
 afterwards is not a second arrival), `failed` is lived as trying, and
-`declined` is let go and not offered again for a while. A want is never about
-a person: it never asks to find, follow or watch anyone.
+`declined` is let go and not offered again for a while. It may want to go
+find someone or be with them (a `person` target needs your robot to know
+where they are); it never asks to watch or track anyone.
 
 ### Turning wants into movement: an example of your side
 

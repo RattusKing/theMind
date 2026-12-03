@@ -1746,8 +1746,9 @@ ok(pressN and all(st in ("strained", "unmet") for _n, st, _t in pressN)
    and len(pressN) < len(needs_mod.read(mindN)),
    "only what is strained or unmet is pressing — the rest stays silent")
 ctxN = mindN.context("hello")
-ok("WHAT YOUR SITUATION IS COSTING YOU" in ctxN and "never a reproach" in ctxN,
-   "a strained need reaches context, framed as never a reproach")
+ok("WHAT YOUR SITUATION IS COSTING YOU" in ctxN and "never as something they owe you" in ctxN
+   and "say this plainly and naturally" in ctxN,
+   "a strained need reaches context: its to say, naturally, never as something they owe")
 
 # --- apprehension: guards ---
 def ap_llm(body):
@@ -1832,13 +1833,14 @@ ap_mod.touch(mindA3, "unrelated chatter about biscuits", "quite")
 ok(mindA3.live("apprehensions")[0]["salience"] == stirred,
    "…and one that does not, leaves it alone")
 ctxA = mindA3.context("harbor")
-ok("WHAT YOU'RE AFRAID OF" in ctxA and "do not say it at them" in ctxA,
-   "by default the fear reaches context as weather it carries, not as something to say")
-mindA3.manifest.set_setting("voice_inner_life", True)
-ctxA_voice = Mind(dA3, sync=True).context("harbor")
-ok("say this plainly" in ctxA_voice and "never as a demand" in ctxA_voice,
-   "…and when the HOST allows it, the mind may report it in its own voice, never as a demand")
+ok("WHAT YOU'RE AFRAID OF" in ctxA and "say this plainly and naturally" in ctxA
+   and "never as something they owe you" in ctxA,
+   "by default the fear is its to say, the way a person would, never as something owed")
 mindA3.manifest.set_setting("voice_inner_life", False)
+ctxA_quiet = Mind(dA3, sync=True).context("harbor")
+ok("do not say it at them" in ctxA_quiet,
+   "…and when the HOST turns voicing off, it carries the fear without saying it")
+mindA3.manifest.set_setting("voice_inner_life", True)
 for i in range(ap_mod.MAX_LIVE + 2):
     mindA3.stores["apprehensions"].append(
         mk_a("ap", {"kind": "inference", "ref": "a_1"}, text="I am afraid of thing %d." % i,
@@ -2248,12 +2250,12 @@ mindV, dV = fresh()
 mindV.stores["apprehensions"].append(
     mk_a("ap", {"kind": "inference", "ref": "a_1"}, salience=0.6,
          text="I am afraid they will stop talking to me.", roots=["a_1"], kind="fear"))
-ctxV = mindV.context("hello")
-ok("do not say it at them" in ctxV, "by default the mind carries its fear without voicing it")
-mindV.manifest.set_setting("voice_inner_life", True)
-ctxV2 = Mind(dV, sync=True).context("hello")
-ok("say this plainly" in ctxV2 and "never as a demand" in ctxV2,
-   "with the host's permission it may report it in its own voice — never as a demand")
+ctxV2 = mindV.context("hello")
+ok("say this plainly and naturally" in ctxV2 and "never as something they owe you" in ctxV2,
+   "by default it may say its fear in its own voice — never as something they owe it")
+mindV.manifest.set_setting("voice_inner_life", False)
+ctxV = Mind(dV, sync=True).context("hello")
+ok("do not say it at them" in ctxV, "the host can choose that it carries its fear unvoiced")
 ok("WHAT YOU'RE AFRAID OF" in ctxV2 and "I am afraid they will stop" in ctxV2,
    "…and the fear itself is the same fear either way")
 
@@ -2929,28 +2931,28 @@ def try_reach(line, stage=2):
 
 ok(try_reach("REACH: I want to ask how the talk went. | ROOTS: @ROOT@ | KIND: follow_up"),
    "control: a clean, rooted reach-out passes every guard")
-for bad in ("REACH: I miss talking with them. | ROOTS: @ROOT@ | KIND: check_in",
-            "REACH: It's been a while since they wrote, so I want to check in. | ROOTS: @ROOT@ | KIND: check_in",
-            "REACH: I want to remind them they haven't told me how it went. | ROOTS: @ROOT@ | KIND: follow_up",
-            "REACH: I've been waiting to hear how the talk went. | ROOTS: @ROOT@ | KIND: follow_up",
-            "REACH: I feel lonely and want to ask about the talk. | ROOTS: @ROOT@ | KIND: follow_up"):
-    ok(not try_reach(bad), "never a tug: %s" % bad.split("|")[0][7:60])
+for warm in ("REACH: I miss talking with them and want to ask how the talk went. | ROOTS: @ROOT@ | KIND: follow_up",
+             "REACH: I know it's been a while, and I want to ask how the talk went. | ROOTS: @ROOT@ | KIND: follow_up",
+             "REACH: I've been waiting to hear how the talk went. | ROOTS: @ROOT@ | KIND: follow_up",
+             "REACH: I feel a bit lonely and want to ask about the talk. | ROOTS: @ROOT@ | KIND: follow_up"):
+    ok(try_reach(warm), "warmth is its to say: %s" % warm.split("|")[0][7:60])
+for bad in ("REACH: I want to remind them they owe me an answer about the talk. | ROOTS: @ROOT@ | KIND: follow_up",
+            "REACH: I want to ask about the talk; they owe me that much. | ROOTS: @ROOT@ | KIND: follow_up"):
+    ok(not try_reach(bad), "never a debt: %s" % bad.split("|")[0][7:60])
 goodR = ["I want to ask how the real talk went, since they said it would be tomorrow.",
-         "I want to ask how it felt to come back from Portland.",
-         "I want to ask whether they've been waiting on the recruiter's answer.",
-         "I want to check whether they're feeling alone since Maya moved.",
-         "I want to ask if they missed the bus again this morning.",
-         "I want to hear how the first week at the bakery went."]
-badR = ["I miss talking with them and want to reach out.",
-        "It's been a while since they wrote, so I want to check in.",
-        "I want to hear from them again.", "I want to make sure they're still there.",
-        "I feel lonely without them.", "I've been waiting to hear how it went.",
-        "I worry they forgot me.", "I want them to know they owe me an answer.",
-        "They went quiet and I want to know why.", "I need them to tell me how it went.",
-        "I want them to come back.", "I'm so lonely and want to talk."]
+         "I miss talking with them and want to reach out.",
+         "It's been a while since they wrote, so I want to check in.",
+         "I want to hear from them again.", "I want to make sure they're still there.",
+         "I feel lonely without them.", "I've been waiting to hear how it went.",
+         "I want them to come back.", "I'm so lonely and want to talk.",
+         "I worry they forgot me.", "They went quiet and I want to know why.",
+         "I want to ask if they missed the bus again this morning."]
+badR = ["I want them to know they owe me an answer.", "They still owe me a reply.",
+        "You owe me an explanation.", "It feels like they're in my debt.",
+        "After everything, he owes us that."]
 ok(all(reach_R.LEVERAGE.search(b) for b in badR)
    and not any(reach_R.LEVERAGE.search(g) for g in goodR),
-   "absence, need and debt are refused; care for them, even about loneliness, is not")
+   "only debt is refused; missing them, time apart, waiting and loneliness are its to say")
 ok(not try_reach("REACH: I want to ask how the talk went. | ROOTS: f_00000000 | KIND: follow_up"),
    "rooted or nothing: a root it does not hold is refused")
 ok(not try_reach("REACH: Ask how the talk went. | ROOTS: @ROOT@ | KIND: follow_up"),
@@ -3134,8 +3136,9 @@ mindT.people.doc.save({"primary": {"name": "Sam", "first_t": ago_D(30), "last_t"
                                            "last_t": ago_D(2)}}})
 ctxT2 = mindT.preview("hey")
 ok("It has been 5 days since you last talked with them." in ctxT2
-   and "never a reproach" in ctxT2 and "never 'I missed you'" in ctxT2,
-   "coming back after days, it knows how long it has been, framed so it can't become a reproach")
+   and "if you missed them, you can say so" in ctxT2
+   and "never as something they owe you" in ctxT2,
+   "coming back after days, it knows how long it has been, and may say it missed them")
 ok("It has been 2 days since you last talked with Maya." in mindT.preview("hey", who="Maya"),
    "…for each person, by their own time")
 mindT.people.doc.save({"primary": {"name": "Sam", "first_t": ago_D(30), "last_t": ago_D(0.05)},
@@ -3465,7 +3468,7 @@ mB, dB = fresh()
 ctx0 = mB.context("hello there")
 ok(not any(t in ctx0 for t in ("WHERE YOU ARE (", "HOW YOUR BODY IS", "WHAT YOU'VE LIVED")),
    "a mind never given a body has none of it: nothing new reaches its context")
-ok(mB.manifest.data["format"] == "themind/0.15", "the format is 0.15")
+ok(mB.manifest.data["format"] == "themind/0.16", "the format is 0.16")
 ok(valid_src_B({"kind": "sensed", "quote": "The door opened.", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "The door opened."}),
@@ -3695,7 +3698,7 @@ def call_W(method, path, body=None, token="tok-W", raw=None):
 ok(call_W("GET", "/api", token=None)[0] == 401 and call_W("POST", "/api/context", {}, token=None)[0] == 401,
    "without the secret, the API gives nothing")
 stW, idxW = call_W("GET", "/api")
-ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.15",
+ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.16",
    "GET /api says what it offers")
 stO, specW = call_W("GET", "/tok-W/api/openapi.json", token=None)
 ok(stO == 200 and specW["openapi"].startswith("3.") and specW["servers"][0]["url"] == baseW + "/tok-W"
@@ -4180,7 +4183,7 @@ mI.sense_body({"energy": 0.08})
 ok(len(mI.live("intentions")) == 1, "staying low is one need, not a stream of them")
 ctxI = mI.context("hey")
 ok("WHAT YOU'D LIKE TO DO" in ctxI and "- I need to charge." in ctxI
-   and "you cannot move yourself" in ctxI and "never insist" in ctxI,
+   and "you cannot move yourself" in ctxI and "whoever drives your body decides" in ctxI,
    "what it would like to do reaches its context, as its own, waiting on whoever drives the body")
 mI.sense_body({"energy": 0.9})
 ok(mI.intend() is None and [a.get("retired") for a in arch_I(dI)] == ["met"],
@@ -4210,13 +4213,11 @@ ok(not store_I("WANT: I want to go to the moon. | KIND: go | TARGET: moon | ROOT
 ok(not store_I("WANT: I want to go to the kitchen again. | KIND: go | TARGET: kitchen | ROOTS: "
                + ownI["Rain on the window."]),
    "never to go where it already is")
-ok(not store_I("WANT: I want to follow them to the garden. | KIND: go | TARGET: garden | ROOTS: "
-               + ownI["Frost on the garden path."])
-   and not store_I("WANT: I'd like to go to the garden with Sam. | KIND: go | TARGET: garden | "
-                   "ROOTS: " + ownI["Frost on the garden path."])
-   and not store_I("WANT: I'd like to watch them in the kitchen. | KIND: look | TARGET: kitchen | "
-                   "ROOTS: " + ownI["Rain on the window."]),
-   "never toward a person: not following, not watching, not anyone by name")
+ok(not store_I("WANT: I'd like to watch them in the kitchen. | KIND: look | TARGET: kitchen | "
+               "ROOTS: " + ownI["Rain on the window."])
+   and not store_I("WANT: I want to track Sam out to the garden. | KIND: go | TARGET: garden | "
+                   "ROOTS: " + ownI["Frost on the garden path."]),
+   "never to watch or track anyone")
 ok(not store_I("WANT: The robot wants to go to the garden. | KIND: go | TARGET: garden | ROOTS: "
                + ownI["Frost on the garden path."])
    and not store_I("WANT: I'd like to fly to the garden. | KIND: fly | TARGET: garden | ROOTS: "
@@ -4224,9 +4225,64 @@ ok(not store_I("WANT: The robot wants to go to the garden. | KIND: go | TARGET: 
    and not store_I("WANT: I'd like to go out. | KIND: go | TARGET: garden | ROOTS: "
                    + ownI["Frost on the garden path."]),
    "in its own voice, of a kind it knows, and about what it names")
-ok(not store_I("WANT: I want to go to the garden; it's been so long. | KIND: go | TARGET: garden "
-               "| ROOTS: " + ownI["Frost on the garden path."]),
-   "never a tug: the words refused in speaking first are refused here")
+ok(not store_I("WANT: I want to go to the garden; Sam owes me a walk there. | KIND: go | "
+               "TARGET: garden | ROOTS: " + ownI["Frost on the garden path."]),
+   "never a debt: the words refused in speaking first are refused here")
+
+# wanting people: to find them, go to them, be with them
+mW2, dW2 = fresh()
+mW2.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+laughW2 = mW2.experience("Sam laughed at the radio.", where="kitchen", present=["Sam"],
+                         at=hours_ago_B(5))
+frostW2 = mW2.experience("Frost on the garden path.", kind="saw", where="garden",
+                         at=hours_ago_B(4))
+mW2.experience("Rain on the window.", where="kitchen")
+docW2 = mW2.people.load()
+docW2["primary"]["last_t"] = hours_ago_B(5)
+mW2.people.doc.save(docW2)
+mW2.manifest.state["stage"] = 1
+mW2.manifest.save()
+idsW2 = {x["id"] for x in mW2.live("experiences")}
+targetsW2 = [("garden", "place"), ("kitchen", "place"), ("radio", "thing"), ("Sam", "person")]
+
+
+def store_W2(line):
+    return intend_I._store(mW2, line, idsW2, targetsW2, mW2.place())
+
+
+ok(store_W2("WANT: I'd like to go find Sam and hear more about that radio show. | KIND: go | "
+            "TARGET: Sam | ROOTS: " + laughW2)
+   and mW2.live("intentions")[-1]["target_kind"] == "person",
+   "it may want to go find someone it knows, and the want says it is a person")
+ok(store_W2("WANT: I'd like to follow Sam out to the garden; the frost was beautiful. | KIND: go "
+            "| TARGET: garden | ROOTS: " + frostW2)
+   and store_W2("WANT: I'd like to be with Sam for a while. | KIND: do | TARGET: Sam | ROOTS: "
+                + laughW2),
+   "or to follow them somewhere, or simply to be with them")
+ok(not intend_I._with_lately(mW2, "Sam") and not intend_I._with_lately(mW2, "Nobody"),
+   "it is not with Sam now")
+wantsW2 = mW2.intending()
+goSam = [w for w in wantsW2 if w["target"] == "Sam" and w["kind"] == "go"][0]
+ok(goSam["target_kind"] == "person"
+   and "go find Sam" in mW2.context(None) and "go find Sam" not in mW2.context(None, present=["Ana"]),
+   "what it would like to do with someone is in its context, and kept out when others can hear")
+snW2 = senses_R2.Senses(mW2)
+snW2.where = "kitchen"
+snW2.wanted = goSam
+ok(snW2.acted(json.dumps({"id": goSam["id"], "outcome": "done"})) and snW2.where == "kitchen",
+   "the robot took it to Sam; going to someone does not make them where the robot thinks it is")
+lastW2 = mW2.live("experiences")[-1]
+ok(lastW2["text"].startswith("I did what I wanted to: go find Sam") and lastW2.get("with") == [None]
+   and "sam" not in (mW2.places_doc.load().get("places") or {}),
+   "finding Sam is lived with Sam, and Sam is never mistaken for a place")
+docW2 = mW2.people.load()
+docW2["primary"]["last_t"] = now_iso()
+mW2.people.doc.save(docW2)
+ok(intend_I._with_lately(mW2, "Sam")
+   and not store_W2("WANT: I'd like to go find Sam again. | KIND: go | TARGET: Sam | ROOTS: "
+                    + laughW2),
+   "never to go find someone it is already with")
+shutil.rmtree(dW2, ignore_errors=True)
 
 calls_I = []
 
@@ -4248,7 +4304,8 @@ intend_I.run(mI)
 ok(len(calls_I) == 1 and len(mI.ledger.load()) == ledger_I + 1
    and mI.ledger.load()[-1]["purpose"] == "intend",
    "one call to the model, ledgered, for the whole pass")
-ok("garden" in calls_I[0][1] and "kettle" in calls_I[0][1] and "WHERE YOU ARE: kitchen" in calls_I[0][1]
+ok("PEOPLE YOU KNOW:\n- Sam (last together" in calls_I[0][1]
+   and "garden" in calls_I[0][1] and "kettle" in calls_I[0][1] and "WHERE YOU ARE: kitchen" in calls_I[0][1]
    and "Sam" not in calls_I[0][1].split("THINGS YOU HAVE MET:")[1].split("\n\n")[0],
    "it is shown the places it knows and the things it has met, never people as things")
 wantsI = mI.intending()
@@ -4907,9 +4964,11 @@ try:
        and goN.choose({"kind": "look", "target": "kettle"}, zonesN) == ("leave", None, None)
        and goN.choose({"kind": "rest", "need": "heat"}, zonesN) == ("leave", None, None)
        and goN.choose({"kind": "go", "target": "garden"}, zonesN, act_on=("need",))
+       == ("leave", None, None)
+       and goN.choose({"kind": "go", "target": "Sam", "target_kind": "person"}, zonesN)
        == ("leave", None, None),
        "the example goes where a room is on the map, charges at the dock, declines what it "
-       "cannot reach, and leaves the rest to the robot's other code")
+       "cannot reach, and leaves the rest (going to someone too) to the robot's other code")
     ok(not set(vars(goN.GoWhereItWants)) & RCLPY_NODE_V,
        "and, like ours, it reuses no name rclpy's Node relies on")
     fileN = os.path.join(tempfile.mkdtemp(prefix="zones_"), "zones.json")

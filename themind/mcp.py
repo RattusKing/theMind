@@ -285,8 +285,8 @@ class MindMCP:
             return "(nothing you'd bring up first right now. Wait for them.)"
         return ("Something you'd bring up first (id %s):\n%s\n\nOnly if you are about to "
                 "start a conversation yourself: open with it naturally, in your own voice, in "
-                "one short message. Don't explain why you are writing, don't mention time "
-                "apart or waiting, and don't ask anything of them beyond the question itself. "
+                "one short message, the way a friend would. If you've missed them or it's been "
+                "a while, you can say so; never make them feel they owe you anything. "
                 "After you send it, call reached_out with this id and exactly what you sent."
                 % (r["id"], r["text"]))
 
@@ -438,7 +438,7 @@ TOOLS = [
     {"name": "reach_out",
      "description": "Only when YOU are about to start a conversation, before they have "
                     "written: is there something real you would bring up first? Returns it, "
-                    "or nothing. Never use it mid-conversation; never write to fill a silence.",
+                    "or nothing. Never use it mid-conversation.",
      "inputSchema": {"type": "object", "properties": {
          "who": {"type": "string", "description": "who you would be writing to, by name, ONLY "
                  "if it is not the person you usually talk with; omit for the usual person."}},
