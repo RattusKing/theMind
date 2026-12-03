@@ -77,13 +77,18 @@ def _field(part, name):
     return part[len(name):].strip() if part.upper().startswith(name.upper()) else None
 
 
-def run(mind, user_text, assistant_text, who=None):
+def run(mind, user_text, assistant_text, who=None, heard_by=None):
     """`who` is the speaker's record key (None = the primary person). Every
     person-shaped record this turn writes belongs to them; nothing about one
-    person is ever compared against, or reconciled with, another's."""
+    person is ever compared against, or reconciled with, another's.
+    `heard_by` (0.15) is who else was in the room to hear it, by key: what
+    was said in front of them may be spoken of in front of them again;
+    what was said one-on-one stays one-on-one."""
     if not (user_text or "").strip():
         return 0
     stamp = {"who": who} if who else {}
+    if heard_by:
+        stamp["heard_by"] = list(heard_by)
     out = mind._call(
         "extract", SYSTEM,
         "PERSON: %s\n\nCOMPANION: %s" % (user_text[:2000], (assistant_text or "")[:2000]),

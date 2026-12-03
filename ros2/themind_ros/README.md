@@ -63,7 +63,7 @@ All `std_msgs/String` except the battery.
 | `/battery_state` | `sensor_msgs/BatteryState`: charge over capacity when it has both, else its `percentage` (0..1, or out of 100 once it has said anything above 1) |
 | `/themind/body` | `{"energy": 0.4, "heat": 0.7, "strain": 0.2, "damage": 0}`, each 0 to 1 |
 | `/themind/place` | where it is now, by name: `kitchen` |
-| `/themind/present` | who is in the room: `["Sam", "Ana"]` or `Sam, Ana` |
+| `/themind/present` | who is in the room: `["Sam", "Ana"]` or `Sam, Ana`, or `{"names": ["Sam"], "strangers": true}` when someone it does not recognize is there too |
 | `/themind/experience` | a moment: `The kettle whistled.`, or `{"text", "kind", "where", "with", "source", "intensity"}` |
 | `/themind/heard` | what someone said to it: plain words, or `{"who": "Sam", "text": "..."}` |
 | `/themind/said` | what it said aloud: plain words, or `{"text": "...", "reach_id": "..."}` |
@@ -79,7 +79,8 @@ there.
 
 | Topic | When | What |
 | --- | --- | --- |
-| `/themind/context` | after something is heard | `{"who", "heard", "context"}`: add `context` to your dialogue's system prompt before it answers |
+| `/themind/context` | after something is heard | `{"who", "heard", "context"}`: add `context` to your dialogue's system prompt before it answers. It knows who else can hear, and keeps what is private out |
+| `/themind/introduced` | when someone it did not recognize says who they are, or is introduced | `{"name", "by"}`: have your face recognition learn the unrecognized face in view under that name |
 | `/themind/reach` | when there is exactly one person in the room and something real to raise | `{"id", "text", "kind", "who", "messages"}`: say it if you choose, then publish what you said on `/themind/said` with its `reach_id` |
 | `/themind/intention` | once per offer, checked every few seconds | `{"id", "text", "kind", "target", "need", "expires"}`: something it would like to do. Do it if you choose, then answer on `/themind/acted` |
 | `/themind/mood` | when how it is changes | `{"label", "activation", "strain", "energy"}`, for eyes, lights, posture or tone of voice. See below |
@@ -170,7 +171,8 @@ named, so the bridge takes it as the person the mind usually talks with. And
 when the robot's own voice comes back through its microphone (what it
 published on `/themind/said`), it is not heard as someone else's.
 
-Every topic is a parameter, and `""` turns one off. The detections need
+Every topic is a parameter, and an empty one turns it off (on the command
+line, quote it: `-p "sounds_topic:=''"`). The detections need
 `vision_msgs` (`apt install ros-$ROS_DISTRO-vision-msgs`); without it the
 rest still works. All the tuning (`min_score`, `min_frames`,
 `seen_cooldown_seconds`, `ignore_labels`, `present_seconds`, `gone_seconds`,
@@ -237,6 +239,28 @@ microphone, speech-to-text, perception, bridge, talk, text-to-speech.
 `ros2/talk_check.sh` in the repository runs it on real ROS 2 with a stand-in
 model: Sam walks in, the robot brings up his first day at the bakery, he
 answers, and it answers him. It runs on every change, on Jazzy and Humble.
+
+## A room with others in it
+
+The robot speaks out loud, so the bridge always tells the mind who else can
+hear: everyone on `/themind/present`, and whether someone unrecognized is
+there. What Sam told it when it was only the two of them stays out of the
+context when Ana is in the room; what Sam said in front of Ana may come up.
+Someone it does not recognize counts as listening, so then nothing private of
+Sam's comes along at all, and it brings nothing up first.
+
+When someone unrecognized says who they are ("Hi, I'm Ana"), or Sam
+introduces them ("this is my friend Ana"), the mind meets them ("I met
+Ana.") and the bridge publishes `/themind/introduced`, so your face
+recognition can learn that face. The perception node takes the
+unrecognized face to be Ana until it does, so she never flickers between a
+stranger and someone who left. It is told, never guesses: "I'm tired" is not
+a name, and with nobody unrecognized in the room, "I am Batman" is a joke.
+
+`ros2/company_check.sh` runs this on real ROS 2: Sam asks about his job
+alone, someone unrecognized comes in and says "Hi, I'm Ana", Sam asks again,
+and what reached the robot's voice each time is checked. It runs on every
+change, on Jazzy and Humble.
 
 ## Show how it is: mood
 

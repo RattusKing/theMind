@@ -80,6 +80,7 @@ class RobotMind:
         self.sounds_ = Sounds(min_score=min_score)
         self.speak_first = bool(speak_first)
         self.clock = clock
+        self.pending = []   # events that happened between ticks
         self.every = {"reach": float(reach_every), "intend": float(intend_every),
                       "mood": float(mood_every)}
         self._last = {}
@@ -126,8 +127,11 @@ class RobotMind:
         recognized. A name it did not recognize is nobody."""
         now = self.presence.feed(names, self._t(t))
         if now is not None:
-            self.senses.people(now, topic=None)
+            self._people(now)
         return now
+
+    def _people(self, names):
+        self.senses.people({"names": names, "strangers": self.presence.strangers}, topic=None)
 
     def sound(self, label, score=None, t=None, source="microphone"):
         """A sound classifier's label: 'doorbell', 'dog bark'."""
@@ -152,7 +156,9 @@ class RobotMind:
         """Someone said something to it. With a model, returns the words to
         say (already remembered as said), or None. Without one, returns
         {"who", "heard", "context"} for your own dialogue; then call `said`.
-        Its own voice coming back through the microphone returns None."""
+        Its own voice coming back through the microphone returns None.
+        Someone it did not recognize saying who they are is met, and the
+        next `tick` says so ("introduced"), for your face recognition."""
         t = self._t(t)
         if who:
             self.speech.speaker(who, t)
@@ -160,6 +166,12 @@ class RobotMind:
         if not line:
             return None
         out = self.senses.hear(json.dumps(line))
+        if out and out.get("introduced"):
+            met = out["introduced"]
+            self.pending.append({"type": "introduced", "name": met["name"], "by": met["by"]})
+            now = self.presence.introduce(met["name"], t)
+            if now is not None:
+                self._people(now)
         if out is None or self.talk is None:
             return out
         reply = self.talk.reply(out, t)
@@ -175,15 +187,18 @@ class RobotMind:
 
     # ── its own side ─────────────────────────────────────────────────────────
     def tick(self, t=None):
-        """Call about once a second. Returns a list of events: someone left
-        ("present"), something it brings up first ("say", with a model),
-        something it would like to do ("intention"), how it is ("mood")."""
+        """Call about once a second. Returns a list of events: someone it
+        just met ("introduced", with the name, for your face recognition),
+        someone came or left ("present"), something it brings up first
+        ("say", with a model), something it would like to do ("intention"),
+        how it is ("mood")."""
         t = self._t(t)
-        events = []
+        events, self.pending = self.pending, []
         now = self.presence.tick(t)
         if now is not None:
-            self.senses.people(now, topic=None)
-            events.append({"type": "present", "present": now})
+            self._people(now)
+            events.append({"type": "present", "present": now,
+                           "strangers": self.presence.strangers})
         if self._due("reach", t) and self.talk is not None and self.speak_first:
             offer = self.senses.reach()
             if offer:

@@ -3465,7 +3465,7 @@ mB, dB = fresh()
 ctx0 = mB.context("hello there")
 ok(not any(t in ctx0 for t in ("WHERE YOU ARE (", "HOW YOUR BODY IS", "WHAT YOU'VE LIVED")),
    "a mind never given a body has none of it: nothing new reaches its context")
-ok(mB.manifest.data["format"] == "themind/0.14", "the format is 0.14")
+ok(mB.manifest.data["format"] == "themind/0.15", "the format is 0.15")
 ok(valid_src_B({"kind": "sensed", "quote": "The door opened.", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "The door opened."}),
@@ -3695,7 +3695,7 @@ def call_W(method, path, body=None, token="tok-W", raw=None):
 ok(call_W("GET", "/api", token=None)[0] == 401 and call_W("POST", "/api/context", {}, token=None)[0] == 401,
    "without the secret, the API gives nothing")
 stW, idxW = call_W("GET", "/api")
-ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.14",
+ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.15",
    "GET /api says what it offers")
 stO, specW = call_W("GET", "/tok-W/api/openapi.json", token=None)
 ok(stO == 200 and specW["openapi"].startswith("3.") and specW["servers"][0]["url"] == baseW + "/tok-W"
@@ -4041,10 +4041,10 @@ try:
                              "/themind/present", "/themind/experience", "/themind/heard",
                              "/themind/said", "/themind/acted"}
        and node_R2.subs["/battery_state"][0] is Battery_R2
-       and set(node_R2.pubs) == {"/themind/context", "/themind/reach", "/themind/intention",
-                                 "/themind/mood", "/themind/state"}
+       and set(node_R2.pubs) == {"/themind/context", "/themind/introduced", "/themind/reach",
+                                 "/themind/intention", "/themind/mood", "/themind/state"}
        and len(node_R2.timers) == 5 and node_R2.server is None,
-       "the node listens to the robot's senses, offers five things back, and commands nothing")
+       "the node listens to the robot's senses, offers six things back, and commands nothing")
 
     def deliver_R2(topic, data):
         kind, fn = node_R2.subs[topic]
@@ -4499,7 +4499,8 @@ try:
        and not any("cmd" in t for t in nodeP.pubs),
        "the perception node publishes only what the bridge listens to, and never a command")
     ok({"/odom", "/detections", "/themind/faces", "/speech/text", "/speech/speaker",
-        "/audio/label", "/themind/said", "/themind/place"} == set(nodeP.subs),
+        "/audio/label", "/themind/said", "/themind/place", "/themind/introduced"}
+       == set(nodeP.subs),
        "it listens to pose, detections, faces, speech, speaker and sounds, as their own types")
 
     def feedP(topic, msg, secs):
@@ -4536,7 +4537,7 @@ try:
     FakeNode_R2.PARAMS = {"pose_topic": "", "detections_topic": "", "faces_topic": "",
                           "speech_topic": "", "sounds_topic": ""}
     nodeP2 = perception_P.Perception()
-    ok(set(nodeP2.subs) == {"/themind/place"} and not nodeP2.timers
+    ok(set(nodeP2.subs) == {"/themind/place", "/themind/introduced"} and not nodeP2.timers
        and "nothing" in nodeP2.logs[-1],
        "every input can be turned off, and then it says so")
 finally:
@@ -4785,7 +4786,7 @@ ok(rX.heard("good luck Sam", t=6) is None and int(rX.mind.manifest.state["exchan
 ok(rX.sound("doorbell", 0.8, t=7) == "doorbell" and rX.sound("doorbell", 0.9, t=8) is None,
    "a sound is heard once")
 eventsX = rX.tick(t=12)
-ok({"type": "present", "present": []} in eventsX
+ok({"type": "present", "present": [], "strangers": False} in eventsX
    and any(e["type"] == "mood" for e in eventsX),
    "time passing, someone not seen for a while has left; and it says how it is")
 rX.battery(0.08)
@@ -4945,5 +4946,228 @@ finally:
             sys.modules.pop(k, None)
         else:
             sys.modules[k] = v
+
+# ── 47. a room with others in it: discretion out loud, and meeting people ────
+print("a room with others in it")
+from themind.robot.adapters import introduction as intro_C, Presence as Presence_C
+
+mC, dC = fresh()
+mC.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+
+
+def factC(text, quote, heard_by=None):
+    rec = make_record("f", {"kind": "exchange", "quote": quote, "ref": None}, salience=0.7,
+                      text=text, entities=[], kind="profile")
+    if heard_by:
+        rec["heard_by"] = heard_by
+    mC.stores["facts"].append(rec)
+
+
+factC("They lost the job at the bakery last week.", "I lost my job at the bakery")
+factC("They are learning to bake bread.", "I'm learning to bake bread", ["ana"])
+factC("They run on Sundays.", "I run on Sundays", ["ana", "tom"])
+factC("They support the red team.", "I support the red team", ["tom"])
+mC.experience("Sam cried at the kitchen table.", where="kitchen", present=["Sam"])
+mC.experience("Sam and Ana laughed at the radio.", where="kitchen", present=["Sam", "Ana"])
+mC.experience("The window rattled in the wind.", where="kitchen")
+mC.stores["reachouts"].append(make_record(
+    "ro", {"kind": "inference", "ref": "seed"}, salience=0.7,
+    text="I wonder how the job hunt is going for them.", kind="follow_up", roots=["seed"],
+    expires="2099-01-01T00:00:00Z"))
+aloneC = mC.context(None, who="Sam")
+ok(all(t in aloneC for t in ("lost the job", "bake bread", "run on Sundays", "red team",
+                             "Sam cried", "job hunt"))
+   and "WHO CAN HEAR YOU" not in aloneC,
+   "alone with Sam, everything Sam told it is there")
+ok(mC.context(None, who="Sam", present=["Sam"]) == aloneC
+   and mC.context(None, who="Sam", present=[]) == aloneC,
+   "being told only the speaker is there changes nothing at all")
+withAna = mC.context(None, who="Sam", present=["Sam", "Ana"])
+ok("bake bread" in withAna and "run on Sundays" in withAna
+   and "lost the job" not in withAna and "red team" not in withAna,
+   "with Ana in the room, only what Sam said in front of Ana comes along; "
+   "what Sam said one-on-one, or only in front of Tom, stays out")
+ok("WHO CAN HEAR YOU" in withAna and "Also here: Ana." in withAna
+   and "left out of what follows, on purpose" in withAna,
+   "and it is told who can hear, and that the rest was left out on purpose")
+ok("Sam cried" not in withAna and "Sam and Ana laughed" in withAna
+   and "window rattled" in withAna,
+   "what it lived with Sam alone stays out; what Ana was there for, or it lived alone, may come")
+ok("job hunt" not in withAna, "what it meant to bring up waits until they are alone")
+withBoth = mC.context(None, who="Sam", present=["Ana", "Tom"])
+ok("run on Sundays" in withBoth and "bake bread" not in withBoth and "red team" not in withBoth
+   and "Also here: Ana, Tom." in withBoth,
+   "with two others, only what both of them heard")
+withStranger = mC.context(None, who="Sam", present=["Sam", "Ana"], strangers=True)
+ok(not any(t in withStranger for t in ("bake bread", "run on Sundays", "lost the job",
+                                       "Sam and Ana laughed"))
+   and "someone you don't recognize" in withStranger and "window rattled" in withStranger,
+   "with someone it does not recognize listening, nothing of Sam's comes along")
+ok("lost the job" in mC.context("how is the bakery job?", who="Sam")
+   and "lost the job" not in mC.context("how is the bakery job?", who="Sam", present=["Ana"])
+   and mC.context(None, who="Ana", present=["Sam", "Ana"]).count("lost the job") == 0,
+   "and Sam's things were never Ana's to begin with")
+qC = [{"role": "user", "content": "how are the bakery job and the bread going?"}]
+ok("bake bread" in mC.enrich(qC, who="Sam", present=["Ana"])[0]["content"]
+   and "lost the job" not in mC.enrich(qC, who="Sam", present=["Ana"])[0]["content"]
+   and "lost the job" in mC.enrich(qC, who="Sam")[0]["content"],
+   "enrich takes who can hear, too")
+apiC = api_W.MindAPI(mC, mcp_W.MindMCP(mC))
+ctxApiC = apiC.context({"who": "Sam", "present": ["Ana"]}, "")["context"]
+ok("bake bread" in ctxApiC and "lost the job" not in ctxApiC
+   and "lost the job" in apiC.context({}, "")["context"]
+   and "lost the job" not in apiC.context({"strangers": True}, "")["context"],
+   "POST /api/context takes present and strangers")
+try:
+    apiC.context({"message": "hi", "present": "Ana"}, "")
+    badC = False
+except api_W.APIError as e:
+    badC = e.status == 400
+ok(badC, "and present must be a list of names")
+mcpC = mcp_W.MindMCP(mC)
+ok("lost the job" in mcpC._call_tool("open_inner_context", {})["content"][0]["text"]
+   and "lost the job" not in mcpC._call_tool("open_inner_context", {
+       "who": "Sam", "present": ["Ana"]})["content"][0]["text"],
+   "over MCP too, for an agent with a body in a shared world")
+
+mC2, dC2 = fresh(llm=lambda s, u, m: GOOD)
+mC2.observe("my sister maya is moving to portland next month", "Big news.", present=["Ana"])
+ok(mC2.live("facts") and mC2.live("facts")[0].get("heard_by") == ["ana"],
+   "what is learned while others listen remembers who heard it")
+mC2.observe("my sister maya is moving to portland next month", "Big news.")
+ok(all(not f.get("heard_by") for f in mC2.live("facts")[1:]),
+   "and what is said one-on-one carries nobody")
+st_C = apiC.observe({"user_text": "my sister maya is moving to portland", "reply": "Oh!",
+                     "who": "Sam", "present": ["Ana"]}, "")
+ok(st_C["task"] and apiC._tasks[st_C["task"]["id"]]["data"]["heard_by"] == ["ana"],
+   "and over the web API, who heard it rides along with the thinking it hands out")
+
+# meeting someone
+ok(intro_C("Hi, I'm Ana") == ("Ana", True) and intro_C("my name is Jean-Luc") == ("Jean-Luc", True)
+   and intro_C("this is my friend Tom") == ("Tom", False) and intro_C("Meet Priya.") == ("Priya", False)
+   and intro_C("I'm tired") is None and intro_C("I'm Not sure") is None
+   and intro_C("This is great") is None and intro_C("I'm going home") is None,
+   "it hears someone saying who they are, or being introduced, and not 'I'm tired'")
+pC = Presence_C(settle=1.0, gone=5.0)
+ok(pC.feed(["Sam", "unknown"], 0) is None and pC.feed(["Sam", "unknown"], 1.2) == ["Sam"]
+   and pC.strangers, "a face it does not know is never a name, but it is someone")
+ok(pC.introduce("Ana", 2.0) == ["Sam", "Ana"] and not pC.strangers
+   and pC.feed(["Sam", "unknown"], 3) is None and pC.present == ["Sam", "Ana"],
+   "once they say who they are, that face is them until recognition learns it")
+ok(pC.feed(["Sam", "Ana"], 4) is None and pC.feed(["Sam"], 12) == ["Sam"] and not pC.strangers,
+   "and when recognition knows them, they are simply there, until they go")
+
+mS, dS = fresh()
+mS.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mS.stores["facts"].append(make_record(
+    "f", {"kind": "exchange", "quote": "I lost my job at the bakery", "ref": None}, salience=0.7,
+    text="They lost the job at the bakery last week.", entities=[], kind="profile"))
+snC = senses_R2.Senses(mS)
+snC.place("kitchen")
+snC.people(["Sam"])
+snC.people({"names": ["Sam"], "strangers": True})
+ok(mS.live("experiences")[-1]["text"] == "Someone I didn't recognize came in."
+   and snC.strangers and snC.state()["strangers"],
+   "someone it does not recognize coming in is lived as just that")
+heardC = snC.hear(json.dumps({"text": "Hi, I'm Ana"}))
+ok(heardC["who"] == "Ana" and heardC["introduced"] == {"name": "Ana", "by": None}
+   and mS.live("experiences")[-1]["text"] == "I met Ana."
+   and "WHO IS SPEAKING" in heardC["context"] and "lost the job" not in heardC["context"],
+   "someone it did not know says who they are: it meets them, and tells the robot")
+snC.said("Nice to meet you, Ana.")
+ok(mS.people.entry("ana").get("exchanges") == 1, "and that conversation was Ana's")
+before_C = len(mS.live("experiences"))
+snC.people(["Sam", "Ana"])
+ok(len(mS.live("experiences")) == before_C and not snC.strangers,
+   "their face arriving under that name a moment later is not a second arrival, "
+   "and the stranger did not leave: they were Ana all along")
+samC = snC.hear(json.dumps({"who": "Sam", "text": "how is my bakery job going?"}))
+ok("lost the job" not in samC["context"] and "Also here: Ana." in samC["context"]
+   and "lost the job" in mS.context("how is my bakery job going?", who="Sam"),
+   "now Sam talks with Ana there, and what Sam said alone stays out")
+ok(snC.reach() is None, "and nothing is brought up first with two people in the room")
+snC.people({"names": ["Sam"], "strangers": True})
+heardTom = snC.hear(json.dumps({"who": "Sam",
+                                 "text": "Pip, this is my friend Tom. Tell him about my bakery job."}))
+ok(heardTom["who"] == "Sam" and heardTom["introduced"] == {"name": "Tom", "by": "Sam"}
+   and "Also here: Tom." in heardTom["context"] and "lost the job" not in heardTom["context"],
+   "someone introduced by Sam is met too, and counts as listening at once")
+snC.people(["Sam"])
+batman = snC.hear(json.dumps({"text": "I am Batman"}))
+ok(batman["who"] is None and "introduced" not in batman
+   and "WHO CAN HEAR YOU" not in batman["context"],
+   "with nobody unrecognized there, 'I am Batman' is a joke, not an introduction")
+ok(snC.hear(json.dumps({"who": "Sam", "text": "I'm Ana"})).get("introduced") is None,
+   "and someone it already recognizes is not renamed by what they say")
+
+dQ = tempfile.mkdtemp(prefix="mind_")
+thenQ = dt_X.now(tz_X.utc) - td_X(hours=10)
+env_X.set_clock(lambda: thenQ)
+try:
+    mQ = Mind(dQ, sync=True)
+    mQ.observe("hi, I'm Sam. I start at the bakery tomorrow", "You'll do well.", who="Sam")
+finally:
+    env_X.set_clock(None)
+mQ.manifest.set_setting("stage_floor", 2)
+mQ.stores["reachouts"].append(make_record(
+    "ro", {"kind": "inference", "ref": "seed"}, salience=0.7,
+    text="I wonder how Sam's first day at the bakery went.", kind="follow_up", roots=["seed"],
+    expires=(dt_X.now(tz_X.utc) + td_X(days=5)).strftime("%Y-%m-%dT%H:%M:%SZ")))
+snQ = senses_R2.Senses(mQ)
+snQ.people({"names": ["Sam"], "strangers": True})
+noQ = snQ.reach()
+snQ.people(["Sam"])
+yesQ = snQ.reach()
+ok(noQ is None and yesQ and yesQ["who"] == "Sam",
+   "it brings nothing up first while someone it does not recognize can hear; alone with Sam, it does")
+shutil.rmtree(dQ, ignore_errors=True)
+
+# the doors: the bridge, perception, and a robot without ROS
+FakeNode_R2.PARAMS = {"mind": dS, "api_port": 0}
+saved_C = {k: sys.modules.get(k) for k in fakes_R2}
+try:
+    sys.modules.update(fakes_R2)
+    nodeC = bridge_R2.Bridge()
+    sentC = []
+    for topic, pub in nodeC.pubs.items():
+        pub.publish = (lambda t: lambda msg: sentC.append((t, msg.data)))(topic)
+
+    def deliverC(topic, data):
+        m = String_R2()
+        m.data = data
+        nodeC.subs[topic][1](m)
+
+    deliverC("/themind/present", json.dumps({"names": ["Sam"], "strangers": True}))
+    deliverC("/themind/heard", "Hello, my name is Priya")
+    ok([json.loads(d) for t, d in sentC if t == "/themind/introduced"] == [{"name": "Priya",
+                                                                           "by": None}],
+       "the bridge says who was just met, for the robot's face recognition")
+    nodeC.destroy_node()
+finally:
+    for k, v in saved_C.items():
+        if v is None:
+            sys.modules.pop(k, None)
+        else:
+            sys.modules[k] = v
+dR, chatR = tempfile.mkdtemp(prefix="mind_"), []
+
+
+def chatC(messages, max_tokens):
+    chatR.append(messages)
+    return "Nice to meet you."
+
+
+rC = RobotMind_X(dR, chat=chatC, persona="You are Pip.", present_seconds=0.0, gone_seconds=5.0)
+rC.faces(["Sam"], t=0)
+rC.faces(["Sam", "unknown"], t=1)
+replyC = rC.heard("Hi, I'm Ana", t=2)
+eventsC = rC.tick(t=2.5)
+ok(replyC == "Nice to meet you." and {"type": "introduced", "name": "Ana", "by": None} in eventsC
+   and rC.senses.present == ["Sam", "Ana"] and not rC.senses.strangers,
+   "a robot without ROS meets Ana too, and is told to learn her face")
+ok("WHO CAN HEAR YOU" in chatR[0][0]["content"] and "Also here: Sam." in chatR[0][0]["content"],
+   "and its voice knows who else can hear")
+for d in (dC, dC2, dS, dR):
+    shutil.rmtree(d, ignore_errors=True)
 
 print("\nall %d assertions passed" % PASS)

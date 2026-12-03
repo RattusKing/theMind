@@ -30,12 +30,17 @@ What it listens to (each topic is a parameter; set one to "" to turn it off):
 What it publishes, for the bridge (std_msgs/String):
 
     /themind/place        when the robot settles in a zone it has not just reported
-    /themind/present      who is in the room, when that changes
+    /themind/present      who is in the room, when that changes: a list of names,
+                          or {"names": [...], "strangers": true} when a face it
+                          does not recognize is there too
     /themind/experience   "I saw the cup.", "I heard a doorbell."
     /themind/heard        {"who", "text"} for each line someone says to it
 
 It never commands anything, and it never guesses: a face nobody recognized
-is nobody, and a person-shaped detection is never a thing it saw.
+never becomes a name (though it does count as someone who can hear), and a
+person-shaped detection is never a thing it saw. When the bridge says that
+someone it did not recognize has told it their name (/themind/introduced),
+that unrecognized face is taken to be them until your recognizer learns it.
 """
 import json
 
@@ -84,6 +89,7 @@ class Perception(Node):
         # Wherever the place comes from (its zones, or another node), it is
         # where sightings and sounds are counted.
         self.create_subscription(String, "/themind/place", self._on_place, 10)
+        self.create_subscription(String, "/themind/introduced", self._on_introduced, 10)
 
         self.zones = None
         if p["zones"] and p["pose_topic"]:
@@ -189,7 +195,15 @@ class Perception(Node):
 
     def _present(self, names):
         if names is not None:
-            self._publish(self.present_pub, names)
+            self._publish(self.present_pub, {"names": names, "strangers": True}
+                          if self.presence.strangers else names)
+
+    def _on_introduced(self, msg):
+        try:
+            name = json.loads(msg.data).get("name")
+        except Exception:
+            return
+        self._present(self.presence.introduce(name, self._now()))
 
     # ── hearing ──────────────────────────────────────────────────────────────
     def _on_speaker(self, msg):

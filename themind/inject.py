@@ -55,12 +55,18 @@ def _block(name, lines):
     return name + "\n" + "\n".join(lines)
 
 
-def build_blocks(mind, incoming_text=None, who=None):
+def build_blocks(mind, incoming_text=None, who=None, company=None):
     """Ordered [(text, reserved)] — first entries survive the trim longest.
     `who` is the speaker's record key (None = the primary person): everything
     person-shaped is scoped to them, so what one person told the mind is
     never recited to another. The mind's own — stance, weather, story, wants,
-    what its voice has said — is one, and shared."""
+    what its voice has said — is one, and shared.
+
+    `company` (0.15) is who else can hear the reply, `{"others": [keys],
+    "strangers": bool}`, for a body speaking out loud in a shared room. Then
+    only what everyone present heard the speaker say is served: what was
+    said one-on-one stays out, and with a stranger there, all of it does.
+    Moments lived are served only if everyone present was there for them."""
     from .people import of
     from .envelope import when, ago, age_days
     from .cognition.felt_sense import portrait
@@ -70,6 +76,26 @@ def build_blocks(mind, incoming_text=None, who=None):
     charged = affect.hot(mind)   # a frightened mind does not calmly drop the fear
     who = who or None
     others = mind.people.others()
+
+    def audible(rec):
+        """Could everyone who can hear the reply have heard this said?"""
+        if company is None:
+            return True
+        if company.get("strangers"):
+            return False
+        heard = rec.get("heard_by") or []
+        return all(o in heard for o in company.get("others") or [])
+
+    def witnessed(rec):
+        """Was everyone who can hear the reply there for this moment?"""
+        if company is None:
+            return True
+        if not rec.get("with"):
+            return True   # the mind's own, lived alone: it may tell anyone
+        if company.get("strangers"):
+            return False
+        return all(body_.visible(rec, o) for o in company.get("others") or [])
+    from . import body as body_
 
     cur = portrait(mind, who).get("text")
     if who is not None:
@@ -85,6 +111,23 @@ def build_blocks(mind, incoming_text=None, who=None):
                                    "apart." % name]), True))
     elif cur:
         blocks.append((_block("WHO THEY ARE TO YOU (a felt sense, not a fact list):", [cur]), True))
+
+    if company is not None:
+        speaker = "they" if who is None and not mind.people.primary_name else \
+            mind.people.display(who)
+        also = list(company.get("names") or [mind.people.display(k)
+                                              for k in company.get("others") or []])
+        if company.get("strangers"):
+            also.append("someone you don't recognize")
+        blocks.append((_block("WHO CAN HEAR YOU (you are speaking out loud, and not only to "
+                              "%s):" % ("them" if speaker == "they" else speaker), [
+            "Also here: %s." % ", ".join(also),
+            "What %s told you when it was only the two of you has been left out of what "
+            "follows, on purpose. Say nothing private about anyone in front of others; if "
+            "%s %s something themselves, follow their lead on how much to say."
+            % (speaker, speaker, "raise" if speaker == "they" else "raises"),
+            "Your sense of who they are is for how you treat them, never something to say "
+            "in front of others."]), True))
 
     bundle = mind.selfhood_bundle()
     if bundle.get("position"):
@@ -140,7 +183,6 @@ def build_blocks(mind, incoming_text=None, who=None):
 
     # A body, if it has one: where it is and how that body is. Both are
     # silent for a mind that has never been given a body.
-    from . import body as body_
     spot = body_.here(mind)
     if spot:
         if spot["visits"] <= 1:
@@ -153,7 +195,7 @@ def build_blocks(mind, incoming_text=None, who=None):
                 spot["name"], spot["visits"], ago(spot["first_t"]) or "a while ago")
         lines = [line]
         before = [x for x in body_.lived(mind, who) if x.get("where") == spot["key"]
-                  and age_days(x.get("t")) * 24.0 >= 1.0]
+                  and age_days(x.get("t")) * 24.0 >= 1.0 and witnessed(x)]
         before = sorted(before, key=lambda x: -float(x.get("salience") or 0))[:2]
         if before:
             lines.append("What happened here before:")
@@ -225,10 +267,11 @@ def build_blocks(mind, incoming_text=None, who=None):
     # The entity graph is the mind's world, shared. What LEAVES the folder is
     # not: an entity only another person ever spoke of is theirs, and never
     # lights up or pulls in someone else's context.
-    facts = of(mind.live("facts"), who)
+    facts = [f for f in of(mind.live("facts"), who) if audible(f)]
     own_ents = {e.lower() for store in ("facts", "person_model")
-                for r in of(mind.live(store), who) for e in (r.get("entities") or [])}
-    if others:
+                for r in of(mind.live(store), who) if audible(r)
+                for e in (r.get("entities") or [])}
+    if others or company is not None:
         def _theirs(labels):
             return [l for l in labels if l.lower() in own_ents]
     else:
@@ -257,7 +300,7 @@ def build_blocks(mind, incoming_text=None, who=None):
             blocks.append((_block("LIT UP BY THIS MESSAGE (connected, not just mentioned):",
                                   [", ".join(lit)]), False))
 
-    lived = body_.lived(mind, who)
+    lived = [x for x in body_.lived(mind, who) if witnessed(x)]
     if lived:
         from .retrieval import recall
         latest = lived[-3:]
@@ -274,7 +317,7 @@ def build_blocks(mind, incoming_text=None, who=None):
         blocks.append((_block("WHAT YOU'VE LIVED THROUGH (your own experiences, in your own "
                               "body — remembered as yours, never recited):", lines), False))
 
-    inner_them = of(mind.live("person_model"), who)
+    inner_them = [p for p in of(mind.live("person_model"), who) if audible(p)]
     if inner_them:
         from .retrieval import recent
         blocks.append((_block("WHAT'S GOING ON INSIDE THEM (what they believe, feel, and "
@@ -296,8 +339,8 @@ def build_blocks(mind, incoming_text=None, who=None):
                               ["- " + b.get("text", "") for b in beliefs[:2]]), False))
 
     tensions = mind.live("tensions")
-    open_threads = of(mind.live("aches"), who)[:3] + \
-        [t for t in of(tensions, who) if t.get("kind") != "divergence"][:2]
+    open_threads = [a for a in of(mind.live("aches"), who) if audible(a)][:3] + \
+        [t for t in of(tensions, who) if t.get("kind") != "divergence" and audible(t)][:2]
     if open_threads:
         blocks.append((_block("WHAT YOU'RE STILL HOLDING (open threads and kept tensions — "
                               "never nag, just carry them):",
@@ -309,7 +352,7 @@ def build_blocks(mind, incoming_text=None, who=None):
                               "say so, gently, when it matters — your role still steers):",
                               ["- " + t.get("text", "") for t in divergences[:2]]), False))
 
-    wants = of(mind.live("desires"), who)
+    wants = [w for w in of(mind.live("desires"), who) if audible(w)]
     if wants:
         from .retrieval import recent
         blocks.append((_block("WHAT THEY'RE LOOKING FORWARD TO (carry it lightly, surface it "
@@ -317,7 +360,8 @@ def build_blocks(mind, incoming_text=None, who=None):
                               ["- " + w.get("text", "") + when(w) for w in recent(wants, 3)]), False))
 
     from .envelope import now_iso
-    meaning = [r for r in of(mind.live("reachouts"), who) if (r.get("expires") or "") > now_iso()]
+    meaning = [r for r in of(mind.live("reachouts"), who) if (r.get("expires") or "") > now_iso()
+               and company is None]   # what it meant to bring up waits until they are alone
     if meaning:
         # It meant to bring this up first; they wrote before it could. Same
         # thought, now in a conversation they started.
@@ -332,7 +376,7 @@ def build_blocks(mind, incoming_text=None, who=None):
                               "gently when it fits, never at their expense):",
                               ["- " + w.get("text", "") for w in own]), False))
 
-    expects = of(mind.live("expectations"), who)
+    expects = [x for x in of(mind.live("expectations"), who) if audible(x)]
     if expects:
         expects = sorted(expects, key=lambda r: -r.get("salience", 0))[:2]
         lines = ["- " + x.get("text", "") + when(x) for x in expects]
@@ -344,7 +388,8 @@ def build_blocks(mind, incoming_text=None, who=None):
                               "what actually happens — being wrong is worth noticing):",
                               lines), False))
 
-    pulls = _theirs(mind.graph.pulls(8))[:4] if others else mind.graph.pulls(4)
+    pulls = _theirs(mind.graph.pulls(8))[:4] if (others or company is not None) \
+        else mind.graph.pulls(4)
     if pulls:
         blocks.append((_block("WHAT'S BEEN PULLING AT YOUR ATTENTION LATELY (your own "
                               "noticing, noticed — it steers you more than you say):",
@@ -402,8 +447,8 @@ def build_blocks(mind, incoming_text=None, who=None):
     return [(t, r) for t, r in blocks if t]
 
 
-def build_context(mind, incoming_text=None, budget_tokens=2000, who=None):
-    blocks = build_blocks(mind, incoming_text, who=who)
+def build_context(mind, incoming_text=None, budget_tokens=2000, who=None, company=None):
+    blocks = build_blocks(mind, incoming_text, who=who, company=company)
     if not blocks:
         return ""
     total = est_tokens(HEADER) + sum(est_tokens(t) for t, _ in blocks)

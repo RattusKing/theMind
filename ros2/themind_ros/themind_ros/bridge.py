@@ -12,7 +12,9 @@ Topics it listens to (all std_msgs/String unless said otherwise):
     /battery_state        sensor_msgs/BatteryState   its energy
     /themind/body         {"energy", "heat", "strain", "damage"}, each 0..1
     /themind/place        where it is now, by name
-    /themind/present      who is in the room: ["Sam", "Ana"] or "Sam, Ana"
+    /themind/present      who is in the room: ["Sam", "Ana"] or "Sam, Ana", or
+                          {"names": [...], "strangers": true} when someone it
+                          does not recognize is there too
     /themind/experience   a moment: plain words, or {"text", "kind", "where", ...}
     /themind/heard        what someone said to it: plain words, or {"who", "text"}
     /themind/said         what it said aloud: plain words, or {"text", "reach_id"}
@@ -22,7 +24,11 @@ Topics it listens to (all std_msgs/String unless said otherwise):
 Topics it publishes (std_msgs/String, JSON):
 
     /themind/context      after something is heard: {"who", "heard", "context"},
-                          the inner context for the robot's reply
+                          the inner context for the robot's reply. It knows who
+                          else is in the room, and keeps what is private out
+    /themind/introduced   when someone it did not recognize says who they are,
+                          or is introduced: {"name", "by"}, for your face
+                          recognition to learn that face
     /themind/reach        something it would bring up first, to the one person
                           in the room: {"id", "text", "kind", "who", "messages"}
     /themind/intention    something it would like to do with its body, once per
@@ -128,6 +134,7 @@ class Bridge(Node):
                           ("/themind/acted", self._on_acted)):
             self.create_subscription(String, topic, fn, 10)
         self.context_pub = self.create_publisher(String, "/themind/context", 10)
+        self.introduced_pub = self.create_publisher(String, "/themind/introduced", 10)
         self.reach_pub = self.create_publisher(String, "/themind/reach", 10)
         self.intention_pub = self.create_publisher(String, "/themind/intention", 10)
         self.mood_pub = self.create_publisher(String, "/themind/mood", 10)
@@ -173,6 +180,8 @@ class Bridge(Node):
     def _on_heard(self, msg):
         out = self.senses.hear(msg.data)
         if out is not None:
+            if out.get("introduced"):
+                self._publish(self.introduced_pub, out["introduced"])
             self._publish(self.context_pub, out)
 
     def _on_said(self, msg):
