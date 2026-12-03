@@ -273,10 +273,10 @@ truth:
     reaching faculty lets it notice, between conversations, something real it
     would bring up first. It is the first unprompted act in the system, and so
     the one most open to abuse, which is why it is built as an offer the host
-    decides on, rooted or refused, and structurally unable to be about absence,
-    need or debt. A companion that thinks of you between conversations is one
-    thing; one that tugs at you is another, and the line between them is
-    drawn in code, not left to the model's tact. Live-model verification of
+    decides on, rooted or refused, and structurally unable to put a debt on
+    anyone. It may say it missed you, as a friend would; it may never tell you
+    that you owe it, and that line is drawn in code, not left to the model's
+    tact. Live-model verification of
     this chapter is limited so far; see the README.
 
 ---

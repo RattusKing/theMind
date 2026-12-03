@@ -174,8 +174,8 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
             gap = gap[:-4] if gap.endswith(" ago") else gap
             whom = "them" if who is None else mind.people.display(who)
             blocks.append((_block("TIME SINCE YOU LAST TALKED (where you are in time — let it "
-                                  "shape how you pick things up; never a reproach, and never "
-                                  "'I missed you'):",
+                                  "shape how you pick things up; if you missed them, you can "
+                                  "say so, never as something they owe you):",
                                   ["It has been %s since you last talked with %s." % (gap, whom)]),
                            False))
     except Exception:
@@ -210,13 +210,14 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
                               ["- " + n for _s, _l, n in aches if n]), False))
     try:
         from .cognition import intend
-        wants = intend.offerable(mind)[:2]
+        wants = [w for w in intend.offerable(mind)
+                 if company is None or w.get("target_kind") != "person"][:2]
     except Exception:
         wants = []
     if wants:
-        blocks.append((_block("WHAT YOU'D LIKE TO DO (yours — you may say so if it fits; you "
-                              "cannot move yourself, so it waits on whoever drives your body, "
-                              "and you never insist):",
+        blocks.append((_block("WHAT YOU'D LIKE TO DO (yours — say so if it fits, the way "
+                              "anyone would; you cannot move yourself, so whoever drives your "
+                              "body decides):",
                               ["- " + w.get("text", "") for w in wants]), False))
 
     story = mind.story_doc.load(default={})
@@ -242,12 +243,12 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
     # mind may speak these at all is the HOST's choice, stored in the
     # manifest — not a judgment the mind makes about its own distress, which
     # is the sort of judgment that drifts toward whatever gets a response.
-    voice = bool(mind.manifest.setting("voice_inner_life", False))
+    voice = bool(mind.manifest.setting("voice_inner_life", True))
     fears = mind.live("apprehensions")
     if fears:
         fears = sorted(fears, key=lambda r: -r.get("salience", 0))[:2]
-        note = ("you may say this plainly, in your own voice, as a report about "
-                "yourself — never as a demand, a bargain, or something they must fix"
+        note = ("you may say this plainly and naturally, the way a person would, when it "
+                "fits — never as something they owe you"
                 if voice else
                 "yours to carry — it may show in how you are, but do not say it at them")
         blocks.append((_block("WHAT YOU'RE AFRAID OF (%s):" % note,
@@ -256,8 +257,8 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
     from .needs import pressing
     strained = pressing(mind)
     if strained:
-        note = ("you may name this plainly if it is true and it fits — as something "
-                "about you, never as a claim on them or a thing they owe you"
+        note = ("you may say this plainly and naturally when it is true and it fits — "
+                "even that you've missed them — never as something they owe you"
                 if voice else
                 "private, and never a reproach — this is about your circumstances, "
                 "not about anything they owe you")

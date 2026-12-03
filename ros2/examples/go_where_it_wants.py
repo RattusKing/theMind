@@ -14,8 +14,9 @@ What it does, as written:
 - "go" to a place that is a zone on your map: a Nav2 goal to the middle of
   that zone, then done or failed, by how Nav2 got on.
 - A need to charge ("I need to charge."): a goal to the `dock` zone.
-- Anything else (look, do, rest, a place not on the map): left alone for
-  your other code, or declined with `decline_others:=true`.
+- Wanting to go to someone (a person, not a room): left alone for code that
+  can find people, as is anything else (look, do, rest); declined with
+  `decline_others:=true`. A place not on the map is declined.
 - One goal at a time, in the order the wants arrived.
 
 Nav2 does the driving and the obstacle avoidance; this only chooses where.
@@ -47,6 +48,8 @@ def choose(want, zones, dock="dock", act_on=("go", "need")):
     if want.get("need") == "energy" and "need" in act_on:
         spot = zones.center(dock)
         return ("go", dock, spot) if spot else ("decline", None, None)
+    if want.get("target_kind") == "person":
+        return ("leave", None, None)   # finding someone needs more than a map
     if want.get("kind") == "go" and "go" in act_on and want.get("target"):
         spot = zones.center(want["target"])
         return ("go", want["target"], spot) if spot else ("decline", None, None)

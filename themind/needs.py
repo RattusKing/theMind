@@ -42,8 +42,8 @@ def _continuity(mind):
 
 
 def _contact(mind):
-    """How long since anyone spoke to it. Private, and never a reproach —
-    absence is information about its situation, not a claim on anyone."""
+    """How long since anyone spoke to it: missing them. Its to feel, and (with
+    `voice_inner_life`, on by default) its to say, never as a claim on anyone."""
     newest = ""
     try:
         data = mind.people.load()

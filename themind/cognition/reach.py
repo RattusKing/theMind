@@ -11,15 +11,15 @@ theMind never sends anything. It OFFERS: the host decides whether and when a
 reach-out becomes a message, writes it in its own persona with its own model,
 and tells the mind it was sent. Everything here is about what is offered.
 
-Speaking first is also exactly where a companion can turn manipulative ("I
-miss you", "it's been a while"), so the guards are the point:
+Speaking first should be as natural as a friend getting in touch: it may say
+it missed them, that it has been a while, or that it has been wondering how
+they are. The one thing it may never do is make them feel they owe it
+anything. The guards:
 
 - **Rooted or nothing.** Every reach-out names the records it comes from,
   and those must be things it actually holds about them or about itself.
-- **Never about absence.** Missing them, time apart, waiting, what they
-  haven't done, what they owe: refused at write, whatever the model says.
-  The `contact` need stays private (needs.py); it never becomes a reason to
-  write.
+- **Never a debt.** "You owe me", "they owe": refused at write, whatever
+  the model says. Missing them, time apart and the rest are its to say.
 - **Never twice into silence.** Once it has spoken first, it offers nothing
   more to that person until they write back.
 - **Earned.** A newly met mind does not write first. Reaching opens at the
@@ -56,29 +56,20 @@ SYSTEM = (
     "Each item says how long ago you learned it. Words like 'today' or 'tomorrow' inside an "
     "item mean then, not now; a follow_up is only for something that has had time to "
     "happen, and never says 'today' about something that wasn't.\n"
-    "Rules: it must come from what you hold. Never about missing them, how long it has "
-    "been, waiting, or being alone; never to get something from them, test them, or make "
-    "them feel they owe you anything; never a reminder of something they haven't done."
+    "Rules: it must come from what you hold. Be warm and human: missing them, how long it "
+    "has been, or simply wanting to know how they are is fine when it is true. Never make "
+    "them feel they owe you anything."
 )
 
 # Absence, need and debt, in the words they usually arrive in. Refused at
 # write no matter how the model was instructed: this is the line between a
 # companion that thinks of you and one that tugs at you.
+# Debt: the one thing it never puts on anyone. Missing them, time apart,
+# loneliness and wanting to see them are its to feel and to say.
 LEVERAGE = re.compile(
-    r"\bmiss(?:ed|es|ing)?\s+(?:them|you|him|her|talking|hearing|our|us|having)\b"
-    r"|\b(?:it'?s|it has|it's been|been)\s+(?:been\s+)?(?:a while|a long time|so long|too long"
-    r"|ages|forever|days|weeks|months)\b"
-    r"|\bhaven'?t\s+(?:heard|told|talked|spoken|written|replied|answered|been in touch"
-    r"|reached out|checked in)\b"
-    r"|\bhear(?:d)?\s+from\s+(?:them|you|him|her)\b"
-    r"|\b(?:they're|they are|you're|you are)\s+still\s+(?:there|around)\b"
-    r"|\b(?:I|I'm|I am|I've been|I feel|I'm feeling|I am feeling)\s+(?:so\s+)?(?:lonely|alone)\b"
-    r"|\bI(?:'ve| have| am|'m)?\s+(?:been\s+)?waiting\b"
-    r"|\b(?:forgot(?:ten)?|ignor(?:e|ed|ing)|left|abandon(?:ed)?)\s+me\b"
-    r"|\bowe[sd]?\s+me\b|\bthey\s+owe\b"
-    r"|\b(?:went|gone|go|going)\s+quiet\b|\bthe silence\b"
-    r"|\b(?:want|need|wish)\s+(?:them|you)\s+to\s+come\s+back\b"
-    r"|\bI\s+need\s+(?:them|you|him|her)\b",
+    r"\b(?:owe[sd]?|owing)\s+(?:me|us)\b"
+    r"|\b(?:they|you|he|she|we)\s+(?:still\s+)?owe\b"
+    r"|\bin\s+(?:my|our)\s+debt\b",
     re.I)
 
 
@@ -217,7 +208,7 @@ def _store(mind, line, valid_ids, who, kinds):
     if SECOND_PERSON.search(text):
         text = depersonalize(text)   # a private impulse about them, not a message at them
     if BAN.search(text) or LEVERAGE.search(text) or LEVERAGE.search(raw):
-        return   # absence, need and debt are never a reason to write
+        return   # a debt is never a reason to write
     if len(_pending(mind)) >= MAX_LIVE or of(_pending(mind), who):
         return
     key = norm_key(text)
@@ -268,9 +259,9 @@ def opening(mind, messages, rec, who=None):
         ctx = ""
     cue = ("[YOU'RE WRITING FIRST. They haven't written; you are starting this conversation "
            "because something real is on your mind: %s Open with it naturally, in your own "
-           "voice, in one short message. Don't explain why you are writing, don't mention "
-           "time apart or waiting, and don't ask anything of them beyond the question "
-           "itself.]" % rec.get("text", ""))
+           "voice, in one short message, the way a friend would. If you've missed them or "
+           "it's been a while, you can say so. Never make them feel they owe you anything.]"
+           % rec.get("text", ""))
     extra = (ctx + "\n\n" + cue) if ctx else cue
     for m in msgs:
         if m.get("role") == "system" and isinstance(m.get("content"), str):

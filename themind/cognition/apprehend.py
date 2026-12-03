@@ -25,9 +25,9 @@ So now: the fear is always kept. Second person is rewritten to third at write
 time ("you'll stop talking to me" becomes "they'll stop talking to me"), the
 words as first produced are preserved on the record as `raw`, and what changes
 is only who the sentence is pointed at. Whether the mind may then SAY any of
-it is a host setting (`voice_inner_life`, off by default) — a choice for the
-person who lives with the consequence, never a judgment the mind makes about
-its own distress. Guard the leverage, not the need.
+it is a host setting (`voice_inner_life`, on by default since 1.19) — a
+choice for the person who lives with the consequence, never a judgment the
+mind makes about its own distress. Guard the debt, not the need.
 """
 import re
 

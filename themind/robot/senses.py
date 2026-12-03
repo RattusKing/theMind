@@ -299,7 +299,8 @@ class Senses:
         if not self.mind.acted(data["id"], outcome, note):
             return False
         w = self.wanted if self.wanted and self.wanted["id"] == data["id"] else None
-        if w and outcome == "done" and w.get("kind") == "go" and w.get("target"):
+        if w and outcome == "done" and w.get("kind") == "go" and w.get("target") \
+                and w.get("target_kind") in (None, "place"):
             self.where = w["target"]   # it went there: the arrival is already lived
         if w:
             self.wanted = None

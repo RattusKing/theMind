@@ -324,10 +324,11 @@ POST /api/acted       {"id": "in_…", "outcome": "done", "note": "I went out to
 
 Over MCP the tools are `want_to_do` and `did_it`.
 
-- **Kinds:** `go` (to a place it has been), `look` (at a thing it has met),
-  `rest`, or `do` (something with a thing). The `target` is always a place it
-  knows or a thing it has met, never a person: it never wants to find, follow
-  or watch anyone.
+- **Kinds:** `go` (to a place it has been, or to someone it knows), `look`
+  (at a thing it has met), `rest`, or `do` (something with a thing, or with
+  someone). The `target` is a place it knows, a thing it has met, or a
+  person it knows, and `target_kind` says which. It may want to find someone
+  or be with them; it never wants to watch or track anyone.
 - **Needs come first.** When its battery runs low it says "I need to charge.",
   ahead of anything else and from day one; when the battery comes back, the
   need is met and goes. Heat, strain and damage work the same way.
@@ -552,9 +553,10 @@ anything itself. Your app asks, and decides:
   `POST /themind/reached` with `{"id": ..., "text": ...}`.
 - **MCP:** the `reach_out` and `reached_out` tools.
 
-It will never write about missing you or how long it has been, it never
-writes a second time before you have answered the first, and it does not write
-first at all while it is still new to you. If you write first, whatever it
+It can say it missed you or that it's been a while, the way a friend would,
+but never that you owe it anything. It never writes a second time before you
+have answered the first, and it does not write first at all while it is still
+new to you. If you write first, whatever it
 meant to bring up is there in its mind for the conversation. You can turn it
 off (`mind.manifest.set_setting("reach", False)`) or tune how quiet it must be
 before writing (`reach_quiet_hours`, default 8) and how far apart two

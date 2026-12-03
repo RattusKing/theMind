@@ -322,8 +322,8 @@ class Mind:
         try:
             from .cognition import intend
             return [{"id": r["id"], "text": r.get("text", ""), "kind": r.get("kind"),
-                     "target": r.get("target"), "need": r.get("need"),
-                     "expires": r.get("expires")}
+                     "target": r.get("target"), "target_kind": r.get("target_kind"),
+                     "need": r.get("need"), "expires": r.get("expires")}
                     for r in intend.offerable(self)]
         except Exception:
             return []
