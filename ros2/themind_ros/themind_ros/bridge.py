@@ -18,6 +18,9 @@ Topics it listens to (all std_msgs/String unless said otherwise):
     /themind/experience   a moment: plain words, or {"text", "kind", "where", ...}
     /themind/heard        what someone said to it: plain words, or {"who", "text"}
     /themind/said         what it said aloud: plain words, or {"text", "reach_id"}
+    /themind/touch        something touched it: {"kind", "part", "by", "force"}
+                          (pat, hold, stroke, hug, handshake, bump; "lifted" and
+                          "set down" when it is picked up and put back)
     /themind/acted        what came of something it wanted:
                           {"id", "outcome": "done"|"declined"|"failed", "note"}
 
@@ -53,8 +56,9 @@ Parameters: `mind` (the folder), `api_port` (0 turns it off), `api_token`,
 `model_base_url` and `model` (an OpenAI-compatible endpoint the mind may
 think with, such as a local Ollama; the key, if any, is read from
 THEMIND_MODEL_KEY or OPENAI_API_KEY and kept in memory only), `think_seconds`,
-`reach_seconds`, `intend_seconds`, `mood_seconds`, `state_seconds`, and
-`battery_topic`. With no model, the
+`reach_seconds`, `intend_seconds`, `mood_seconds`, `state_seconds`,
+`battery_topic`, `private_places` (rooms where nothing is kept, comma
+separated) and `timezone` (the household's, for "remind me at 6"). With no model, the
 mind still lives through everything; its thinking is then handed out over the
 web API, for whatever model the robot has.
 """
@@ -105,7 +109,8 @@ class Bridge(Node):
             ("mind", os.path.expanduser("~/themind-mind")), ("api_port", 6464),
             ("api_token", ""), ("model_base_url", ""), ("model", ""),
             ("think_seconds", 300.0), ("reach_seconds", 60.0), ("intend_seconds", 10.0),
-            ("mood_seconds", 5.0), ("state_seconds", 10.0),
+            ("mood_seconds", 5.0), ("state_seconds", 10.0), ("private_places", ""),
+            ("timezone", ""),
             ("battery_topic", "/battery_state"))}
         llm = openai_llm(p["model_base_url"], p["model"]) \
             if p["model_base_url"] and p["model"] else None
@@ -116,6 +121,10 @@ class Bridge(Node):
         if self.sim_time:
             set_clock(self._sim_now)
         self.mind = Mind(p["mind"], llm=llm)
+        if p["timezone"]:
+            self.mind.manifest.set_setting("timezone", p["timezone"])
+        for place in [x.strip() for x in str(p["private_places"] or "").split(",") if x.strip()]:
+            self.mind.set_private(place, True)
         self.senses = Senses(self.mind)
         self._thinking = threading.Lock()
         self.server = None
@@ -131,7 +140,8 @@ class Bridge(Node):
                           ("/themind/present", self._on_present),
                           ("/themind/experience", self._on_experience),
                           ("/themind/heard", self._on_heard), ("/themind/said", self._on_said),
-                          ("/themind/acted", self._on_acted)):
+                          ("/themind/acted", self._on_acted),
+                          ("/themind/touch", self._on_touch)):
             self.create_subscription(String, topic, fn, 10)
         self.context_pub = self.create_publisher(String, "/themind/context", 10)
         self.introduced_pub = self.create_publisher(String, "/themind/introduced", 10)
@@ -171,6 +181,9 @@ class Bridge(Node):
 
     def _on_present(self, msg):
         self.senses.people(msg.data)
+
+    def _on_touch(self, msg):
+        self.senses.touched(msg.data)
 
     def _on_experience(self, msg):
         if not self.senses.experience(msg.data):

@@ -136,6 +136,12 @@ class Talk:
             return None
         who = heard.get("who") if isinstance(heard.get("who"), str) else None
         said = str(heard["heard"]).strip()
+        try:
+            from ..privacy import request
+            if (request(said) or ("",))[0] in ("forget_last", "forget_about"):
+                self.history.pop(who, None)   # forgetting includes what was just said
+        except Exception:
+            pass
         messages = ([{"role": "system", "content": self._system(heard.get("context") or "")}]
                     + self._recent(who, t)
                     + [{"role": "user", "content": said}])

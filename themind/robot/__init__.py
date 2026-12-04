@@ -67,12 +67,17 @@ class RobotMind:
                  history_turns=6, history_seconds=600.0, max_tokens=200,
                  min_score=0.5, min_frames=3, seen_cooldown=1800.0, present_seconds=1.0,
                  gone_seconds=15.0, speak_first=True, mind=None, clock=time.monotonic,
-                 reach_every=30.0, intend_every=10.0, mood_every=5.0):
+                 reach_every=30.0, intend_every=10.0, mood_every=5.0, private_places=None,
+                 timezone=None):
         self.mind = mind or Mind(folder, llm=mind_llm(chat) if chat else None)
+        if timezone:
+            self.mind.manifest.set_setting("timezone", timezone)
         self.senses = Senses(self.mind, prefix=source)
         self.talk = Talk(chat, persona=persona, history_turns=history_turns,
                          history_seconds=history_seconds, max_tokens=max_tokens) if chat else None
         self.zones = Zones(zones) if zones else None
+        for place in list(private_places or []) + (self.zones.private if self.zones else []):
+            self.mind.set_private(place, True)
         self.sightings = Sightings(min_score=min_score, min_frames=min_frames,
                                    cooldown=seen_cooldown)
         self.presence = Presence(settle=present_seconds, gone=gone_seconds)
@@ -141,6 +146,17 @@ class RobotMind:
                                  where=self.senses.where, present=self.senses.present or None,
                                  source=source, entities=[name])
         return name
+
+    def touched(self, kind="touch", part=None, by=None, force=None):
+        """Something touched it: kind "pat", "hold", "stroke", "hug",
+        "handshake", "bump", or "lifted" / "set down" when it is picked up
+        and put back. Returns the moment's id, or None (the same touch again
+        within seconds is one moment)."""
+        return self.senses.touched(json.dumps({"kind": kind, "part": part, "by": by,
+                                               "force": force}), topic=None)
+
+    def where_is(self, thing):
+        return self.mind.where_is(thing)
 
     def happened(self, text, kind=None, **kw):
         """Anything else it lived through, in plain words."""

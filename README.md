@@ -184,6 +184,16 @@ give it.
   Someone it doesn't recognize counts as listening. And when a stranger says
   "Hi, I'm Ana", it meets her and tells your robot, so its face recognition
   can learn her.
+- **At home with you.** Say "forget that" and what it learned is gone for
+  real, archive included, along with anything it built on it. Say "off the
+  record" and nothing is kept until you say it can remember again (or two
+  hours pass). Name the bathroom as private and nothing that happens there is
+  kept. Ask "where are my keys?" and it tells you where it last saw them. Ask
+  it to "remind me to call Mom at 6" and it does, at 6, in front of no one
+  who didn't hear you ask; ask it to "water the plants tomorrow" and when the
+  time comes it wants to, and knows if it missed it. It notices the
+  household's rhythms ("Sam usually comes in around 6"), and a pat on the
+  head, a hug or being picked up is something it lived.
 
 ## What it is not
 
@@ -314,6 +324,24 @@ mind.acted(w["id"], "done")   # or "declined", or "failed" with a note
 
 mind.mood()   # {"label": "tired", ...}: for its eyes, lights or posture to show
 ```
+
+**At home.** What people say does most of it on its own ("forget that", "off
+the record", "remind me to call Mom at 6"). The rest is yours to wire in:
+
+```python
+mind.set_private("bathroom")          # nothing lived there is kept
+mind.where_is("keys", who="Sam")      # {"where": "hall", "when": "...", "text": ...}
+r = mind.reminder(present=["Sam"])    # a reminder that is due, to say now; or None
+mind.reached(r["id"], "Sam, it's six: time to call your mom.")
+mind.rhythms()                        # [{"person": "Sam", "event": "arrives", "around": "6:00 pm", ...}]
+mind.forget("my job", who="Sam")      # the same as Sam saying "forget what I said about my job"
+```
+
+Times are read on the household's clock: `mind.manifest.set_setting("timezone",
+"Europe/London")`, `RobotMind(..., timezone=...)` or the bridge's `timezone`
+parameter; without one, the machine's own. Over the web API: `POST /api/forget`,
+`/api/off_record`, `/api/private`, `/api/where` and `/api/promise`, and
+`GET /api/rhythms` and `/api/commitments`.
 
 Over the web API that is `POST /api/experience`, `POST /api/body`,
 `GET /api/intend`, `POST /api/acted` and `GET /api/mood`. On a ROS 2 robot, the
@@ -470,6 +498,14 @@ python3 -m themind.bench                       # the continuity test: five simul
   The ROS 2 bridge is tested on ROS 2 Jazzy and Humble beside a scripted
   robot, and on Jazzy in a Gazebo physics simulation, and the body in a text
   world, but not yet on robot hardware.
+- **Home requests are heard in English, mechanically.** "Forget that", "off
+  the record", "remind me to… at 6" and "can you… tomorrow" are read by fixed
+  phrasings, not by a model, so a request worded far from them is not
+  caught; a time it cannot read is never guessed at. "Forget what I said
+  about X" removes what carries X's words, not things merely related to X.
+  Where things are is only where it last *saw* them, as your robot's
+  perception named them. Touch, private rooms and reminders out loud are
+  checked on ROS 2 beside a scripted robot, not yet with real touch sensors.
 - **The MCP door is built to the spec and tested against our own client.** It
   has not yet been exercised against every real platform's connector
   implementation, and the one-click hosted mind for the ChatGPT and Claude apps
@@ -478,7 +514,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.19.0, format 0.16.** The on-disk format — what a mind is, at rest — is
+**v1.20.0, format 0.17.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -489,12 +525,12 @@ the science of consciousness, scored honestly, gaps and all — is published in
 python3 -m themind.bench   # the continuity test: five simulated weeks, 30 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 795 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 838 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body and what it wants to do with it, the ROS 2
 bridge, its perception adapters and its voice, a robot without ROS,
-cross-door coherence, multi-person scoping, discretion in a shared room, and
-self-tuning — with no network and no provider SDK, ever.
+cross-door coherence, multi-person scoping, discretion in a shared room,
+privacy at home, reminders and rhythms, and self-tuning — with no network and no provider SDK, ever.
 
 Every push to `main` runs:
 
@@ -502,7 +538,9 @@ Every push to `main` runs:
 - on real ROS 2, both Jazzy and Humble: the bridge beside a simulated robot,
   a morning through the perception adapters in real ROS message types, a
   conversation out loud through the voice loop, wants turned into movement
-  through a stand-in Nav2, and a room where a stranger introduces herself;
+  through a stand-in Nav2, a room where a stranger introduces herself, and a
+  day at home (where the keys are, a reminder a minute later, "forget that",
+  off the record, a pat on the head, and a private bathroom);
 - a Gazebo physics simulation checked against what the physics really did
   (with a two-hour stress run of a random life on demand);
 - `tests/guards.py`, which checks by machine that the library imports nothing
@@ -571,7 +609,9 @@ example of turning what it wants into where the robot goes (v1.17), and a
 room with others in it: discretion out loud, and meeting someone new (v1.18),
 and talking more like a person: it can say it missed you, voice how it feels
 by default, and want to go find someone; the one line it never crosses is
-debt (v1.19).
+debt (v1.19), and at home: forget that, off the record and private rooms,
+where things are, reminders and requests it keeps, the household's rhythms,
+and touch (v1.20).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud

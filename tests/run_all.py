@@ -3468,7 +3468,7 @@ mB, dB = fresh()
 ctx0 = mB.context("hello there")
 ok(not any(t in ctx0 for t in ("WHERE YOU ARE (", "HOW YOUR BODY IS", "WHAT YOU'VE LIVED")),
    "a mind never given a body has none of it: nothing new reaches its context")
-ok(mB.manifest.data["format"] == "themind/0.16", "the format is 0.16")
+ok(mB.manifest.data["format"] == "themind/0.17", "the format is 0.17")
 ok(valid_src_B({"kind": "sensed", "quote": "The door opened.", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "The door opened."}),
@@ -3698,7 +3698,7 @@ def call_W(method, path, body=None, token="tok-W", raw=None):
 ok(call_W("GET", "/api", token=None)[0] == 401 and call_W("POST", "/api/context", {}, token=None)[0] == 401,
    "without the secret, the API gives nothing")
 stW, idxW = call_W("GET", "/api")
-ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.16",
+ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.17",
    "GET /api says what it offers")
 stO, specW = call_W("GET", "/tok-W/api/openapi.json", token=None)
 ok(stO == 200 and specW["openapi"].startswith("3.") and specW["servers"][0]["url"] == baseW + "/tok-W"
@@ -4042,7 +4042,7 @@ try:
     node_R2 = bridge_R2.Bridge()
     ok(set(node_R2.subs) == {"/battery_state", "/themind/body", "/themind/place",
                              "/themind/present", "/themind/experience", "/themind/heard",
-                             "/themind/said", "/themind/acted"}
+                             "/themind/said", "/themind/acted", "/themind/touch"}
        and node_R2.subs["/battery_state"][0] is Battery_R2
        and set(node_R2.pubs) == {"/themind/context", "/themind/introduced", "/themind/reach",
                                  "/themind/intention", "/themind/mood", "/themind/state"}
@@ -5227,6 +5227,298 @@ ok(replyC == "Nice to meet you." and {"type": "introduced", "name": "Ana", "by":
 ok("WHO CAN HEAR YOU" in chatR[0][0]["content"] and "Also here: Sam." in chatR[0][0]["content"],
    "and its voice knows who else can hear")
 for d in (dC, dC2, dS, dR):
+    shutil.rmtree(d, ignore_errors=True)
+
+# ── 48. a home: privacy, where things are, what it was asked, rhythms, touch ──
+print("a home")
+from themind import privacy as priv_H, commit as commit_H, rhythms as rhythms_H
+from themind.robot.adapters import touch_words as touch_words_H, Touch as Touch_H
+from datetime import datetime as dt_H, timedelta as td_H, timezone as tz_H
+
+
+def at_H(dt):
+    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+ok(priv_H.request("Pip, forget that.") == ("forget_last", None)
+   and priv_H.request("please don't remember that") == ("forget_last", None)
+   and priv_H.request("forget what I said about my job") == ("forget_about", "job")
+   and priv_H.request("this is off the record") == ("off", None)
+   and priv_H.request("don't remember any of this") == ("off", None)
+   and priv_H.request("ok, you can remember again") == ("on", None)
+   and priv_H.request("I forgot my keys") is None and priv_H.request("forget about it") is None
+   and priv_H.request("Let's not forget the milk") is None,
+   "it hears, in their own words, forget that, forget what I said about X, off the record, "
+   "and back on; and not 'I forgot my keys'")
+
+# forget that
+SAM_H = ("FACT: They lost their job at the bakery. | QUOTE: I lost my job at the bakery | "
+         "ENTITIES: bakery | KIND: event\n"
+         "FACT: They are learning to bake bread. | QUOTE: I'm learning to bake bread | "
+         "ENTITIES: bread | KIND: profile")
+mH, dH = fresh(llm=lambda s, u, m: SAM_H if "PERSON:" in u else "NONE")
+mH.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+exH = int(mH.manifest.state["exchanges"])
+mH.observe("I lost my job at the bakery and I'm learning to bake bread", "Oh, Sam.", who="Sam")
+factsH = mH.live("facts")
+jobH = [f for f in factsH if "job" in f["text"]][0]
+mH.stores["reflections"].append(make_record("r", {"kind": "inference", "ref": jobH["id"]},
+                                            salience=0.6, text="I keep thinking about the bakery.",
+                                            roots=[jobH["id"]], kind="reflection"))
+oldH = make_record("f", {"kind": "exchange", "quote": "I lost my job at the bakery", "ref": None},
+                   salience=0.5, text="They worked at the bakery.", entities=["bakery"],
+                   kind="profile", who=None)
+oldH.pop("who", None)
+mH.stores["facts"].append(oldH)
+mH.stores["facts"].retire(oldH["id"], "superseded")
+ok(len(factsH) == 2 and int(mH.manifest.state["exchanges"]) == exH + 1
+   and "bakery" in open(os.path.join(dH, "archive", "facts.jsonl")).read(),
+   "it learned two things, and one older version sits in the archive")
+ctxForget = mH.context("Pip, forget that.", who="Sam")
+ok("WHAT THEY JUST ASKED OF YOUR MEMORY" in ctxForget and "It is forgotten" in ctxForget,
+   "asked to forget, its reply knows to say so")
+outH = mH.observe("Pip, forget that.", "Okay, it's gone.", who="Sam")
+dump_H = json.dumps([mH.live(n) for n in mH.stores]) + "".join(
+    open(os.path.join(dH, "archive", f)).read() for f in os.listdir(os.path.join(dH, "archive")))
+ok(isinstance(outH, dict) and outH.get("privacy") == "forget_last" and outH["forgot"] >= 3
+   and not mH.live("facts") and "bakery" not in dump_H
+   and not [r for r in mH.live("reflections") if "bakery" in r.get("text", "")],
+   "forget that: what it learned is gone for real, and so is what it built on it")
+graphH = open(os.path.join(dH, "stores", "graph.json")).read()
+ok("bakery" not in graphH.lower() and "bread" not in graphH.lower(),
+   "and the names it learned with it are gone from its web of associations")
+ok(int(mH.manifest.state["exchanges"]) == exH + 1,
+   "and asking to forget is not itself a conversation it keeps")
+
+mH2, dH2 = fresh(llm=lambda s, u, m: SAM_H if "PERSON:" in u else "NONE")
+mH2.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mH2.observe("I lost my job at the bakery and I'm learning to bake bread", "Oh.", who="Sam")
+mH2.experience("Sam cried about the job at the kitchen table.", where="kitchen", present=["Sam"])
+mH2.experience("The kettle whistled.", where="kitchen")
+ok(mH2.forget("my job", who="Sam") == 2
+   and [f["text"] for f in mH2.live("facts")] == ["They are learning to bake bread."]
+   and [x["text"] for x in mH2.live("experiences")] == ["The kettle whistled."],
+   "forget what I said about my job: that, and only that, is gone")
+graphH2 = open(os.path.join(dH2, "stores", "graph.json")).read().lower()
+ok("bakery" not in graphH2 and "bread" in graphH2 and "kitchen" in graphH2,
+   "the bakery is gone from its associations; the bread and the kitchen are not")
+
+# off the record
+mH3, dH3 = fresh(llm=lambda s, u, m: SAM_H if "PERSON:" in u else "NONE")
+mH3.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mH3.observe("this is off the record", "Okay.", who="Sam")
+exH3 = int(mH3.manifest.state["exchanges"])
+mH3.observe("I lost my job at the bakery and I'm learning to bake bread", "Oh.", who="Sam")
+mH3.experience("Sam cried at the table.", where="kitchen", present=["Sam"])
+ok(not mH3.live("facts") and not mH3.live("experiences")
+   and int(mH3.manifest.state["exchanges"]) == exH3
+   and "OFF THE RECORD" in mH3.context("hey", who="Sam"),
+   "off the record: nothing said or lived is kept, and it knows it")
+mH3.observe("ok, you can remember again", "Got it.", who="Sam")
+mH3.observe("I lost my job at the bakery and I'm learning to bake bread", "Oh.", who="Sam")
+ok(len(mH3.live("facts")) == 2 and "OFF THE RECORD" not in mH3.context("hey", who="Sam"),
+   "and back on the record when they say so")
+ok(mH3.off_record(True, hours=2) is True and priv_H.off_record(mH3),
+   "off again, straight away, is off: the latest word counts")
+env_X.set_clock(lambda: dt_H.now(tz_H.utc) + td_H(hours=3))
+try:
+    ok(not priv_H.off_record(mH3), "off the record never lasts past two hours by accident")
+finally:
+    env_X.set_clock(None)
+
+# private rooms
+mH4, dH4 = fresh()
+mH4.set_private("Bathroom")
+snH = senses_R2.Senses(mH4)
+snH.people(["Sam"])
+snH.place("kitchen")
+snH.place("bathroom")
+mH4.experience("The tap dripped.", where="bathroom")
+ok([x["text"] for x in mH4.live("experiences")] == ["Sam came in.", "I arrived at the kitchen."]
+   and mH4.place() is None and "bathroom" not in json.dumps(mH4.places_doc.load()),
+   "in a private room nothing is kept, not even arriving, and it does not think it is elsewhere")
+snH.hear(json.dumps({"who": "Sam", "text": "I'm not feeling well"}))
+ok(snH.said("I'm sorry, Sam.") == "private" and int(mH4.manifest.state.get("exchanges") or 0) == 0,
+   "and nothing said in a private room is learned")
+
+# where things are
+mW, dW = fresh()
+mW.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mW.experience("I saw the keys.", kind="saw", where="kitchen", entities=["keys"],
+              at=hours_ago_B(3))
+mW.experience("I saw the keys.", kind="saw", where="hall", entities=["keys"], at=hours_ago_B(1))
+mW.experience("I saw the red umbrella.", kind="saw", where="porch")
+mW.experience("I saw Ana's diary.", kind="saw", where="bedroom", present=["Ana"],
+              entities=["diary"])
+hitW = mW.where_is("key")
+ok(hitW and hitW["where"] == "hall" and hitW["when"] == "1 hour ago"
+   and mW.where_is("umbrella")["where"] == "porch" and mW.where_is("spoon") is None,
+   "where it last saw a thing, and when: the latest sighting wins, keys or key")
+ctxW = mW.context("where are my keys?", who="Sam")
+ok("WHERE THINGS ARE" in ctxW and "- the keys: in the hall, 1 hour ago" in ctxW
+   and "WHERE THINGS ARE" not in mW.context("how was your day?", who="Sam"),
+   "asked where something is, its context has it; otherwise not")
+ok(mW.where_is("diary", who="Sam") is None and mW.where_is("diary", who="Ana")["where"] == "bedroom"
+   and "diary" not in mW.context("have you seen the diary?", who="Sam"),
+   "what it saw with someone stays with the people who were there")
+ok(api_W.MindAPI(mW, mcp_W.MindMCP(mW)).where({"thing": "keys"}, "")["where"]["where"] == "hall",
+   "POST /api/where")
+
+# things it was asked to do
+refC = dt_H(2026, 12, 5, 14, 0, tzinfo=tz_H.utc)
+P = lambda t: commit_H.parse(t, refC)
+ok(P("remind me to call Mom at 6") == ("remind", "call Mom", refC.replace(hour=18))
+   and P("Remind me at 6:30 pm to take my pills.") == ("remind", "take my pills",
+                                                     refC.replace(hour=18, minute=30))
+   and P("remind me to stretch in 20 minutes") == ("remind", "stretch", refC + td_H(minutes=20))
+   and P("remind me to call Ana in an hour please") == ("remind", "call Ana", refC + td_H(hours=1))
+   and P("remind me tomorrow morning to buy milk") == ("remind", "buy milk",
+                                                       refC.replace(day=6, hour=9))
+   and P("remind me to lock up tomorrow at 6") == ("remind", "lock up",
+                                                   refC.replace(day=6, hour=18))
+   and P("remind me to check the oven at noon") == ("remind", "check the oven",
+                                                    refC.replace(day=6, hour=12))
+   and P("can you water the plants tomorrow?") == ("do", "water the plants",
+                                                   refC.replace(day=6, hour=9))
+   and P("could you take out the trash at 8") == ("do", "take out the trash",
+                                                  refC.replace(hour=20)),
+   "it reads when, the way people say it: at 6, 6:30 pm, in 20 minutes, in an hour, "
+   "tomorrow morning, tomorrow at 6, noon")
+ok(P("remind me to call Mom") is None and P("I can't wait to see you tomorrow") is None
+   and P("can you believe it?") is None,
+   "with no time, or no request, there is nothing to keep")
+
+mC9, dC9 = fresh()
+mC9.manifest.set_setting("timezone", "UTC")
+mC9.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+nowC = env_X.now()
+mC9.observe("remind me to call Mom in 30 minutes", "Will do!", who="Sam")
+mC9.observe("remind me to call Mom in 30 minutes", "Will do!", who="Sam")
+ok([c["task"] for c in mC9.commitments("Sam")] == ["call Mom"]
+   and 'remind them: "call Mom"' in mC9.context("hey", who="Sam"),
+   "a request is kept once, and it knows what it said it would do")
+ok(mC9.reach(None, who="Sam") is None, "before it is due, there is nothing to say")
+env_X.set_clock(lambda: nowC + td_H(minutes=31))
+try:
+    offC = mC9.reach(None, who="Sam")
+    ok(offC and offC["kind"] == "reminder" and offC["id"].startswith("cm_")
+       and "IT'S TIME FOR SOMETHING THEY ASKED YOU TO REMIND THEM OF" in offC["messages"][0]["content"]
+       and '"call Mom"' in offC["messages"][0]["content"],
+       "when it is due, it is offered to be said, the way speaking first is")
+    snC9 = senses_R2.Senses(mC9)
+    snC9.people(["Sam", "Ana"])
+    ok(snC9.reach() is None, "not in front of someone who didn't hear it asked")
+    snC9.people({"names": ["Sam"], "strangers": True})
+    ok(snC9.reach() is None, "nor with a stranger listening")
+    snC9.people(["Sam"])
+    remC9 = snC9.reach()
+    ok(remC9 and remC9["kind"] == "reminder" and remC9["who"] == "Sam",
+       "alone with Sam, it reminds Sam")
+    ok(snC9.said(json.dumps({"text": "Sam, time to call your mom!", "reach_id": remC9["id"]}))
+       == "reached" and not mC9.commitments("Sam")
+       and any(r.get("kind") == "kept" for r in mC9.live("self_memory")),
+       "and once said, it is kept as something it did for them")
+finally:
+    env_X.set_clock(None)
+mC9.observe("remind me to feed the cat in 10 minutes", "Okay!", who="Sam")
+env_X.set_clock(lambda: nowC + td_H(hours=3))
+try:
+    commit_H.prune(mC9)
+    ok(not mC9.commitments("Sam") and "(missed)" in mC9.context("hey", who="Sam"),
+       "one it could not keep in time is missed, and it knows it")
+finally:
+    env_X.set_clock(None)
+mC9.experience("I arrived at the kitchen.", kind="arrived", where="kitchen")
+mC9.observe("can you water the plants in 10 minutes?", "Sure.", who="Sam")
+env_X.set_clock(lambda: nowC + td_H(minutes=15))
+try:
+    wantC9 = mC9.intend()
+    ok(wantC9 and wantC9["text"] == "I said I'd water the plants." and wantC9["kind"] == "do",
+       "something it was asked to do becomes something it would like to do, when the time comes")
+    ok(mC9.acted(wantC9["id"], "done") and not mC9.commitments("Sam"),
+       "and doing it keeps its word")
+finally:
+    env_X.set_clock(None)
+apiC9 = api_W.MindAPI(mC9, mcp_W.MindMCP(mC9))
+ok(apiC9.promise({"task": "call the vet", "due": "2099-01-01T09:00:00Z"}, "")["id"].startswith("cm_")
+   and apiC9.commitments({}, "")["commitments"][0]["task"] == "call the vet",
+   "POST /api/promise and GET /api/commitments")
+
+# household rhythms
+mR, dR9 = fresh()
+mR.manifest.set_setting("timezone", "UTC")
+mR.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+baseR = dt_H.now(tz_H.utc).replace(hour=12, minute=0, second=0, microsecond=0)
+for i, mins in enumerate((0, 10, -15, 5)):
+    day = baseR - td_H(days=i + 1)
+    mR.experience("Sam came in.", kind="arrived", where="hall", present=["Sam"],
+                  at=at_H(day.replace(hour=18) + td_H(minutes=mins)))
+    mR.experience("Sam left.", kind="left", where="hall", present=["Sam"],
+                  at=at_H(day.replace(hour=7 + i * 3)))
+rhR = mR.rhythms("Sam")
+ok([(r["person"], r["event"], r["around"], r["days"]) for r in rhR]
+   == [("Sam", "arrives", "6:00 pm", 4)],
+   "four evenings around six is a rhythm; leaving at scattered hours is not")
+env_X.set_clock(lambda: baseR.replace(hour=18, minute=20))
+try:
+    ok("Sam usually comes in around 6:00 pm." in mR.context("hey", who="Sam")
+       and "hasn't come in yet" not in mR.context("hey", who="Sam"),
+       "around six, it expects Sam")
+finally:
+    env_X.set_clock(None)
+env_X.set_clock(lambda: baseR.replace(hour=19, minute=30))
+try:
+    ok("hasn't come in yet today" in mR.context("hey", who="Sam"),
+       "later than usual, it notices Sam hasn't come in yet")
+    ok("WHAT USUALLY HAPPENS" not in mR.context("hey", who="Ana"),
+       "and what it lived with Sam stays with Sam")
+finally:
+    env_X.set_clock(None)
+env_X.set_clock(lambda: baseR.replace(hour=9))
+try:
+    ok("WHAT USUALLY HAPPENS" not in mR.context("hey", who="Sam"),
+       "in the morning, an evening rhythm is not worth bringing up")
+finally:
+    env_X.set_clock(None)
+ok(api_W.MindAPI(mR, mcp_W.MindMCP(mR)).rhythms({}, "")["rhythms"][0]["around"] == "6:00 pm",
+   "GET /api/rhythms")
+
+# touch
+ok(touch_words_H("pat", "head", "Sam") == "Sam patted my head."
+   and touch_words_H("hold", "hand") == "Someone held my hand."
+   and touch_words_H("hug", by="Ana") == "Ana hugged me."
+   and touch_words_H("lifted") == "I was picked up."
+   and touch_words_H("bump", "arm") == "My arm bumped into something.",
+   "touch, in plain words")
+tH = Touch_H(cooldown=20)
+ok(tH.feed("pat", "head", "Sam", 0)[0] == "Sam patted my head." and tH.feed("pat", "head", "Sam", 5)
+   is None and tH.feed("pat", "head", "Sam", 26) is not None and tH.feed("hug", None, "Sam", 6),
+   "a hand resting on its head is one moment, not forty")
+mT, dT = fresh()
+snT = senses_R2.Senses(mT)
+snT.place("kitchen")
+snT.people(["Sam"])
+ok(snT.touched(json.dumps({"kind": "pat", "part": "head", "by": "Sam"}))
+   and mT.live("experiences")[-1]["text"] == "Sam patted my head."
+   and mT.live("experiences")[-1]["kind"] == "touched"
+   and mT.live("experiences")[-1]["with"] == [None],
+   "being touched is lived, with whoever did it")
+ok(snT.touched(json.dumps({"kind": "pat", "part": "head", "by": "Sam"})) is None
+   and snT.touched("stroke arm") and mT.live("experiences")[-1]["text"] == "Someone stroked my arm.",
+   "the same touch at once again is not a second moment; plain words work too")
+snT.touched(json.dumps({"kind": "lifted", "by": "Sam"}))
+snT.touched(json.dumps({"kind": "lifted", "by": "Sam"}))
+snT.place("garden")
+snT.touched(json.dumps({"kind": "set down", "by": "Sam"}))
+snT.place("hall")
+ok([x["text"] for x in mT.live("experiences")][-4:] == ["Sam picked me up.",
+                                                        "I was carried to the garden.",
+                                                        "Sam put me down.", "I arrived at the hall."],
+   "picked up, it is carried where it goes; put down, it walks again")
+rT = RobotMind_X(tempfile.mkdtemp(prefix="mind_"), clock=lambda: 0.0)
+ok(rT.touched("hug", by="Ana") and rT.mind.live("experiences")[-1]["text"] == "Ana hugged me.",
+   "a robot without ROS feels touch too")
+for d in (dH, dH2, dH3, dH4, dW, dC9, dR9, dT):
     shutil.rmtree(d, ignore_errors=True)
 
 print("\nall %d assertions passed" % PASS)

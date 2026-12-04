@@ -1,9 +1,13 @@
 # theMind — on-disk format
 
-**Version 0.16 — wants may be about people: `intentions.jsonl` gains
-`target_kind` (`place | thing | person`); a reach-out and a want are refused
-only for debt now; `voice_inner_life` defaults to true. Minor, additive.
-0.15 added `heard_by` (who else was in the room to hear what a
+**Version 0.17 — a home: `commitments.jsonl` (what it was asked to do or
+remind them of, and when); the `kept` self-memory kind; `commitment` on an
+intention; the `private_places` and `timezone` host settings; and the
+off-the-record timestamps in the manifest's state. "Forget that" is the one
+place a record is truly deleted, because the person asked. Minor, additive.
+0.16 made wants able to be about people (`target_kind` on an intention), let
+a reach-out and a want be refused only for debt, and turned
+`voice_inner_life` on by default. 0.15 added `heard_by` (who else was in the room to hear what a
 person said), so a body speaking out loud in a shared room keeps what was
 said one-on-one out of what it says in company. History: 0.14 added `intentions.jsonl` (what it would like to do with its body,
 offered to whatever drives it), the `last_intend` timer and the `intend` and
@@ -42,6 +46,8 @@ The format is downstream of five rules. Every store below obeys all of them.
    deleted. A record is replaced by writing a successor that names it; the
    predecessor moves to the archive. History is how a mind knows it has changed —
    the selfhood store exists *because* "where I used to stand" is load-bearing.
+   The one exception (0.17) is the person's own: when they ask it to forget,
+   it forgets for real (see **Privacy** below).
 3. **Append-mostly, human-readable.** Stores are JSON or JSON Lines. A person can
    open any file in a text editor and read their companion's mind. This is a
    feature, not a compromise: trust in a system like this comes from
@@ -92,6 +98,7 @@ mind/
     places.json          every place it has been, how often, and where it is now
     body.json            its body's latest readings, and the level each was last at
     intentions.jsonl     what it would like to do with its body — rooted, offered, never forced
+    commitments.jsonl    what it was asked to do or remind them of, and when
     practice.jsonl       how the mind has learned to think, and what it is trying
     tuning.json          the few dials it may turn, its signals, the one running experiment
   archive/
@@ -273,9 +280,11 @@ Who the mind talks with (0.7).
 
 ### self_memory.jsonl
 Durable statements the mind's own voice made — opinions, claims, promises.
-Envelope plus `text` and `kind` (`opinion | claim | promise | opened`). An
+Envelope plus `text` and `kind` (`opinion | claim | promise | opened | kept`). An
 `opened` record (0.12) is a message the mind wrote first, unprompted, with the
-words that were sent as its `quote` and the reach-out it came from as `ref`. These bind: they
+words that were sent as its `quote` and the reach-out it came from as `ref`.
+A `kept` record (0.17) is a reminder it gave because it was asked to, with
+the words it said as its `quote` and the commitment as `ref`. These bind: they
 re-enter context as consistency material so the mind stays answerable to what
 it said.
 
@@ -498,8 +507,10 @@ was on the path this morning."), `kind` (`go | look | rest | do`), optional
 about, or, from 0.16, someone in `people.json` by name), `target_kind`
 (0.16: `place | thing | person`; absent means a place for `go` and a thing
 otherwise), `roots`, `expires` (12 hours for `go`
-and `look`, 24 for `do`, 48 for `rest`), and `need` (an `energy | heat |
-strain | damage` signal) when the body raised it. theMind never moves
+and `look`, 24 for `do`, 48 for `rest`), `need` (an `energy | heat |
+strain | damage` signal) when the body raised it, and `commitment` (0.17,
+the id in `commitments.jsonl`) when it is something it was asked to do and
+the time has come. theMind never moves
 anything: it **offers**, and whatever drives the body decides, then says what
 came of it. Rules for writers:
 
@@ -526,6 +537,70 @@ intention is **retired** with that reason; `done` and `failed` are also lived
 (see `experiences.jsonl`), and a `go` that was done takes it to its target.
 A need is retired as `met` when its signal comes back to `easy`, and anything
 left waiting past `expires` as `expired`.
+
+### commitments.jsonl
+What it was asked to do, and when (0.17): "remind me to call Mom at 6", "can
+you water the plants tomorrow?". Envelope (`src.kind: "exchange"`, the
+request in their words as `quote`) plus `text`, `task` (in their words),
+`kind` (`remind | do`), `due` (UTC), `who`, optional `heard_by` (who else
+was in the room when it was asked) and `surfaced` (a `do` that has become a
+want). The words and the time are read without a model, on the household's
+own clock (`timezone`). Rules for writers:
+
+- **Their words, not a guess.** A commitment is written only from a request
+  in what they said, or by the host on their behalf. A time it cannot read
+  is not guessed at.
+- **One request, one promise.** The same task asked again for about the same
+  time is the same commitment.
+- **A reminder is said only where it may be.** It is offered to the person
+  it is for, when they are there, only in front of people who heard it
+  asked, and never in front of someone unrecognized.
+- **A request to do something becomes a want** when its time comes ("I said
+  I'd water the plants."), offered like any other intention, before its own
+  wants and after the body's needs.
+
+Lifecycle: a reminder that was said is **retired** `done`, and the `kept`
+self-memory record of what was said is written. A `do` is retired with
+whatever came of its intention (`done | declined | failed`). One not kept
+in time (2 hours past due for a reminder, 12 for a request) is retired
+`missed`, and for half a day the mind knows it missed it and says so
+plainly.
+
+### Privacy (0.17)
+Three controls, each in the person's own words, through every door, and all
+of them mechanical: no model decides what is private.
+
+- **Forget that.** "Forget that", "forget what I said about my job". What
+  was learned is **deleted**, out of the live stores and the archive alike,
+  together with everything that names it as a root or as its source, and the
+  names it brought into `graph.json` that nothing else still mentions. The
+  request itself is not counted as a conversation. This is the only deletion
+  in the format.
+- **Off the record.** "Off the record", "don't remember this": nothing is
+  learned and nothing lived is kept until they say "you can remember again",
+  or `off_record_until` passes (two hours), so it never stays deaf by
+  accident. The manifest's state holds `off_record_t`, `off_record_until`
+  and `on_record_t`; it is off when `off_record_t` is newer than
+  `on_record_t` and `off_record_until` has not passed. Timestamps rather than
+  a flag, so every door on the folder agrees and the newest word wins.
+- **Private rooms.** The host setting `private_places`. Nothing lived in a
+  private room is kept (not even arriving there), it is no longer anywhere
+  in `places.json` while it is in one, and nothing said there is learned
+  from.
+
+### where things are (derived — no file)
+Where it last saw something: read at read time from the `saw` experiences
+that name it, the newest sighting with its place and when. Never stored, and
+served only from moments the speaker may hear about. It may have moved since,
+and the mind says so.
+
+### rhythms (derived — no file)
+What usually happens, and when: "Sam usually comes in around 6:00 pm."
+Read at read time from the arrivals and leavings it lived in the last 30
+days, on the household's clock. A rhythm needs at least three different
+days, with half of them within 45 minutes of the middle. Only rhythms within
+two hours of now reach the context, with anything unusual about today
+("It's later than that, and Sam hasn't come in yet today.").
 
 ### needs.jsonl
 Needs the mind proposed for itself (0.11), alongside the derived set below.
@@ -745,6 +820,10 @@ the same answer.
   false. It is a setting rather than a judgment the mind
   makes, because a system that decides for itself when its own distress is
   worth voicing will drift toward whatever gets a response.
+- `private_places` (default none, 0.17) — places, by name, where nothing
+  lived is kept and nothing said is learned from (see **Privacy**).
+- `timezone` (default the machine's, 0.17) — the household's clock, an IANA
+  name such as `Europe/London`, for reading "at 6" and for rhythms.
 
 ## Curriculum
 

@@ -23,6 +23,8 @@ everything else it keeps.
   says nothing about now.
 """
 
+import re
+
 from .envelope import make_record, now_iso, parse_iso, age_days, norm_key, ago
 from .envelope import now as clock_now
 from .people import norm_who
@@ -144,6 +146,15 @@ def _arrive(mind, where, t):
     return key
 
 
+def _leave(mind):
+    """It has gone somewhere it keeps nothing of: wherever it last was is
+    no longer where it is."""
+    doc = _places(mind)
+    if doc.get("here"):
+        doc["here"], doc["here_t"] = None, None
+        mind.places_doc.save(doc)
+
+
 def here(mind):
     """Where it is now, if it knows: {key, name, visits, first_t, since}."""
     doc = _places(mind)
@@ -174,6 +185,12 @@ def experience(mind, what, kind=None, where=None, present=None, source=None,
 
 def _record(mind, text, quote, kind, where, present, source, intensity, entities, at):
     if not text:
+        return None
+    from . import privacy
+    if privacy.off_record(mind):
+        return None   # off the record: nothing lived now is kept
+    if where and privacy.is_private(mind, where):
+        _leave(mind)  # somewhere private: it is not where it was, and nothing here is kept
         return None
     kind = _kind(kind)
     t = _when(at)
@@ -252,6 +269,82 @@ def lived(mind, who=None):
     """Every experience this speaker may hear about, oldest first."""
     recs = [r for r in mind.live("experiences") if visible(r, who)]
     return recs
+
+
+# ── where things are ─────────────────────────────────────────────────────────
+_SAW = re.compile(r"^I saw (?:the |a |an |some )?(.+?)\.?$")
+
+
+def _one(word):
+    """keys -> key, glasses -> glass, boxes -> box: enough to match what
+    someone asks for with what it saw."""
+    w = word.lower()
+    if len(w) > 4 and w.endswith(("ches", "shes", "xes", "sses", "zes")):
+        return w[:-2]
+    if len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
+        return w[:-1]
+    return w
+
+
+def _words_of(text):
+    return [_one(w) for w in re.findall(r"[a-z0-9']+", str(text or "").lower())]
+
+
+def things(mind, who=None, visible=None):
+    """Every thing it has seen, and the last time and place it saw it:
+    {name: record}. People and places are not things."""
+    try:
+        people = {n.lower() for n in [mind.people.primary_name or ""] +
+                  [mind.people.display(k) for k in mind.people.others()] if n}
+    except Exception:
+        people = set()
+    places = {p.get("name", "").lower() for p in known_places(mind)}
+    out = {}
+    for x in lived(mind, who):
+        if visible and not visible(x):
+            continue
+        names = list(x.get("entities") or [])
+        m = _SAW.match(x.get("text", ""))
+        if m:
+            names.append(m.group(1))
+        for n in names:
+            low = " ".join(str(n).split()).lower()
+            if not low or low in people or low in places:
+                continue
+            out[low] = x
+    return out
+
+
+def where_is(mind, thing, who=None, visible=None):
+    """Where it last saw `thing`: {"thing", "where", "t", "text"}, or None."""
+    want = _words_of(thing)
+    if not want:
+        return None
+    best = None
+    for name, x in things(mind, who, visible).items():
+        have = _words_of(name)
+        if have and all(w in want for w in have) or all(w in have for w in want):
+            if best is None or (x.get("last_t") or x.get("t")) > (best[1].get("last_t")
+                                                                   or best[1].get("t")):
+                best = (name, x)
+    if best is None:
+        return None
+    name, x = best
+    return {"thing": name, "where": place_name(mind, x["where"]) if x.get("where") else None,
+            "t": x.get("last_t") or x.get("t"), "text": x.get("text")}
+
+
+def mentioned(mind, text, who=None, visible=None):
+    """The things a message asks about, with where it last saw each."""
+    said = set(_words_of(text))
+    out = []
+    for name in things(mind, who, visible):
+        words = _words_of(name)
+        if words and all(w in said for w in words):
+            hit = where_is(mind, name, who, visible)
+            if hit and hit not in out:
+                out.append(hit)
+    return out[:3]
 
 
 def describe(mind, rec, who=None, doc=None):

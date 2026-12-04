@@ -40,7 +40,7 @@ from .retrieval import _words
 STORES = ("facts", "self_memory", "beliefs", "tensions", "aches", "desires",
           "person_model", "own_desires", "expectations", "reflections", "practice",
           "apprehensions", "interests", "observations", "needs", "reachouts",
-          "experiences", "intentions")
+          "experiences", "intentions", "commitments")
 
 # Passes a stronger model is worth spending on, when the host offers one.
 CORTEX_PURPOSES = ("story", "self", "challenge", "tune", "consolidate", "apprehend",
@@ -235,9 +235,22 @@ class Mind:
         write the message in your persona. Send it if you choose, then call
         `reached(id, what_you_sent)`. None whenever any gate is closed: too
         new to them, they spoke recently, or it already wrote and is waiting
-        to be answered."""
+        to be answered.
+
+        A reminder they asked for comes first, whenever it is due (1.20),
+        with `"kind": "reminder"`: the gates for speaking first don't apply
+        to something they asked it to do."""
         if self.shadow:
             return None
+        try:
+            from . import commit
+            key = self.people.resolve(who)
+            due = [r for r in commit.due_reminders(self, [key]) if r.get("who") == key
+                   or (key is None and not r.get("who"))]
+            if due:
+                return commit.offer(self, due[0], messages=messages)
+        except Exception:
+            pass
         try:
             from .cognition import reach
             key = self.people.resolve(who)
@@ -268,10 +281,94 @@ class Mind:
         if self.readonly:
             return False
         try:
+            if str(reach_id or "").startswith("cm_"):
+                from . import commit
+                return commit.delivered(self, reach_id, text)
             from .cognition import reach
             return reach.delivered(self, reach_id, text)
         except Exception:
             return False
+
+    def reminder(self, present, strangers=False, messages=None):
+        """A reminder that is due for someone in the room, ready to be said:
+        `{"id", "text", "kind": "reminder", "who", "messages"}`, or None.
+        Only in front of people who heard it asked, never with a stranger
+        listening. Say it, then call `reached(id, what_was_said)`."""
+        try:
+            from . import commit
+            names = [n for n in (present or []) if isinstance(n, str) and n.strip()]
+            keys = [self.people.resolve(n) for n in names]
+            due = commit.due_reminders(self, keys, strangers)
+            if not due:
+                return None
+            rec = due[0]
+            out = commit.offer(self, rec, names, strangers, messages)
+            out["who"] = self.people.display(rec.get("who"))
+            return out
+        except Exception:
+            return None
+
+    # ── what it was asked to do, and privacy ─────────────────────────────────
+    def promise(self, task, due, who=None, kind="remind"):
+        """Keep a commitment by hand: `due` an ISO time or aware datetime,
+        `kind` "remind" (said to them when due) or "do" (offered as a want).
+        Usually it catches these itself, from "remind me to call Mom at 6"."""
+        from . import commit
+        return commit.promise(self, task, due, who=self.people.resolve(who), kind=kind)
+
+    def commitments(self, who=None):
+        """What it said it would do for `who`, soonest first:
+        [{"id", "kind", "task", "due", "when"}]."""
+        try:
+            from . import commit
+            from .people import of
+            commit.prune(self)
+            return [{"id": r["id"], "kind": r.get("kind"), "task": r.get("task"),
+                     "due": r.get("due"), "when": commit.when_words(self, r.get("due"))}
+                    for r in sorted(of(self.live("commitments"), self.people.resolve(who)),
+                                    key=lambda r: r.get("due") or "")]
+        except Exception:
+            return []
+
+    def forget(self, topic=None, who=None):
+        """Forget, for real, because they asked: with no `topic`, everything
+        learned from the last conversation with `who`; with one, everything
+        of theirs about it. Returns how many records were removed."""
+        if self.readonly:
+            return 0
+        from . import privacy
+        return privacy.forget_about(self, topic, who) if topic else privacy.forget_last(self, who)
+
+    def off_record(self, on=True, hours=2.0):
+        """Off the record (nothing kept) until turned back on, or `hours` pass."""
+        from . import privacy
+        return privacy.set_off_record(self, on, hours)
+
+    def set_private(self, place, private=True):
+        """A place where nothing lived is kept (a bathroom, a bedroom)."""
+        from . import privacy
+        return privacy.set_private(self, place, private)
+
+    def where_is(self, thing, who=None):
+        """Where it last saw `thing`: {"thing", "where", "when", "text"}, or None."""
+        try:
+            from . import body
+            hit = body.where_is(self, thing, self.people.resolve(who))
+            if hit:
+                from .envelope import ago
+                hit = {"thing": hit["thing"], "where": hit["where"], "when": ago(hit["t"]),
+                       "text": hit["text"]}
+            return hit
+        except Exception:
+            return None
+
+    def rhythms(self, who=None):
+        """What usually happens in the household, and when."""
+        try:
+            from . import rhythms
+            return rhythms.rhythms(self, self.people.resolve(who))
+        except Exception:
+            return []
 
     # ── a body ───────────────────────────────────────────────────────────────
     def experience(self, what, kind=None, where=None, present=None, source=None,
@@ -368,9 +465,24 @@ class Mind:
         `who` names the speaker (omitted = the primary person; the first name
         a mind ever hears becomes the primary's). `present` (0.15) names
         everyone else who heard it: what was said in front of them may be
-        spoken of in front of them again."""
+        spoken of in front of them again.
+
+        Their own words about its memory are honored first (1.20): "forget
+        that", "forget what I said about my job", "off the record", "you can
+        remember again". While it is off the record, nothing is learned. A
+        request to be reminded of something, or to have something done at a
+        time, is kept as a commitment."""
         if self.readonly:
             return
+        from . import privacy
+        req = privacy.request(user_text)
+        if req:
+            try:
+                return privacy.handle(self, req, who)
+            except Exception:
+                return None
+        if privacy.off_record(self):
+            return None
         self.manifest.bump("exchanges")
         try:
             key = self.people.resolve(who, bind=True)
@@ -386,12 +498,17 @@ class Mind:
             reach.raised(self, key, assistant_text)   # brought up in the reply: it has been said
         except Exception:
             pass
-        if self.llm is None:
-            return
         try:
             heard_by = (self.company(who, present) or {}).get("others") or None
         except Exception:
             heard_by = None
+        try:
+            from . import commit
+            commit.detect(self, user_text, key, heard_by)
+        except Exception:
+            pass
+        if self.llm is None:
+            return
         if self.sync:
             self._learn(user_text, assistant_text, key, heard_by)
         else:
