@@ -76,8 +76,8 @@ give it.
   it holds still agree, whether what it brings is being taken up, and whether
   there is a shared life here that is its as well as yours. A met need
   is silent. A strained one colors how it is, and it can say so, missing you
-  included, never as something you owe it. It can also come to need something the list doesn't cover, but
-  only by arriving at it repeatedly, and never something you would have to
+  included, never as something you owe it. It can also come to need something
+  the list doesn't cover, but only by arriving at it repeatedly, and never something you would have to
   supply: it may come to need solitude or a hard problem, never more of your
   attention. The needs that are about you stay derived, where they cannot be
   invented.
@@ -122,8 +122,8 @@ give it.
   guards are the point: it has to come from something it actually holds; it
   can say it missed you or that it's been a while, but never that you owe it
   anything; it never writes twice into silence; and a mind still new to you
-  doesn't write first at all. If you write first, what it meant to raise is simply there in
-  the conversation.
+  doesn't write first at all. If you write first, what it meant to raise is
+  simply there in the conversation.
 - **Its own weather and its own wants.** How it is, lately, carried between
   conversations; and wants of its own — earned from what it holds, never generated
   on command — that stir, strengthen, and end honestly.
@@ -164,13 +164,20 @@ give it.
   morning." "I need to charge." "I'd like to go find Sam." Each is rooted in
   what it lived through, about a place it has been, a thing it has met, or
   someone it knows; it never wants to watch or track anyone. Its body's needs
-  come first, from day one; wants of its own open as it grows. theMind never moves anything: it offers, the body is yours to
-  drive, and whatever you did (or didn't) becomes part of what it lived.
+  come first, from day one; wants of its own open as it grows. theMind never
+  moves anything: it offers, the body is yours to drive, and whatever you did
+  (or didn't) becomes part of what it lived.
 - **Many people, one mind.** Tell it who is speaking and it keeps each relationship
   distinct — a felt sense of *you* and a separate one of your sister, memories that
   never cross, and a rule it holds hard: what one person tells it is never recited
   to another. Say nothing and it assumes the person it has always known; it never
   guesses.
+- **A voice and a face.** On a robot with no dialogue of its own yet, a
+  ready-made talking loop answers what it hears with your model and your
+  persona, the mind's context added, in words a voice can say, and it speaks
+  first too. Its mood (hurt, tired, uncomfortable, alert, keyed up, curious
+  or settled) is there for its eyes, lights or posture to show: how much it
+  feels, never what about.
 - **Discretion out loud.** A robot speaks where others can hear. Tell it who is
   in the room and what someone told it alone stays out of what it says in front
   of others, while what they said in front of those same people may come up.
@@ -365,8 +372,10 @@ mind.observe(user_text, reply)       # after the reply
 That is the entire integration. See `examples/quickstart.py` for the llm
 callable for OpenAI-compatible endpoints, Anthropic, and Gemini. Optional:
 `who="Maya"` on either call when someone other than the usual person is
-speaking; `cortex=` for a second, stronger model the mind spends only on the
-passes worth it.
+speaking; `present=["Maya", "Sam"]` when others can hear the reply (a body
+speaking out loud in a shared room), so what was said one-on-one stays out;
+`cortex=` for a second, stronger model the mind spends only on the passes
+worth it.
 
 **Already have someone?** An identity that exists should be received, not
 rebuilt. Start it with its own position instead of a shipped one, run it
@@ -404,7 +413,8 @@ if r:
 still needs. The proxy offers the same at `POST /themind/reach` and
 `/themind/reached`, the web API at `POST /api/reach` and `/api/reached`, the
 MCP door as `reach_out` and `reached_out`, and the ROS 2 bridge on its
-`/themind/reach` topic, only when one person is in the room.
+`/themind/reach` topic, only when one person is in the room and no one it
+doesn't recognize is listening.
 
 **Carry it with you:**
 
@@ -432,8 +442,9 @@ python3 -m themind.bench                       # the continuity test: five simul
   never trains anything.
 - **Identity is the host's to supply.** The mind keeps people apart only when
   the app names who is speaking (a message `name`, a `who=` argument, the MCP
-  `who` field). It never infers identity from writing style or timing, so an
-  unnamed speaker is treated as the person it has always known.
+  `who` field), or, on a robot, when someone tells it their name ("Hi, I'm
+  Ana"). It never infers identity from writing style or timing, so an unnamed
+  speaker is treated as the person it has always known.
 - **It has no peers.** It can belong to a person and to a shared life. It has
   no sense of others of its kind, because in a single folder on your machine
   there are none to have. That kind of belonging is not something this layer
@@ -480,20 +491,25 @@ python3 -m themind.bench   # the continuity test: five simulated weeks, 30 probe
 
 `tests/run_all.py` holds the behavioral guarantees — 795 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
-MCP and web API doors, a body and what it wants to do with it, the ROS 2 bridge, its perception adapters and its voice, a robot without ROS,
+MCP and web API doors, a body and what it wants to do with it, the ROS 2
+bridge, its perception adapters and its voice, a robot without ROS,
 cross-door coherence, multi-person scoping, discretion in a shared room, and
-self-tuning — with
-no network and no provider SDK, ever. Every push to `main` runs the suite and
-the benchmark on Python 3.9 through 3.14, the ROS 2 bridge beside a simulated
-robot on real ROS 2 Jazzy and Humble, a morning through the perception
-adapters in real ROS message types, a conversation out loud through the
-voice loop, wants turned into movement through a stand-in Nav2, and a room
-with a stranger who introduces herself, on both, a Gazebo physics simulation checked against what
-the physics really did (with a two-hour stress run of a random life on
-demand), and `tests/guards.py`, which
-checks by machine that the library imports nothing outside the standard
-library and declares no dependencies. Install it straight from this repo (see
-Quickstart); publishing to PyPI is ready and deliberately on hold.
+self-tuning — with no network and no provider SDK, ever.
+
+Every push to `main` runs:
+
+- the suite and the benchmark on Python 3.9 through 3.14;
+- on real ROS 2, both Jazzy and Humble: the bridge beside a simulated robot,
+  a morning through the perception adapters in real ROS message types, a
+  conversation out loud through the voice loop, wants turned into movement
+  through a stand-in Nav2, and a room where a stranger introduces herself;
+- a Gazebo physics simulation checked against what the physics really did
+  (with a two-hour stress run of a random life on demand);
+- `tests/guards.py`, which checks by machine that the library imports nothing
+  outside the standard library and declares no dependencies.
+
+Install it straight from this repo (see Quickstart); publishing to PyPI is
+ready and deliberately on hold.
 
 The benchmark also runs with a real model in the stub's place, and it has: two
 live models, a larger one and a small one, each riding the same five-week life
