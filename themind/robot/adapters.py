@@ -17,6 +17,7 @@ The same contracts as the rest of theMind hold here:
 - A flood earns nothing. What a sensor repeats is one moment, not hundreds.
 - It never moves anything. Every output is something that happened.
 """
+import difflib
 import json
 import math
 import re
@@ -299,13 +300,22 @@ class Speech:
     recognize is not named, and the bridge takes an unnamed speaker to be the
     person the mind usually talks with, as everywhere in theMind. Its own
     voice, if the robot reports what it is saying, is never heard as someone
-    else's."""
+    else's: word for word within half a minute, or, while it is still
+    speaking and just after, anything close to what it is saying. Real
+    speech-to-text garbles its own voice coming back ("it's on the desk in
+    the study" returns as "it's on the best in the study"); a robot with echo
+    cancellation never sends it back at all."""
+
+    ECHO_SECONDS = 30.0      # word for word, this long after it said it
+    WORDS_PER_SECOND = 2.5   # how fast a voice says its lines, roughly
+    CATCH_UP = 3.0           # how far behind speech-to-text may be
+    CLOSE = 0.5              # how alike a garbled echo still is
 
     def __init__(self, speaker_window=3.0, min_words=1):
         self.speaker_window = float(speaker_window)
         self.min_words = max(1, int(min_words))
         self._speaker = None   # (name, t)
-        self._saying = None    # (text, t): what the robot itself is saying
+        self._saying = []      # [(words, t)]: what the robot itself said lately
 
     def speaker(self, name, t):
         name = " ".join(str(name or "").split())[:80]
@@ -315,7 +325,26 @@ class Speech:
         self._speaker = (None if name.lower() in UNKNOWN_NAMES else name, t)
 
     def saying(self, text, t):
-        self._saying = (_plain(text), _finite(t))
+        words, t = _plain(text), _finite(t)
+        if words and t is not None:
+            self._saying = [x for x in self._saying if t - x[1] < self.ECHO_SECONDS][-2:]
+            self._saying.append((words, t))
+
+    def own_voice(self, text, t):
+        """Is this its own voice, coming back through the microphone?"""
+        heard = _plain(text)
+        if not heard or t is None:
+            return False
+        for said, at in self._saying:
+            since = t - at
+            if since < -1.0 or since >= self.ECHO_SECONDS:
+                continue
+            if (" %s " % heard) in (" %s " % said):
+                return True
+            talking = max(2.0, len(said.split()) / self.WORDS_PER_SECOND) + self.CATCH_UP
+            if since < talking and difflib.SequenceMatcher(None, heard, said).ratio() >= self.CLOSE:
+                return True
+        return False
 
     def feed(self, text, t):
         """Returns {"who", "text"} for the bridge's heard topic, or None."""
@@ -323,8 +352,7 @@ class Speech:
         t = _finite(t)
         if t is None or len(text.split()) < self.min_words:
             return None
-        if self._saying and self._saying[1] is not None and t - self._saying[1] < 30.0 \
-                and _plain(text) and (" %s " % _plain(text)) in (" %s " % self._saying[0]):
+        if self.own_voice(text, t):
             return None   # its own voice, coming back through the microphone
         who = None
         if self._speaker and t - self._speaker[1] <= self.speaker_window:

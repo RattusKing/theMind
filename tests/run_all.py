@@ -4493,6 +4493,18 @@ ok(spP.feed("good luck at the bakery today", 31.0) is None
    and spP.feed("thanks, I hope so", 32.0) == {"text": "thanks, I hope so"}
    and spP.feed("today", 31.7) is None,
    "its own voice coming back through the microphone is never heard as someone else's")
+# What a real speech-to-text (Whisper, on a synthetic voice) made of the robot's own lines
+spP.saying("It's on the desk in the study, Sam.", 50.0)
+ok(spP.feed("it's on the best in the study.", 51.5) is None
+   and spP.feed("It's on the best canvas to be some.", 52.0) is None
+   and spP.feed("Bib, where did I leave my laptop?", 52.5) == {"text": "Bib, where did I leave my laptop?"}
+   and spP.feed("Is it in the study?", 65.0) == {"text": "Is it in the study?"},
+   "its own voice comes back garbled by real speech-to-text and is still its own, while it "
+   "is speaking; someone else's words then, or anything close once it has finished, are not")
+spP.saying("Sam, it's time to call Ana.", 70.0)
+spP.saying("Got it.", 70.5)
+ok(spP.feed("It's time to go on Earth.", 72.0) is None and spP.feed("Got it.", 72.2) is None,
+   "two lines said close together: neither comes back as someone else's")
 
 soP = adapters_P.Sounds(min_score=0.5, cooldown=600)
 ok(soP.feed("Dog_bark", 0.8, 0, "garden") == "dog bark" and soP.feed("dog bark", 0.9, 10, "garden") is None
@@ -5387,6 +5399,10 @@ ok(P("remind me to call Mom at 6") == ("remind", "call Mom", refC.replace(hour=1
 ok(P("remind me to call Mom") is None and P("I can't wait to see you tomorrow") is None
    and P("can you believe it?") is None,
    "with no time, or no request, there is nothing to keep")
+ok(P("reminds me to stretch in one minute.") == ("remind", "stretch", refC + td_H(minutes=1))
+   and P("That song reminds me about summer.") is None,
+   "real speech-to-text sometimes hears 'reminds me'; with a time it is still a request, "
+   "without one it is only a memory")
 
 mC9, dC9 = fresh()
 mC9.manifest.set_setting("timezone", "UTC")

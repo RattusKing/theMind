@@ -489,10 +489,12 @@ python3 -m themind.bench                       # the continuity test: five simul
   do with a body: nothing happens unless your robot listens and chooses to.
 - **A body is told, not sensed.** theMind has no eyes or ears of its own: it
   keeps what your robot's perception, or a world, reports to it. The
-  perception node is checked against a morning published in real message
-  types, not yet against a real detector or recognizer running on a camera,
-  the voice loop with a stand-in model, not yet through a real microphone and
-  speaker, and the Nav2 example against a stand-in Nav2, not a real one.
+  perception node is checked with a real object detector reading a camera
+  that Gazebo renders, and with Whisper hearing voices spoken by a speech
+  synthesizer, the robot's own included; not yet with a physical camera,
+  microphone or speaker, and face and speaker recognition are still
+  scripted names. The talking loop is checked with a stand-in model, and the
+  Nav2 example against a stand-in Nav2, not a real one.
   Introductions are heard in English phrasing ("I'm Ana", "this is my friend
   Ana") and rely on speech-to-text writing names with a capital letter.
   The ROS 2 bridge is tested on ROS 2 Jazzy and Humble beside a scripted
@@ -514,7 +516,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.20.0, format 0.17.** The on-disk format — what a mind is, at rest — is
+**v1.20.1, format 0.17.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -525,7 +527,7 @@ the science of consciousness, scored honestly, gaps and all — is published in
 python3 -m themind.bench   # the continuity test: five simulated weeks, 30 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 838 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 841 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body and what it wants to do with it, the ROS 2
 bridge, its perception adapters and its voice, a robot without ROS,
@@ -541,6 +543,8 @@ Every push to `main` runs:
   through a stand-in Nav2, a room where a stranger introduces herself, and a
   day at home (where the keys are, a reminder a minute later, "forget that",
   off the record, a pat on the head, and a private bathroom);
+- real perception models on a CPU: a camera Gazebo renders, read by a real
+  object detector, and every voice in the room heard by Whisper;
 - a Gazebo physics simulation checked against what the physics really did
   (with a two-hour stress run of a random life on demand);
 - `tests/guards.py`, which checks by machine that the library imports nothing
@@ -611,7 +615,9 @@ and talking more like a person: it can say it missed you, voice how it feels
 by default, and want to go find someone; the one line it never crosses is
 debt (v1.19), and at home: forget that, off the record and private rooms,
 where things are, reminders and requests it keeps, the household's rhythms,
-and touch (v1.20).
+and touch (v1.20), and real perception models: a rendered camera read by a
+real detector and voices heard by Whisper, which taught it to know its own
+voice coming back garbled (v1.20.1).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud
