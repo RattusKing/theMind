@@ -68,6 +68,7 @@ All `std_msgs/String` except the battery.
 | `/themind/heard` | what someone said to it: plain words, or `{"who": "Sam", "text": "..."}` |
 | `/themind/said` | what it said aloud: plain words, or `{"text": "...", "reach_id": "..."}` |
 | `/themind/acted` | what came of something it wanted: `{"id": "...", "outcome": "done"}` (or `declined`, or `failed`), with an optional `note` in the body's own words |
+| `/themind/touch` | something touched it: `{"kind": "pat", "part": "head", "by": "Sam", "force": 0.3}`, or plain `pat head`. `kind` is a verb (`pat`, `stroke`, `hold`, `hug`, `poke`, `bump`...), or `picked up` and `put down` |
 
 Moments are tagged with where it is and who is there, unless they say
 otherwise. A moment that says where it happened tells the bridge where the
@@ -81,7 +82,7 @@ there.
 | --- | --- | --- |
 | `/themind/context` | after something is heard | `{"who", "heard", "context"}`: add `context` to your dialogue's system prompt before it answers. It knows who else can hear, and keeps what is private out |
 | `/themind/introduced` | when someone it did not recognize says who they are, or is introduced | `{"name", "by"}`: have your face recognition learn the unrecognized face in view under that name |
-| `/themind/reach` | when there is exactly one person in the room and something real to raise | `{"id", "text", "kind", "who", "messages"}`: say it if you choose, then publish what you said on `/themind/said` with its `reach_id` |
+| `/themind/reach` | when there is exactly one person in the room and something real to raise; or when a reminder someone asked for is due and they are there | `{"id", "text", "kind", "who", "messages"}` (`kind` is `reminder` for a reminder): say it if you choose, then publish what you said on `/themind/said` with its `reach_id` |
 | `/themind/intention` | once per offer, checked every few seconds | `{"id", "text", "kind", "target", "need", "expires"}`: something it would like to do. Do it if you choose, then answer on `/themind/acted` |
 | `/themind/mood` | when how it is changes | `{"label", "activation", "strain", "energy"}`, for eyes, lights, posture or tone of voice. See below |
 | `/themind/state` | every few seconds | `{"where", "present", "body", "stage", "mood", "would_like"}` |
@@ -265,6 +266,39 @@ alone, someone unrecognized comes in and says "Hi, I'm Ana", Sam asks again,
 and what reached the robot's voice each time is checked. It runs on every
 change, on Jazzy and Humble.
 
+## At home
+
+What people say does most of this on its own, through `/themind/heard`:
+
+- **"Forget that"**, or "forget what I said about my job": what it learned
+  is gone for real, archive included, and the talk node drops it from the
+  conversation too.
+- **"Off the record"**: nothing is kept until "you can remember again", or
+  two hours pass.
+- **"Where are my keys?"**: the context says where it last saw them (from
+  `/themind/experience` or your detector), and when.
+- **"Remind me to stretch in 20 minutes"**, or "at 6": when it is due and
+  they are in the room, the reminder comes on `/themind/reach` with `kind`
+  `reminder`, and the talk node says it. Only in front of people who heard it
+  asked, never with someone unrecognized there.
+- **"Can you water the plants tomorrow?"**: when the time comes, it is
+  something it would like to do, on `/themind/intention`. If the time passes,
+  it knows it missed it, and says so.
+
+Set `private_places:=bathroom,bedroom` and nothing that happens in those
+rooms is kept, not even arriving there. Set `timezone:=Europe/London` so
+"at 6" means six o'clock where the robot is; without it, the machine's
+clock. It also notices the household's rhythms ("Sam usually comes in around
+6:00 pm") on its own, from who comes and goes.
+
+A touch sensor, a skin or an IMU can publish on `/themind/touch`: "Sam patted
+my head." is a moment, a hand resting there for a minute is still one, and
+picked up then moved, it was carried there.
+
+`ros2/home_check.sh` runs a day of this on real ROS 2 (the keys, a
+reminder a minute later, "forget that", off the record, a pat on the head
+and a private bathroom), on Jazzy and Humble, on every change.
+
 ## Show how it is: mood
 
 `/themind/mood` says how the mind is, when that changes, for whatever your
@@ -304,6 +338,8 @@ name, so showing it gives nothing of anyone's away. The same is in
 | `mood_seconds` | `5` | how often it checks whether its mood has changed |
 | `state_seconds` | `10` | how often it publishes its state |
 | `battery_topic` | `/battery_state` | where your battery reports |
+| `private_places` | | rooms where nothing is kept, comma separated: `bathroom,bedroom` |
+| `timezone` | the machine's | the household's clock, for "remind me at 6" and rhythms: `Europe/London` |
 
 ## Try it without a robot
 

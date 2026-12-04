@@ -129,6 +129,15 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
             "Your sense of who they are is for how you treat them, never something to say "
             "in front of others."]), True))
 
+    from . import privacy
+    asked = privacy.note(privacy.request(incoming_text)) if incoming_text else None
+    if asked:
+        blocks.append((_block("WHAT THEY JUST ASKED OF YOUR MEMORY:", [asked]), True))
+    elif privacy.off_record(mind):
+        blocks.append((_block("OFF THE RECORD:", [
+            "They asked you not to remember for now. Nothing said or lived is being kept "
+            "until they say you can remember again. If it comes up, say so."]), True))
+
     bundle = mind.selfhood_bundle()
     if bundle.get("position"):
         lines = [bundle["position"]]
@@ -208,6 +217,22 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
                               "and how you are; say it plainly if it matters, never as a "
                               "complaint or a claim on them):",
                               ["- " + n for _s, _l, n in aches if n]), False))
+    try:
+        from . import commit
+        promised = commit.lines(mind, who, audible)
+    except Exception:
+        promised = []
+    if promised:
+        blocks.append((_block("WHAT YOU SAID YOU'D DO (they asked you; keep your word, and if "
+                              "you missed one, say so plainly):", promised), False))
+    try:
+        from . import rhythms as rhythms_
+        usual = rhythms_.lines(mind, who, witnessed)
+    except Exception:
+        usual = []
+    if usual:
+        blocks.append((_block("WHAT USUALLY HAPPENS AROUND NOW (household rhythms you've "
+                              "noticed; let them shape what you expect):", usual), False))
     try:
         from .cognition import intend
         wants = [w for w in intend.offerable(mind)
@@ -300,6 +325,17 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
         if lit:
             blocks.append((_block("LIT UP BY THIS MESSAGE (connected, not just mentioned):",
                                   [", ".join(lit)]), False))
+
+    seen = body_.mentioned(mind, incoming_text, who, witnessed) if incoming_text else []
+    if seen:
+        lines = []
+        for hit in seen:
+            when_ = ago(hit["t"]) or "a while ago"
+            lines.append("- the %s: %s" % (hit["thing"], "in the %s, %s" % (
+                hit["where"], when_) if hit["where"] else "%s (you don't know where)" % when_))
+        blocks.append((_block("WHERE THINGS ARE (what you last saw, and where — tell them "
+                              "plainly if they're looking for it; it may have moved since):",
+                              lines), True))
 
     lived = [x for x in body_.lived(mind, who) if witnessed(x)]
     if lived:

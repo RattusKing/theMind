@@ -197,6 +197,15 @@ def run(mind):
     people = _known_people(mind)
     who = "\n".join("- %s (last together %s)" % (p["name"], ago(p["last"]) or "a while ago")
                     for p in people) or "(none yet)"
+    try:
+        from ..rhythms import rhythms
+        usual = ["- %s usually %s around %s" % (r["person"], "comes in" if r["event"] == "arrives"
+                                                else "leaves", r["around"])
+                 for r in rhythms(mind)[:4]]
+    except Exception:
+        usual = []
+    if usual:
+        who += "\n\nHOUSEHOLD RHYTHMS YOU'VE NOTICED:\n" + "\n".join(usual)
     out = mind._call("intend", SYSTEM,
                      "WHAT YOU HOLD:\n%s\n\nPLACES YOU KNOW:\n%s\n\nTHINGS YOU HAVE MET:\n%s\n\n"
                      "PEOPLE YOU KNOW:\n%s\n\nWHERE YOU ARE: %s\n\nHOW YOUR BODY IS:\n%s"
@@ -330,7 +339,15 @@ def prune(mind):
 
 def offerable(mind):
     """What it would like to do now, needs first, then the strongest want."""
-    if not mind.manifest.setting("intend", True) or not has_body(mind):
+    if not mind.manifest.setting("intend", True):
+        return []
+    try:
+        from .. import commit
+        commit.prune(mind)
+        commit.surface(mind)   # something it was asked to do, now due
+    except Exception:
+        pass
+    if not has_body(mind) and not any(r.get("commitment") for r in mind.live("intentions")):
         return []
     try:
         prune(mind)
@@ -338,8 +355,10 @@ def offerable(mind):
         pass
     live = _live(mind)
     if development.current(mind) < _int_setting(mind, "intend_from_stage", 1):
-        live = [r for r in live if r.get("need")]
-    return sorted(live, key=lambda r: (0 if r.get("need") else 1, -r.get("salience", 0)))
+        live = [r for r in live if r.get("need") or r.get("commitment")]
+    # what the body needs, then what it was asked to do, then its own wants
+    return sorted(live, key=lambda r: (0 if r.get("need") else 1 if r.get("commitment") else 2,
+                                       -r.get("salience", 0)))
 
 
 def acted(mind, rec_id, outcome, note=None):
@@ -350,6 +369,12 @@ def acted(mind, rec_id, outcome, note=None):
     rec = next((r for r in mind.live("intentions") if r.get("id") == rec_id), None)
     if rec is None:
         return False
+    if rec.get("commitment"):
+        try:
+            from .. import commit
+            commit.settle(mind, rec["commitment"], outcome)
+        except Exception:
+            pass
     note = " ".join(str(note or "").split())[:200]
     what = re.sub(r"^I(?:'d| would)? (?:like|want|love|need) to |^I want to |^I need to ", "",
                   rec.get("text", "")).rstrip(".")

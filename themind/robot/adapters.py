@@ -64,10 +64,13 @@ class Zones:
             with open(spec, encoding="utf-8") as f:
                 spec = json.load(f)
         self.zones = []
+        self.private = []   # rooms marked "private": true, where nothing is kept
         for z in (spec or {}).get("zones") or []:
             name = " ".join(str(z.get("name") or "").split())[:60]
             if not name:
                 continue
+            if z.get("private") is True:
+                self.private.append(name)
             if isinstance(z.get("polygon"), list) and len(z["polygon"]) >= 3:
                 pts = [(_finite(p[0]), _finite(p[1])) for p in z["polygon"]
                        if isinstance(p, (list, tuple)) and len(p) >= 2]
@@ -375,6 +378,64 @@ def _with_article(name):
     if re.match(r"^(?:a|an|the|some)\b", name):
         return name
     return ("an " if name[:1] in "aeiou" else "a ") + name
+
+
+# ── touch: what touched it, where, and who ───────────────────────────────────
+_TOUCHED = {"pat": "patted", "tap": "tapped", "stroke": "stroked", "pet": "petted",
+            "hold": "held", "squeeze": "squeezed", "push": "pushed", "poke": "poked",
+            "hit": "hit", "kick": "kicked", "brush": "brushed against", "touch": "touched",
+            "grab": "grabbed", "tickle": "tickled", "nudge": "nudged"}
+LIFT, SET_DOWN = ("lifted", "picked up", "pickup", "lift"), ("set down", "put down", "down",
+                                                              "set_down", "put_down")
+
+
+def touch_words(kind, part=None, by=None):
+    """The moment, in plain words: 'Sam patted my head.', 'Someone held my
+    hand.', 'Ana hugged me.', 'I was picked up.'"""
+    kind = " ".join(str(kind or "touch").replace("_", " ").split()).lower()
+    part = " ".join(str(part or "").replace("_", " ").split()).lower()
+    who = by if by else None
+    if kind in ("hug", "hugged"):
+        return "%s hugged me." % (who or "Someone")
+    if kind in ("handshake", "shake hands", "shook hands"):
+        return "%s shook my hand." % (who or "Someone")
+    if kind in LIFT:
+        return "%s picked me up." % who if who else "I was picked up."
+    if kind in SET_DOWN:
+        return "%s put me down." % who if who else "I was put down."
+    if kind in ("bump", "bumped", "collision"):
+        if who:
+            return "%s bumped into me." % who
+        return "My %s bumped into something." % part if part else "I bumped into something."
+    verb = _TOUCHED.get(kind) or _TOUCHED.get(kind.rstrip("ed")) or "touched"
+    return "%s %s my %s." % (who or "Someone", verb, part) if part else \
+        "%s %s me." % (who or "Someone", verb)
+
+
+class Touch:
+    """Touch events, as moments: the same touch again within `cooldown`
+    seconds is one moment, not many (a hand resting on its head is held,
+    not patted forty times)."""
+
+    INTENSITY = {"hug": 0.7, "hit": 0.9, "kick": 0.9, "push": 0.6, "bump": 0.4, "pat": 0.5,
+                 "hold": 0.6, "stroke": 0.5, "handshake": 0.5}
+
+    def __init__(self, cooldown=20.0):
+        self.cooldown = float(cooldown)
+        self._last = {}
+
+    def feed(self, kind, part=None, by=None, t=0.0, force=None):
+        """Returns (text, intensity) for a new moment, else None."""
+        t = _finite(t) or 0.0
+        key = (str(kind or "").lower(), str(part or "").lower(), str(by or "").lower())
+        last = self._last.get(key)
+        self._last[key] = t
+        if last is not None and t - last < self.cooldown:
+            return None
+        f = _finite(force)
+        k = str(kind or "touch").lower()
+        intensity = max(0.0, min(1.0, f)) if f is not None else self.INTENSITY.get(k, 0.5)
+        return touch_words(kind, part, by), intensity
 
 
 # ── meeting someone: "I'm Ana", "this is my friend Ana" ─────────────────────

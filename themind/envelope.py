@@ -42,6 +42,39 @@ def now_iso():
     return now().strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def local_zone(name=None):
+    """The household's time zone: an IANA name (the host setting `timezone`),
+    else this machine's own. "Remind me at 6" and "Sam comes home around 6"
+    mean 6 where the robot is, not 6 in UTC."""
+    if name:
+        try:
+            from zoneinfo import ZoneInfo
+            return ZoneInfo(str(name))
+        except Exception:
+            pass
+    return datetime.now().astimezone().tzinfo
+
+
+def local_now(mind=None):
+    zone = local_zone(mind.manifest.setting("timezone") if mind is not None else None)
+    return now().astimezone(zone)
+
+
+def to_local(t, mind=None):
+    """An ISO timestamp as a time on the household's clock, or None."""
+    dt = parse_iso(t) if isinstance(t, str) else t
+    if dt is None:
+        return None
+    zone = local_zone(mind.manifest.setting("timezone") if mind is not None else None)
+    return dt.astimezone(zone)
+
+
+def clock_words(dt):
+    """6:00 pm, as people say it."""
+    h, m = dt.hour, dt.minute
+    return "%d:%02d %s" % ((h % 12) or 12, m, "am" if h < 12 else "pm")
+
+
 def parse_iso(t):
     try:
         return datetime.strptime(t, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)

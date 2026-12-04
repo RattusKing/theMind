@@ -19,7 +19,7 @@ import json
 import math
 
 from ..envelope import now as _clock_now
-from .adapters import introduction
+from .adapters import introduction, Touch, LIFT, SET_DOWN, UNKNOWN_NAMES
 
 
 def _names(value):
@@ -84,6 +84,8 @@ class Senses:
         self.present = []
         self.strangers = False   # someone it does not recognize is here
         self.met = {}            # name -> when it just met them (their face may lag)
+        self.lifted = False      # picked up, and not yet put down
+        self.touch = Touch()
         self.heard = None      # (who, text, present): said to it, waiting for its reply
         self.offered = None    # the reach-out last offered, by id
         self.wanted = None     # the intention last offered
@@ -129,7 +131,8 @@ class Senses:
         if not name or name == self.where:
             return None
         self.where = name
-        return self.mind.experience("I arrived at %s." % _at_place(name), kind="arrived",
+        moved = "I was carried to %s." if self.lifted else "I arrived at %s."
+        return self.mind.experience(moved % _at_place(name), kind="arrived",
                                     where=name, present=self.present or None,
                                     source=self._source(topic))
 
@@ -200,6 +203,38 @@ class Senses:
                                     intensity=data.get("intensity"), entities=ents,
                                     at=data.get("at") if isinstance(data.get("at"), str) else None)
 
+    def touched(self, text, topic="/themind/touch"):
+        """Something touched it: {"kind", "part", "by", "force"} (a pat on
+        the head, a hand held, a hug, being picked up or put down), or plain
+        words like "pat head". Being carried somewhere while picked up is
+        lived as being carried there."""
+        data = _payload(text)
+        if not data:
+            return None
+        if set(data) == {"text"}:
+            words = data["text"].split()
+            data = {"kind": words[0] if words else "touch", "part": " ".join(words[1:]) or None}
+        kind = str(data.get("kind") or "touch").replace("_", " ").lower().strip()
+        by = data.get("by") if isinstance(data.get("by"), str) and data["by"].strip() and \
+            data["by"].strip().lower() not in UNKNOWN_NAMES else None
+        if kind in LIFT:
+            if self.lifted:
+                return None
+            self.lifted = True
+        elif kind in SET_DOWN:
+            if not self.lifted:
+                return None
+            self.lifted = False
+        felt = self.touch.feed(kind, data.get("part"), by, _clock_now().timestamp(),
+                               data.get("force"))
+        if felt is None:
+            return None
+        words, intensity = felt
+        present = list(self.present) + ([by] if by and by not in self.present else [])
+        return self.mind.experience(words, kind="touched", where=self.where,
+                                    present=present or None, source=self._source(topic),
+                                    intensity=intensity)
+
     # ── talking ──────────────────────────────────────────────────────────────
     def hear(self, text):
         """Someone said something to it: plain words, or {"who", "text"}.
@@ -256,6 +291,9 @@ class Senses:
         if self.heard is not None:
             who, heard, present = self.heard
             self.heard = None
+            from ..privacy import is_private, request
+            if is_private(self.mind, self.where) and not request(heard):
+                return "private"   # nothing said in a private room is learned
             self.mind.observe(heard, words, who=who, present=present)
             return "observed"
         if rid and self.mind.reached(rid, words):
@@ -267,7 +305,16 @@ class Senses:
         """Something it would bring up first, to the one person in the room,
         as {"id", "text", "kind", "who", "messages"}: only when exactly one
         person is there to say it to, with nobody it doesn't know listening,
-        and only once per offer."""
+        and only once per offer.
+
+        A reminder someone asked for comes first, as {"kind": "reminder", ...},
+        whenever they are in the room and everyone else there heard it asked."""
+        if not self.present:
+            return None
+        due = self.mind.reminder(self.present, self.strangers)
+        if due and due["id"] != self.offered:
+            self.offered = due["id"]
+            return due
         if len(self.present) != 1 or self.strangers:
             return None
         who = self.present[0]

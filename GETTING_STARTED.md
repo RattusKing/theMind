@@ -438,6 +438,33 @@ has noticed itself ("I notice the kitchen gets loud when the kettle goes"),
 rooted in the moments that showed it, and never in one someone else was part
 of.
 
+**At home.** People ask things of a robot that lives with them, and it
+listens for them in their own words:
+
+- "Forget that", or "forget what I said about my job": what it learned is
+  gone for real, archive and all. "Off the record": nothing is kept until
+  "you can remember again", or two hours pass.
+- "Where are my keys?": it tells them where it last saw them, and when.
+- "Remind me to call Mom at 6": at 6, when they are in the room, it reminds
+  them (a `say` event, or `/themind/reach`), and never in front of someone
+  who didn't hear them ask. "Can you water the plants tomorrow?": tomorrow it
+  would like to (an `intention`), and if the time passes, it knows it missed it.
+
+Tell it which rooms are private and the household's clock, and give it touch
+if your robot can feel:
+
+```python
+robot = RobotMind("~/pip-mind", private_places=["bathroom"], timezone="Europe/London")
+robot.touched("pat", part="head", by="Sam")   # "Sam patted my head."
+robot.touched("picked up")                     # then carried wherever it goes
+robot.where_is("keys")                         # where it last saw them
+```
+
+On ROS 2 that is `private_places:=bathroom`, `timezone:=Europe/London` and
+the `/themind/touch` topic. It notices the household's rhythms by itself
+("Sam usually comes in around 6:00 pm"), and when something is off ("it's
+later than that, and Sam hasn't come in yet").
+
 ---
 
 ## Bringing an identity that already exists

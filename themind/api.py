@@ -256,6 +256,44 @@ class MindAPI:
     def mood(self, body, base_url):
         return self.mind.mood()
 
+    def forget(self, body, base_url):
+        return {"forgot": self.mind.forget(_text(body, "topic", 200) or None,
+                                           who=_text(body, "who", 80) or None)}
+
+    def off_record(self, body, base_url):
+        off = body.get("off", True) is not False
+        hours = body.get("hours") if isinstance(body.get("hours"), (int, float)) else 2.0
+        return {"off_record": self.mind.off_record(off, hours)}
+
+    def private(self, body, base_url):
+        place = _text(body, "place", 60)
+        if not place:
+            raise APIError(400, "place is required")
+        return {"private_places": self.mind.set_private(place, body.get("private", True)
+                                                        is not False)}
+
+    def where(self, body, base_url):
+        thing = _text(body, "thing", 80)
+        if not thing:
+            raise APIError(400, "thing is required: what to look for")
+        return {"where": self.mind.where_is(thing, who=_text(body, "who", 80) or None)}
+
+    def rhythms(self, body, base_url):
+        return {"rhythms": self.mind.rhythms()}
+
+    def commitments(self, body, base_url):
+        return {"commitments": self.mind.commitments(_text(body, "who", 80) or None)}
+
+    def promise(self, body, base_url):
+        task, due = _text(body, "task", 200), _text(body, "due", 40)
+        kind = _text(body, "kind", 10) or "remind"
+        if not task or not due or kind not in ("remind", "do"):
+            raise APIError(400, "task and due (ISO time) are required; kind is remind or do")
+        rid = self.mind.promise(task, due, who=_text(body, "who", 80) or None, kind=kind)
+        if not rid:
+            raise APIError(400, "due must be an ISO time like 2026-12-05T18:00:00Z")
+        return {"id": rid}
+
     def place(self, body, base_url):
         from . import body as body_
         return {"place": self.mind.place(),
@@ -314,6 +352,13 @@ ROUTES = {
     ("GET", "/place"): MindAPI.place,
     ("GET", "/intend"): MindAPI.intend,
     ("GET", "/mood"): MindAPI.mood,
+    ("POST", "/forget"): MindAPI.forget,
+    ("POST", "/off_record"): MindAPI.off_record,
+    ("POST", "/private"): MindAPI.private,
+    ("POST", "/where"): MindAPI.where,
+    ("GET", "/rhythms"): MindAPI.rhythms,
+    ("GET", "/commitments"): MindAPI.commitments,
+    ("POST", "/promise"): MindAPI.promise,
     ("POST", "/acted"): MindAPI.acted,
 }
 
@@ -409,6 +454,28 @@ def spec(base_url=""):
             "post": _op("senseBody", "The body's readings", _obj(readings), body_out)},
         "/api/place": {"get": _op("getPlace", "Where it is, and every place it knows",
                                   method="get")},
+        "/api/forget": {"post": _op(
+            "forget", "Forget for real, because they asked: with no topic, what was learned "
+            "from the last conversation with them; with one, everything of theirs about it",
+            _obj({"topic": _S, "who": _WHO}))},
+        "/api/off_record": {"post": _op(
+            "offRecord", "Off the record (nothing kept) until turned back on or hours pass",
+            _obj({"off": {"type": "boolean"}, "hours": {"type": "number"}}))},
+        "/api/private": {"post": _op(
+            "setPrivate", "Mark a place private: nothing lived there is kept",
+            _obj({"place": _S, "private": {"type": "boolean"}}, ["place"]))},
+        "/api/where": {"post": _op(
+            "whereIs", "Where it last saw a thing, and when",
+            _obj({"thing": _S, "who": _WHO}, ["thing"]))},
+        "/api/rhythms": {"get": _op("getRhythms", "What usually happens in the household, "
+                                    "and when", method="get")},
+        "/api/commitments": {"get": _op("getCommitments", "What it said it would do, soonest "
+                                        "first", method="get")},
+        "/api/promise": {"post": _op(
+            "promise", "Keep a commitment by hand: a reminder (said when due) or something to "
+            "do (offered as a want when due)",
+            _obj({"task": _S, "due": _S, "who": _WHO,
+                  "kind": {"type": "string", "enum": ["remind", "do"]}}, ["task", "due"]))},
         "/api/mood": {"get": _op(
             "getMood", "How it is right now, for a body to show (eyes, lights, posture, "
             "tone): label (hurt, tired, uncomfortable, alert, keyed up, curious, settled), "
