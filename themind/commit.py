@@ -38,7 +38,7 @@ _WHEN = (r"(?:(?:at|by|around)\s+" + _CLOCK
          + r"|tomorrow(?:\s+(?:morning|afternoon|evening|night)|\s+(?:at|by|around)\s+" + _CLOCK + r")?"
          + r"|tonight|this\s+(?:morning|afternoon|evening))")
 _REMIND = re.compile(
-    r"\bremind\s+me\s+(?:(?P<w1>" + _WHEN + r")\s+)?(?:to|that|about)\s+(?P<task>.+?)"
+    r"\breminds?\s+me\s+(?:(?P<w1>" + _WHEN + r")\s+)?(?:to|that|about)\s+(?P<task>.+?)"
     r"(?:\s+(?P<w2>" + _WHEN + r"))?\s*(?:,?\s*please)?\s*[.!?]*$", re.I)
 _DO = re.compile(
     r"\b(?:can|could|will|would)\s+you\s+(?:please\s+)?(?P<task>(?!remind\b).+?)\s+"

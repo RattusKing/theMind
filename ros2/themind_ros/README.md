@@ -173,7 +173,11 @@ thing it saw: who someone is, is for recognition to say, by name. A face it
 did not recognize (`unknown`) is nobody. Speech nobody recognized is not
 named, so the bridge takes it as the person the mind usually talks with. And
 when the robot's own voice comes back through its microphone (what it
-published on `/themind/said`), it is not heard as someone else's.
+published on `/themind/said`), it is not heard as someone else's: word for
+word within half a minute, or, while it is still speaking and just after,
+anything close to what it was saying, because real speech-to-text garbles it
+("it's on the desk in the study" came back from Whisper as "it's on the best
+canvas to be some"). Echo cancellation on the robot is still the better fix.
 
 Every topic is a parameter, and an empty one turns it off (on the command
 line, quote it: `-p "sounds_topic:=''"`). The detections need
@@ -190,6 +194,35 @@ message types (odometry, detections, face names, speech and speaker, sounds,
 each repeating itself the way real sensors do) through the perception node
 and the bridge, and checks the mind lived it once, as it happened. It runs on
 every change.
+
+### With real models
+
+Two examples in `ros2/examples/`, written the way a robot owner would, put
+real models in front of the perception node:
+
+- `see_with_onnx.py`: a real object detector (SSD MobileNet v1, COCO, from
+  the ONNX model zoo, with `onnxruntime`) reading `sensor_msgs/Image` and
+  publishing `vision_msgs/Detection2DArray` with names as class ids. Keep it
+  running at least twice a second: a thing counts as seen once it is in 3
+  frames within 2 seconds.
+- `hear_with_whisper.py`: real speech-to-text (Whisper, with
+  `faster-whisper`, on the CPU) taking one utterance at a time as a WAV in a
+  `std_msgs/UInt8MultiArray` and publishing the words on `/speech/text`.
+
+`ros2/models_check.sh` runs them for real, with no GPU: Gazebo renders what
+the robot's camera sees in two rooms (each with a real photograph on the
+wall), the detector reads it, and every voice in the room is spoken by
+espeak-ng and heard by Whisper, the robot's own coming back into its
+microphone. Sam carries the robot from the study to the living room,
+someone it doesn't recognize says "Hi, I'm Ana" and leaves, Sam asks where
+the laptop is and asks to be reminded to stretch in a minute. Checked: it saw
+the laptop in the study and no person as a thing, knows it was carried, met
+her by the name Whisper heard (it wrote "Anna"), knew where the laptop was
+when asked out loud, reminded Sam a minute later, and never took its own
+voice for someone speaking. Only face and speaker recognition are scripted.
+It runs on every change. Building it found three things, all fixed: the
+robot's garbled echo, Whisper sometimes hearing "reminds me", and the example
+detector first running too slowly for the three-frame rule.
 
 ## The conversation loop
 

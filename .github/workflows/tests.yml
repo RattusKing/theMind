@@ -109,6 +109,31 @@ jobs:
         shell: bash
         run: ros2/sim_check.sh
 
+  models:
+    # Real perception models, on a CPU: Gazebo renders what the robot's
+    # camera sees and a real object detector reads it; every voice in the
+    # room is spoken by espeak-ng and heard by Whisper, the robot's own
+    # coming back into its microphone.
+    name: real models (Gazebo camera, detector, Whisper)
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base
+    steps:
+      - uses: actions/checkout@v5
+      - name: install Gazebo, vision_msgs, a voice, and the model runtimes
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq ros-jazzy-ros-gz-sim ros-jazzy-ros-gz-bridge ros-jazzy-vision-msgs \
+            espeak-ng python3-pip python3-numpy libegl1 libgl1-mesa-dri > /dev/null
+          pip install --break-system-packages -q onnxruntime faster-whisper
+      - name: keep the models between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/themind-models
+          key: themind-models-${{ hashFiles('ros2/models/fetch.py') }}-whisper-base.en
+      - name: a camera, a detector, Whisper, and the mind
+        shell: bash
+        run: ros2/models_check.sh
+
   guards:
     name: guards
     runs-on: ubuntu-latest
