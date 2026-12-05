@@ -63,7 +63,7 @@ check(not bad, "no errors in any log" + ("" if not bad else " (%d): %s" % (len(b
 pubs = w.get("themind_publishes")
 check(isinstance(pubs, list) and not any("cmd_vel" in p for p in pubs)
       and set(pubs) <= {"/themind/context", "/themind/reach", "/themind/intention", "/themind/mood",
-                        "/themind/introduced",
+                        "/themind/introduced", "/themind/attention", "/themind/stop",
                         "/themind/state", "/rosout",
                         "/parameter_events"},
       "it published nothing but what it offers, never a command")

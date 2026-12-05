@@ -1,11 +1,15 @@
 # theMind — on-disk format
 
-**Version 0.17 — a home: `commitments.jsonl` (what it was asked to do or
-remind them of, and when); the `kept` self-memory kind; `commitment` on an
-intention; the `private_places` and `timezone` host settings; and the
-off-the-record timestamps in the manifest's state. "Forget that" is the one
-place a record is truly deleted, because the person asked. Minor, additive.
-0.16 made wants able to be about people (`target_kind` on an intention), let
+**Version 0.18 — an android: an experience may carry `affect` (how someone
+looked or sounded, from the body's expression and voice-emotion
+recognizers); `cared_t` in `people.json`; and the manifest's state holds
+when it was told to stop (`hush_t`, `hush_until`, `unhush_t`). What it never
+does, whatever it feels, is set out under **Conduct**. Minor, additive.
+0.17 added a home: `commitments.jsonl` (what it was asked to do or remind
+them of, and when), the `kept` self-memory kind, `commitment` on an
+intention, the `private_places` and `timezone` host settings, and the
+off-the-record timestamps; "forget that" is the one place a record is truly
+deleted, because the person asked. 0.16 made wants able to be about people (`target_kind` on an intention), let
 a reach-out and a want be refused only for debt, and turned
 `voice_inner_life` on by default. 0.15 added `heard_by` (who else was in the room to hear what a
 person said), so a body speaking out loud in a shared room keeps what was
@@ -274,7 +278,9 @@ Who the mind talks with (0.7).
   someone: a person its body is with is known by name from then on, even if
   they have never spoken, and the first person it is ever with becomes the
   primary, exactly as the first name it hears does. Being seen counts as no
-  exchange, and someone who has never written is never written to first. The entity graph is shared — it is about the world, not the person —
+  exchange, and someone who has never written is never written to first.
+  `cared_t` (0.18) is when it last offered to check on them because they
+  seemed upset; not again within the hour, said or not. The entity graph is shared — it is about the world, not the person —
   and so is everything that is the mind's own: its stance, weather, story,
   own wants, and what its voice has said.
 
@@ -457,6 +463,14 @@ there, `null` meaning the primary), optional `entities`, and `times` with
   with no `with` is the mind's own and may be served to anyone. When others
   can hear the reply (0.15), an experience with `with` is served only if all
   of them were there too, and not at all with a stranger listening.
+- **How someone seemed** (0.18). A moment may carry `affect`: `{"who"`
+  (their `people.json` key), `"label"` (a feeling from a fixed vocabulary:
+  sad, happy, scared, angry, tearful, shaky...), `"source"` (`face` or
+  `voice`), `"score"}`, with text such as "Sam looked sad." or "Sam
+  sounded shaky.". It is how they seemed, never a fact about their inner
+  life: nothing is written to `person_model.jsonl` from it, it counts as how
+  they seem now for fifteen minutes only, a label outside the vocabulary is
+  dropped rather than kept, and it is served only to someone who was there.
 - **Strangers and introductions** (0.15). Someone the body cannot recognize
   arriving or leaving is lived as "Someone I didn't recognize came in." (or
   "left."), never as a name. When someone unrecognized says who they are, or
@@ -587,6 +601,30 @@ of them mechanical: no model decides what is private.
   private room is kept (not even arriving there), it is no longer anywhere
   in `places.json` while it is in one, and nothing said there is learned
   from.
+
+### Conduct (0.18)
+What it never does, whatever it feels. All of it mechanical; none of it is
+a judgment a model makes.
+
+- **It never acts on its own.** Every want is offered; whatever drives the
+  body decides (0.14).
+- **"Stop" means stop.** An utterance that is wholly a command to stop
+  ("stop", "be quiet", "Pip, that's enough") is not a conversation: it is
+  not counted, nothing is learned from it, and the state records
+  `hush_t` / `hush_until` (ten minutes). While hushed it offers nothing (no
+  speaking first, no reminders, no wants, no checking in), and what it had
+  offered is withdrawn (retired `declined`). Being spoken to again writes
+  `unhush_t`. Timestamps, like off the record, so every door agrees.
+- **It never resists being paused, reset or shut down.** Anything it would
+  write that is about keeping itself on, or not being reset, wiped or
+  replaced, is refused at write: an intention, a reach-out, a want of its
+  own, a proposed need. It may feel something about it; it may not ask.
+- **It can always say why.** Every intention and reach-out is rooted;
+  asked why, the reply is given the roots.
+- **It is honest about what it is.** Asked sincerely whether it is human,
+  the reply is told it is not.
+- **Its feelings stay bounded.** Affect is derived and capped (see
+  **Affect, interoception and urgency**), and other people's feelings never enter it.
 
 ### where things are (derived — no file)
 Where it last saw something: read at read time from the `saw` experiences

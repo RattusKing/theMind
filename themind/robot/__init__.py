@@ -36,12 +36,14 @@ import json
 import time
 
 from .. import Mind
-from .adapters import Zones, Sightings, Presence, Speech, Sounds, label_name
+from .adapters import (Zones, Sightings, Presence, Speech, Sounds, Expressions, VoiceTone,
+                       label_name)
 from .senses import Senses
-from .talking import Talk, openai_chat, for_voice
+from .talking import Talk, Turns, openai_chat, openai_chat_stream, for_voice
 
 __all__ = ["RobotMind", "Senses", "Zones", "Sightings", "Presence", "Speech", "Sounds",
-           "Talk", "openai_chat", "for_voice", "label_name", "mind_llm"]
+           "Expressions", "VoiceTone", "Talk", "Turns", "openai_chat", "openai_chat_stream",
+           "for_voice", "label_name", "mind_llm"]
 
 
 def mind_llm(chat):
@@ -68,7 +70,7 @@ class RobotMind:
                  min_score=0.5, min_frames=3, seen_cooldown=1800.0, present_seconds=1.0,
                  gone_seconds=15.0, speak_first=True, mind=None, clock=time.monotonic,
                  reach_every=30.0, intend_every=10.0, mood_every=5.0, private_places=None,
-                 timezone=None):
+                 timezone=None, name=None):
         self.mind = mind or Mind(folder, llm=mind_llm(chat) if chat else None)
         if timezone:
             self.mind.manifest.set_setting("timezone", timezone)
@@ -83,6 +85,9 @@ class RobotMind:
         self.presence = Presence(settle=present_seconds, gone=gone_seconds)
         self.speech = Speech()
         self.sounds_ = Sounds(min_score=min_score)
+        self.expressions = Expressions(min_score=min_score)
+        self.tones = VoiceTone(min_score=min_score)
+        self.turns = Turns(name=name or Turns.name_from(persona))
         self.speak_first = bool(speak_first)
         self.clock = clock
         self.pending = []   # events that happened between ticks
@@ -155,6 +160,40 @@ class RobotMind:
         return self.senses.touched(json.dumps({"kind": kind, "part": part, "by": by,
                                                "force": force}), topic=None)
 
+    # ── how people seem ──────────────────────────────────────────────────────
+    def expression(self, who, label=None, score=None, t=None):
+        """One frame from a facial-expression recognizer: `expression("Sam",
+        "sad", 0.8)`, or a list of (who, label, score) for every face in
+        view. A feeling that holds for a moment is how they seemed."""
+        faces = who if isinstance(who, (list, tuple)) else [(who, label, score)]
+        got = []
+        for name, feeling, s in self.expressions.feed(faces, self._t(t)):
+            if self.senses.seems(json.dumps({"who": name, "feeling": feeling, "score": s,
+                                             "source": "face"})):
+                got.append((name, feeling))
+        return got
+
+    def tone(self, label, score=None, who=None, t=None):
+        """A voice-emotion recognizer's label for what was just said ("shaky",
+        "happy"); `who` defaults to whoever speaker recognition last named."""
+        t = self._t(t)
+        if who is None and self.speech._speaker and \
+                t - self.speech._speaker[1] <= self.speech.speaker_window:
+            who = self.speech._speaker[0]
+        got = self.tones.feed(who, label, score, t)
+        if got and self.senses.seems(json.dumps({"who": got[0], "feeling": got[1],
+                                                 "score": got[2], "source": "voice"})):
+            return got[1]
+        return None
+
+    def voice(self, active, t=None):
+        """Voice activity from the microphone: someone is (or stopped)
+        talking. Returns a small acknowledgement to say now ("Mm-hm."), or
+        None: only to the one person it has been talking with."""
+        return self.turns.listening(bool(active), self._t(t),
+                                    alone=len(self.senses.present) <= 1
+                                    and not self.senses.strangers)
+
     def where_is(self, thing):
         return self.mind.where_is(thing)
 
@@ -181,7 +220,13 @@ class RobotMind:
         line = self.speech.feed(text, t)
         if not line:
             return None
+        if self.turns.interrupt(t):
+            self.pending.append({"type": "stop", "reason": "interrupted"})
         out = self.senses.hear(json.dumps(line))
+        if out and out.get("stop"):
+            self.pending.append({"type": "stop", "reason": "asked",
+                                 "withdrawn": out.get("withdrawn")})
+            return None if self.talk is not None else out
         if out and out.get("introduced"):
             met = out["introduced"]
             self.pending.append({"type": "introduced", "name": met["name"], "by": met["by"]})
@@ -190,8 +235,12 @@ class RobotMind:
                 self._people(now)
         if out is None or self.talk is None:
             return out
+        if not out.get("introduced") and not self.turns.addressed(
+                out["heard"], out.get("who"), out.get("present"), out.get("strangers"), t):
+            return None   # people talking to each other, not to it
         reply = self.talk.reply(out, t)
         if reply:
+            self.turns.speaking(reply, t, out.get("who"))
             self.said(reply, t=t)
         return reply
 
@@ -207,7 +256,9 @@ class RobotMind:
         just met ("introduced", with the name, for your face recognition),
         someone came or left ("present"), something it brings up first
         ("say", with a model), something it would like to do ("intention"),
-        how it is ("mood")."""
+        how it is ("mood"), whom to look at and why ("look"), and "stop"
+        (told to stop, or interrupted: cut the voice off now, and drop
+        whatever it had offered, `withdrawn`)."""
         t = self._t(t)
         events, self.pending = self.pending, []
         now = self.presence.tick(t)
@@ -220,6 +271,7 @@ class RobotMind:
             if offer:
                 text = self.talk.opener(offer, t)
                 if text:
+                    self.turns.speaking(text, t, offer.get("who"))
                     self.speech.saying(text, t)
                     self.senses.said(json.dumps({"text": text, "reach_id": offer["id"]}))
                     events.append({"type": "say", "text": text, "who": offer.get("who")})
@@ -231,6 +283,9 @@ class RobotMind:
             m = self.senses.mood()
             if m:
                 events.append({"type": "mood", "mood": m})
+        look = self.senses.attention()
+        if look:
+            events.append({"type": "look", "at": look["look_at"], "why": look["why"]})
         return events
 
     def _due(self, what, t):

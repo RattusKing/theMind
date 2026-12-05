@@ -466,6 +466,111 @@ class Touch:
         return touch_words(kind, part, by), intensity
 
 
+# ── how people seem: an expression recognizer, a voice-emotion recognizer ────
+def _feeling(label):
+    from ..feelings import word
+    return word(label)
+
+
+class Expressions:
+    """A facial-expression recognizer, frame by frame, as how someone
+    seemed: a feeling counts once it has held on the same face for `hold`
+    seconds above `min_score`, and is not said again of them for `cooldown`
+    seconds. Neutral, unknown labels and faces nobody recognized are
+    nothing."""
+
+    def __init__(self, min_score=0.5, hold=1.5, cooldown=300.0):
+        self.min_score = float(min_score)
+        self.hold = float(hold)
+        self.cooldown = float(cooldown)
+        self._since = {}   # who -> (feeling, first t)
+        self._said = {}    # (who, feeling) -> t
+
+    def feed(self, faces, t):
+        """`faces`: [(who, label, score), ...] from one frame. Returns
+        [(who, feeling, score)] to report now."""
+        t = _finite(t)
+        if t is None:
+            return []
+        out, seen = [], set()
+        for item in faces or []:
+            try:
+                who, label, score = item
+            except Exception:
+                continue
+            who = " ".join(str(who or "").split())[:80]
+            score = _finite(score)
+            if not who or who.lower() in UNKNOWN_NAMES or who in seen:
+                continue
+            seen.add(who)
+            feeling = _feeling(label) if score is None or score >= self.min_score else None
+            if not feeling:
+                self._since.pop(who, None)
+                continue
+            was = self._since.get(who)
+            if not was or was[0] != feeling:
+                self._since[who] = (feeling, t)
+                continue
+            if t - was[1] < self.hold:
+                continue
+            last = self._said.get((who, feeling))
+            if last is not None and t - last < self.cooldown:
+                continue
+            self._said[(who, feeling)] = t
+            out.append((who, feeling, score))
+        for who in list(self._since):   # a face gone from view starts over
+            if who not in seen:
+                del self._since[who]
+        return out
+
+
+class VoiceTone:
+    """A voice-emotion recognizer, one label per utterance, as how someone
+    sounded: above `min_score`, and not said again of them for `cooldown`
+    seconds."""
+
+    def __init__(self, min_score=0.5, cooldown=120.0):
+        self.min_score = float(min_score)
+        self.cooldown = float(cooldown)
+        self._said = {}
+
+    def feed(self, who, label, score, t):
+        t, score = _finite(t), _finite(score)
+        who = " ".join(str(who or "").split())[:80]
+        if t is None or not who or who.lower() in UNKNOWN_NAMES:
+            return None
+        if score is not None and score < self.min_score:
+            return None
+        feeling = _feeling(label)
+        if not feeling:
+            return None
+        last = self._said.get((who, feeling))
+        if last is not None and t - last < self.cooldown:
+            return None
+        self._said[(who, feeling)] = t
+        return (who, feeling, score)
+
+
+def parse_expressions(text):
+    """[(who, label, score)] from JSON: one {"who" or "name", "label" or
+    "expression" or "feeling", "score"}, or a list of them."""
+    try:
+        data = json.loads(text) if isinstance(text, str) else text
+    except Exception:
+        return []
+    if isinstance(data, dict):
+        data = [data]
+    out = []
+    for d in data if isinstance(data, list) else []:
+        if not isinstance(d, dict):
+            continue
+        who = d.get("who") or d.get("name")
+        label = d.get("label") or d.get("expression") or d.get("feeling") or d.get("emotion")
+        if isinstance(who, str) and isinstance(label, str):
+            out.append((who, label, d.get("score")))
+    return out
+
+
 # ── meeting someone: "I'm Ana", "this is my friend Ana" ─────────────────────
 _NAME = r"([A-Z][a-z'\u00C0-\u017F]+(?:-[A-Z][a-z'\u00C0-\u017F]+)?)"
 _SELF = re.compile(r"(?:^|[.!?,]\s*|\b(?i:hi|hello|hey|oh)\b,?\s+)"

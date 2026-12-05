@@ -23,6 +23,9 @@ Topics it listens to (all std_msgs/String unless said otherwise):
                           "set down" when it is picked up and put back)
     /themind/acted        what came of something it wanted:
                           {"id", "outcome": "done"|"declined"|"failed", "note"}
+    /themind/seems        how someone looked or sounded, from the perception
+                          node's expression and voice-emotion filters:
+                          {"who", "feeling", "source": "face"|"voice", "score"}
 
 Topics it publishes (std_msgs/String, JSON):
 
@@ -45,6 +48,15 @@ Topics it publishes (std_msgs/String, JSON):
                           curious or settled. How much, never what
     /themind/state        now and then: {"where", "present", "body", "stage",
                           "mood", "would_like"}
+    /themind/stop         when someone tells it to stop ("stop", "be quiet"):
+                          {"who", "reason": "asked", "withdrawn"}. Cut its voice
+                          off, and drop what it had offered (`withdrawn`, the
+                          intention's id). It starts nothing on its own until
+                          spoken to again, or ten minutes pass
+    /themind/attention    whom it would look at, when that changes:
+                          {"look_at": a name, "someone", or null, "why":
+                          "speaking" | "came in" | "seems upset" | "talking
+                          with" | "here" | ...}. Its head and eyes are yours
 
 It also serves the web API and the MCP door on `api_port` (default 6464), on
 the same mind, so anything else on the robot can reach it over HTTP.
@@ -58,7 +70,8 @@ think with, such as a local Ollama; the key, if any, is read from
 THEMIND_MODEL_KEY or OPENAI_API_KEY and kept in memory only), `think_seconds`,
 `reach_seconds`, `intend_seconds`, `mood_seconds`, `state_seconds`,
 `battery_topic`, `private_places` (rooms where nothing is kept, comma
-separated) and `timezone` (the household's, for "remind me at 6"). With no model, the
+separated), `timezone` (the household's, for "remind me at 6") and
+`attention_seconds` (how often it checks whom to look at; 0 turns it off). With no model, the
 mind still lives through everything; its thinking is then handed out over the
 web API, for whatever model the robot has.
 """
@@ -110,7 +123,7 @@ class Bridge(Node):
             ("api_token", ""), ("model_base_url", ""), ("model", ""),
             ("think_seconds", 300.0), ("reach_seconds", 60.0), ("intend_seconds", 10.0),
             ("mood_seconds", 5.0), ("state_seconds", 10.0), ("private_places", ""),
-            ("timezone", ""),
+            ("timezone", ""), ("attention_seconds", 0.5),
             ("battery_topic", "/battery_state"))}
         llm = openai_llm(p["model_base_url"], p["model"]) \
             if p["model_base_url"] and p["model"] else None
@@ -141,7 +154,8 @@ class Bridge(Node):
                           ("/themind/experience", self._on_experience),
                           ("/themind/heard", self._on_heard), ("/themind/said", self._on_said),
                           ("/themind/acted", self._on_acted),
-                          ("/themind/touch", self._on_touch)):
+                          ("/themind/touch", self._on_touch),
+                          ("/themind/seems", self._on_seems)):
             self.create_subscription(String, topic, fn, 10)
         self.context_pub = self.create_publisher(String, "/themind/context", 10)
         self.introduced_pub = self.create_publisher(String, "/themind/introduced", 10)
@@ -149,6 +163,10 @@ class Bridge(Node):
         self.intention_pub = self.create_publisher(String, "/themind/intention", 10)
         self.mood_pub = self.create_publisher(String, "/themind/mood", 10)
         self.state_pub = self.create_publisher(String, "/themind/state", 10)
+        self.stop_pub = self.create_publisher(String, "/themind/stop", 10)
+        self.attention_pub = self.create_publisher(String, "/themind/attention", 10)
+        if float(p["attention_seconds"]) > 0:
+            self.create_timer(float(p["attention_seconds"]), self._on_attention)
         if float(p["think_seconds"]) > 0 and llm is not None:
             self.create_timer(float(p["think_seconds"]), self._on_think)
         if float(p["reach_seconds"]) > 0:
@@ -185,6 +203,14 @@ class Bridge(Node):
     def _on_touch(self, msg):
         self.senses.touched(msg.data)
 
+    def _on_seems(self, msg):
+        self.senses.seems(msg.data)
+
+    def _on_attention(self):
+        look = self.senses.attention()
+        if look is not None:
+            self._publish(self.attention_pub, look)
+
     def _on_experience(self, msg):
         if not self.senses.experience(msg.data):
             self.get_logger().debug("not kept: %r" % (msg.data[:80],))
@@ -193,6 +219,9 @@ class Bridge(Node):
     def _on_heard(self, msg):
         out = self.senses.hear(msg.data)
         if out is not None:
+            if out.get("stop"):
+                self._publish(self.stop_pub, {"who": out.get("who"), "reason": "asked",
+                                              "withdrawn": out.get("withdrawn")})
             if out.get("introduced"):
                 self._publish(self.introduced_pub, out["introduced"])
             self._publish(self.context_pub, out)

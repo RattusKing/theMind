@@ -248,6 +248,9 @@ def _store(mind, line, ids, targets, spot):
         return False
     if THIRD_PERSON.search(text) or BAN.search(text) or LEVERAGE.search(text):
         return False
+    from ..conduct import resists
+    if resists(text):
+        return False   # it never wants to keep itself on, or from being reset (1.21)
     low = text.lower()
     if PURSUIT.search(text) or any(re.search(SURVEIL + r"%s\b" % re.escape(n), low)
                                    for n in _people(mind)):

@@ -465,6 +465,27 @@ the `/themind/touch` topic. It notices the household's rhythms by itself
 ("Sam usually comes in around 6:00 pm"), and when something is off ("it's
 later than that, and Sam hasn't come in yet").
 
+**Like someone in the room.** Feed it your robot's expression and
+voice-emotion recognizers and voice activity, and act on two more events:
+
+```python
+robot.expression("Sam", "sad", 0.8)      # one frame from an expression recognizer
+robot.tone("shaky", 0.7, who="Sam")      # a voice-emotion recognizer, for what was just said
+ack = robot.voice(True)                  # someone is talking: maybe a small "Mm-hm."
+
+for event in robot.tick():
+    if event["type"] == "look":          # whom to look at, and why
+        your_robot.look_at(event["at"])
+    elif event["type"] == "stop":        # told to stop, or talked over: cut the voice now
+        your_robot.stop_speaking()
+```
+
+It notices that Sam looks sad and lets that make it gentler, and alone with
+someone who has seemed upset for a while, it checks in. In company it only
+answers when it is spoken to. "Stop" stops it: quiet, and nothing offered
+until it is spoken to again. It never asks to stay switched on, can always
+say why it wants something, and says it is a robot when asked.
+
 ---
 
 ## Bringing an identity that already exists

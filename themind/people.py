@@ -155,6 +155,16 @@ class People:
         entry["reached_t"] = now_iso()
         self.doc.save(data)
 
+    def note_cared(self, key):
+        """It offered to check on this person (feelings.care): not again for
+        a while, said or not."""
+        data = self.load()
+        entry = data["primary"] if key is None else data["others"].get(key)
+        if entry is None:
+            return
+        entry["cared_t"] = now_iso()
+        self.doc.save(data)
+
     def since_felt(self, key):
         data = self.load()
         entry = data["primary"] if key is None else (data["others"].get(key) or {})

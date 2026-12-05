@@ -176,14 +176,16 @@ def known_places(mind):
 
 # ── experiences ──────────────────────────────────────────────────────────────
 def experience(mind, what, kind=None, where=None, present=None, source=None,
-               intensity=None, entities=None, at=None):
+               intensity=None, entities=None, at=None, affect=None):
     """Record something it lived through. Returns the record's id, or None
-    when there was nothing to keep (empty, or the hour is full)."""
+    when there was nothing to keep (empty, or the hour is full). `affect`
+    (0.18) marks a moment that was how someone seemed (feelings.py)."""
     return _record(mind, _clean(what), None, kind, where, present, source, intensity,
-                   entities, at)
+                   entities, at, affect)
 
 
-def _record(mind, text, quote, kind, where, present, source, intensity, entities, at):
+def _record(mind, text, quote, kind, where, present, source, intensity, entities, at,
+            affect=None):
     if not text:
         return None
     from . import privacy
@@ -209,6 +211,9 @@ def _record(mind, text, quote, kind, where, present, source, intensity, entities
             r["times"] = int(r.get("times") or 1) + 1
             r["salience"] = round(min(1.0, float(r.get("salience") or 0.5) + 0.03), 4)
             r["last_t"] = max(t, r.get("last_t") or r.get("t"))
+            if affect and isinstance(r.get("affect"), dict):
+                r["affect"]["score"] = max(float(r["affect"].get("score") or 0),
+                                           float(affect.get("score") or 0))
             store.rewrite(recs)
             if place:
                 _arrive(mind, where, t)
@@ -238,6 +243,9 @@ def _record(mind, text, quote, kind, where, present, source, intensity, entities
             if isinstance(e, str) and e.strip()][:5]
     if ents:
         fields["entities"] = ents
+    if isinstance(affect, dict) and affect.get("label"):
+        fields["affect"] = {k: affect[k] for k in ("who", "label", "source", "score")
+                            if k in affect}
     rec = make_record("x", {"kind": "sensed", "quote": (quote or text)[:MAX_TEXT],
                             "ref": _source(source)},
                       salience=0.35 + 0.4 * strength, **fields)

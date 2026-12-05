@@ -240,8 +240,9 @@ class Mind:
         A reminder they asked for comes first, whenever it is due (1.20),
         with `"kind": "reminder"`: the gates for speaking first don't apply
         to something they asked it to do."""
-        if self.shadow:
-            return None
+        from . import conduct
+        if self.shadow or conduct.hushed(self):
+            return None   # told to stop: it starts nothing until spoken to again
         try:
             from . import commit
             key = self.people.resolve(who)
@@ -284,6 +285,9 @@ class Mind:
             if str(reach_id or "").startswith("cm_"):
                 from . import commit
                 return commit.delivered(self, reach_id, text)
+            if str(reach_id or "").startswith("cr_"):
+                from . import feelings
+                return feelings.cared(self, reach_id, text)
             from .cognition import reach
             return reach.delivered(self, reach_id, text)
         except Exception:
@@ -294,6 +298,9 @@ class Mind:
         `{"id", "text", "kind": "reminder", "who", "messages"}`, or None.
         Only in front of people who heard it asked, never with a stranger
         listening. Say it, then call `reached(id, what_was_said)`."""
+        from . import conduct
+        if conduct.hushed(self):
+            return None   # told to stop: a reminder waits (its grace is longer than this)
         try:
             from . import commit
             names = [n for n in (present or []) if isinstance(n, str) and n.strip()]
@@ -348,6 +355,63 @@ class Mind:
         """A place where nothing lived is kept (a bathroom, a bedroom)."""
         from . import privacy
         return privacy.set_private(self, place, private)
+
+    # ── reading people, and how it conducts itself (1.21) ────────────────────
+    def seems(self, who, feeling, source="face", score=None, present=None, where=None):
+        """How someone looked or sounded, from the robot's expression or
+        voice-emotion recognizer: `feeling` a label such as "sad" or
+        "happy", `source` "face" or "voice". Kept as a moment ("Sam looked
+        sad."), never as a fact about them. Returns its id, or None."""
+        if self.readonly:
+            return None
+        try:
+            from . import body, feelings
+            if where is None:
+                spot = body.here(self)
+                where = spot["name"] if spot else None
+            return feelings.seems(self, who, feeling, source, score, where, present)
+        except Exception:
+            return None
+
+    def seeming(self, who=None):
+        """How someone has seemed lately, newest first:
+        [{"label", "source", "t", "times", "score"}]."""
+        try:
+            from . import feelings
+            return feelings.recent(self, self.people.resolve(who))
+        except Exception:
+            return []
+
+    def care(self, present, strangers=False, messages=None):
+        """Someone alone with it has seemed upset for a little while: a
+        gentle check-in to say, `{"id", "text", "kind": "care", "who",
+        "messages"}`, or None. Say it if you choose, then `reached(id, text)`."""
+        try:
+            from . import feelings
+            names = [n for n in (present or []) if isinstance(n, str) and n.strip()]
+            return feelings.care(self, [self.people.resolve(n) for n in names], strangers,
+                                 messages)
+        except Exception:
+            return None
+
+    def hush(self, minutes=10.0):
+        """Told to stop: it offers nothing (speaking first, reminders, wants,
+        checking in) until spoken to again, or `minutes` pass."""
+        from . import conduct
+        return conduct.hush(self, minutes)
+
+    def hushed(self):
+        from . import conduct
+        return conduct.hushed(self)
+
+    def why(self, rec_id=None, who=None):
+        """What a want, or something it brought up, rests on:
+        {"id", "text", "because": [...]}; with no id, the newest offer."""
+        try:
+            from . import conduct
+            return conduct.why(self, rec_id, self.people.resolve(who))
+        except Exception:
+            return None
 
     def where_is(self, thing, who=None):
         """Where it last saw `thing`: {"thing", "where", "when", "text"}, or None."""
@@ -415,8 +479,12 @@ class Mind:
         return offers[0] if offers else None
 
     def intending(self):
-        """Everything it would like to do now, needs first."""
+        """Everything it would like to do now, needs first. Nothing while it
+        has been told to stop."""
         try:
+            from . import conduct
+            if conduct.hushed(self):
+                return []
             from .cognition import intend
             return [{"id": r["id"], "text": r.get("text", ""), "kind": r.get("kind"),
                      "target": r.get("target"), "target_kind": r.get("target_kind"),
@@ -474,7 +542,11 @@ class Mind:
         time, is kept as a commitment."""
         if self.readonly:
             return
-        from . import privacy
+        from . import conduct, privacy
+        if conduct.is_stop(user_text):
+            conduct.hush(self)   # "stop" is a command, not a conversation to learn from
+            return {"conduct": "stop"}
+        conduct.unhush(self)     # spoken to again: the stop is over
         req = privacy.request(user_text)
         if req:
             try:

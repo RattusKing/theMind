@@ -26,6 +26,14 @@ What it listens to (each topic is a parameter; set one to "" to turn it off):
     speaker_topic     std_msgs/String: who speaker recognition says spoke
     sounds_topic      std_msgs/String: a sound classifier's label, plain or
                       {"label", "score"}
+    expressions_topic std_msgs/String: a facial-expression recognizer, one
+                      frame: {"who", "label", "score"} or a list of them
+                      ("who" the recognized name; "label" happy, sad, angry,
+                      fear, surprise, ...)
+    voice_emotion_topic  std_msgs/String: a voice-emotion recognizer's label
+                      for what was just said, plain or {"label", "score"},
+                      or {"who", "label", "score"}; without "who", it is
+                      whoever speaker recognition last named
 
 What it publishes, for the bridge (std_msgs/String):
 
@@ -35,6 +43,9 @@ What it publishes, for the bridge (std_msgs/String):
                           does not recognize is there too
     /themind/experience   "I saw the cup.", "I heard a doorbell."
     /themind/heard        {"who", "text"} for each line someone says to it
+    /themind/seems        {"who", "feeling", "source", "score"}: how someone
+                          looked (a feeling held on their face for a moment) or
+                          sounded, once, not thirty times a second
 
 It never commands anything, and it never guesses: a face nobody recognized
 never becomes a name (though it does count as someone who can hear), and a
@@ -50,7 +61,8 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from std_msgs.msg import String
 
-from .adapters import (Zones, Sightings, Presence, Speech, Sounds, parse_label, parse_names)
+from .adapters import (Zones, Sightings, Presence, Speech, Sounds, Expressions, VoiceTone,
+                       parse_label, parse_names, parse_expressions)
 
 PARAMS = (
     ("zones", ""), ("pose_topic", "/odom"), ("pose_type", "odometry"), ("settle_seconds", 1.0),
@@ -62,6 +74,8 @@ PARAMS = (
     ("speaker_window_seconds", 3.0),
     ("sounds_topic", "/audio/label"), ("sound_min_score", 0.5),
     ("sound_cooldown_seconds", 600.0),
+    ("expressions_topic", "/faces/expression"), ("voice_emotion_topic", "/speech/emotion"),
+    ("feeling_min_score", 0.5), ("expression_hold_seconds", 1.5),
 )
 
 
@@ -86,6 +100,7 @@ class Perception(Node):
         self.present_pub = self.create_publisher(String, "/themind/present", 10)
         self.experience_pub = self.create_publisher(String, "/themind/experience", 10)
         self.heard_pub = self.create_publisher(String, "/themind/heard", 10)
+        self.seems_pub = self.create_publisher(String, "/themind/seems", 10)
         # Wherever the place comes from (its zones, or another node), it is
         # where sightings and sounds are counted.
         self.create_subscription(String, "/themind/place", self._on_place, 10)
@@ -134,7 +149,21 @@ class Perception(Node):
             if p["speaker_topic"]:
                 self.create_subscription(String, p["speaker_topic"], self._on_speaker, 10)
             self.create_subscription(String, "/themind/said", self._on_said, 10)
+            # what it is about to say, sentence by sentence when the voice streams
+            self.create_subscription(String, "/themind/say", self._on_say, 10)
             self.wired.append("speech from %s" % p["speech_topic"])
+
+        floor = float(p["feeling_min_score"])
+        self.expressions = Expressions(floor, float(p["expression_hold_seconds"]))
+        if p["expressions_topic"]:
+            self.create_subscription(String, p["expressions_topic"], self._on_expressions,
+                                     qos_profile_sensor_data)
+            self.wired.append("expressions from %s" % p["expressions_topic"])
+        self.tones = VoiceTone(floor)
+        if p["voice_emotion_topic"]:
+            self.create_subscription(String, p["voice_emotion_topic"], self._on_voice_emotion,
+                                     10)
+            self.wired.append("tone of voice from %s" % p["voice_emotion_topic"])
 
         self.sounds = Sounds(float(p["sound_min_score"]), float(p["sound_cooldown_seconds"]))
         if p["sounds_topic"]:
@@ -215,6 +244,37 @@ class Perception(Node):
         except Exception:
             data = None
         self.speech.saying(data.get("text") if isinstance(data, dict) else msg.data, self._now())
+
+    def _on_say(self, msg):
+        self.speech.saying(msg.data, self._now())
+
+    # ── how people seem ──────────────────────────────────────────────────────
+    def _on_expressions(self, msg):
+        for who, feeling, score in self.expressions.feed(parse_expressions(msg.data),
+                                                         self._now()):
+            self._publish(self.seems_pub, {"who": who, "feeling": feeling, "source": "face",
+                                           "score": score})
+
+    def _on_voice_emotion(self, msg):
+        t = self._now()
+        data = msg.data.strip()
+        who = None
+        if data.startswith("{"):
+            got = parse_expressions(data)
+            if got:
+                who, label, score = got[0]
+            else:
+                label, score = parse_label(data)
+        else:
+            label, score = parse_label(data)
+        if who is None:
+            sp = self.speech._speaker
+            if sp and sp[0] and t - sp[1] <= self.speech.speaker_window + 5.0:
+                who = sp[0]
+        got = self.tones.feed(who, label, score, t)
+        if got:
+            self._publish(self.seems_pub, {"who": got[0], "feeling": got[1], "source": "voice",
+                                           "score": got[2]})
 
     def _on_speech(self, msg):
         heard = self.speech.feed(msg.data, self._now())
