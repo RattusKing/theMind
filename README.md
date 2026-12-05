@@ -212,6 +212,22 @@ give it.
   wants or brings up may ask to stay on. It can always say why it wants
   something. Asked sincerely, it says it is not human. And everything it
   wants is only ever offered.
+- **Caring that notices.** Give it your robot's activity recognizer and it
+  notices how the day is going against the household's own days: "Sam
+  hasn't been seen eating today; usually by about 12:30", "Ana has been lying
+  down since late morning". Alone with them, it asks gently, once. And when
+  something is wrong (someone falls, calls for help, a smoke alarm goes off)
+  it raises it at once, ahead of everything, even after being told to stop,
+  with a want to go to them and who to call. It never moves or calls anyone
+  itself.
+- **It knows the family.** "This is my 8 year old daughter Alice": it knows
+  who is whose, who is a guest, and who is a child. With a child in the room
+  it keeps things gentle and keeps no secrets from the grown-ups who look
+  after them; a child can't make it forget, and their parent hears how
+  they've seemed, never what they said.
+- **It knows its own body.** Tell it what it can't do ("go upstairs", "lift
+  heavy things") and it never wants it or promises it; asked, it says so
+  plainly and offers what it can.
 
 ## What it is not
 
@@ -377,6 +393,23 @@ and "stop" events from `tick()`; on ROS 2, `/faces/expression`,
 `/speech/emotion` and `/speech/active` in, `/themind/attention` and
 `/themind/stop` out.
 
+**Caring, the family, its own body.**
+
+```python
+mind.activity("Sam", "eating")                        # from your activity recognizer
+mind.wellbeing("Sam")      # ["Sam hasn't been seen eating today; usually by about 12:30 pm."]
+mind.activity("Alice", "fell")   # urgent: offered first by intend(), even after "stop"
+mind.set_person("Alice", relation="daughter", of="Sam", age=8)   # or just hear it said
+mind.abilities(cannot=["go upstairs", "lift heavy things"])
+mind.manifest.set_setting("emergency_contact", "Sam, on 555-0100")
+```
+
+Over the web API: `POST /api/activity`, `/api/urgent`, `/api/person` and
+`/api/abilities`, and `GET /api/wellbeing` and `/api/household`. On a robot,
+`RobotMind.activity()` and an "urgent" event first from `tick()`; on ROS 2,
+`/people/activity` in, `/themind/urgent` out, and the `cannot` and
+`emergency_contact` parameters.
+
 Over the web API that is `POST /api/experience`, `POST /api/body`,
 `GET /api/intend`, `POST /api/acted` and `GET /api/mood`. On a ROS 2 robot, the
 [`themind_ros`](ros2/themind_ros/README.md) package does it for you: it
@@ -534,6 +567,12 @@ python3 -m themind.bench                       # the continuity test: five simul
   The ROS 2 bridge is tested on ROS 2 Jazzy and Humble beside a scripted
   robot, and on Jazzy in a Gazebo physics simulation, and the body in a text
   world, but not yet on robot hardware.
+- **Caring is only as good as what it is shown.** It notices a missed meal
+  only if your activity recognizer reports meals, and only against days it
+  has seen; it says "hasn't been seen", because it may simply have missed it.
+  What its body can't do is what you tell it, matched on the words of a
+  request, so a request worded far from them gets through. Urgent things are
+  offered, never acted on: the call is yours to place.
 - **Reading people is only as good as your recognizers.** theMind keeps a
   look or a tone as how someone seemed, never a fact, and says it could be
   wrong; but if the expression recognizer is wrong, so is the impression.
@@ -558,7 +597,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.21.0, format 0.18.** The on-disk format — what a mind is, at rest — is
+**v1.22.0, format 0.19.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -569,13 +608,14 @@ the science of consciousness, scored honestly, gaps and all — is published in
 python3 -m themind.bench   # the continuity test: five simulated weeks, 30 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 905 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 948 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body and what it wants to do with it, the ROS 2
 bridge, its perception adapters and its voice, a robot without ROS,
 cross-door coherence, multi-person scoping, discretion in a shared room,
 privacy at home, reminders and rhythms, reading people, the lines it never
-crosses, conversational timing, and self-tuning — with no network and no provider SDK, ever.
+crosses, conversational timing, caring that notices, the family, what its
+body can't do, and self-tuning — with no network and no provider SDK, ever.
 
 Every push to `main` runs:
 
@@ -588,7 +628,9 @@ Every push to `main` runs:
   off the record, a pat on the head, and a private bathroom), and an
   afternoon with an android (reading a sad face and a shaky voice, checking
   in, "stop", being told it might be turned off, talked over, "mm-hm", and
-  where to look);
+  where to look), and an afternoon in a household (a missed lunch, laundry
+  it can't carry upstairs, a child asking it to forget, a fall, a call for
+  help after "stop", a smoke alarm);
 - real perception models on a CPU: a camera Gazebo renders, read by a real
   object detector, and every voice in the room heard by Whisper;
 - a Gazebo physics simulation checked against what the physics really did
@@ -665,7 +707,8 @@ and touch (v1.20), and real perception models: a rendered camera read by a
 real detector and voices heard by Whisper, which taught it to know its own
 voice coming back garbled (v1.20.1), and closer to a person in the room:
 reading faces and voices, checking in, timing, where to look, and the lines
-it never crosses (v1.21).
+it never crosses (v1.21), and a household: caring that notices, the family,
+what its body can't do, and raising what is wrong (v1.22).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud

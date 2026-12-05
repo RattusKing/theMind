@@ -30,6 +30,9 @@ What it listens to (each topic is a parameter; set one to "" to turn it off):
                       frame: {"who", "label", "score"} or a list of them
                       ("who" the recognized name; "label" happy, sad, angry,
                       fear, surprise, ...)
+    activities_topic  std_msgs/String: an activity recognizer, one frame:
+                      {"who", "activity", "score"} or a list of them
+                      (eating, lying down, taking medicine, fallen, ...)
     voice_emotion_topic  std_msgs/String: a voice-emotion recognizer's label
                       for what was just said, plain or {"label", "score"},
                       or {"who", "label", "score"}; without "who", it is
@@ -43,6 +46,9 @@ What it publishes, for the bridge (std_msgs/String):
                           does not recognize is there too
     /themind/experience   "I saw the cup.", "I heard a doorbell."
     /themind/heard        {"who", "text"} for each line someone says to it
+    /themind/activity     {"who", "activity"}: what someone was doing, once it
+                          has held for two seconds (a fall at once), and again
+                          every ten minutes while it goes on
     /themind/seems        {"who", "feeling", "source", "score"}: how someone
                           looked (a feeling held on their face for a moment) or
                           sounded, once, not thirty times a second
@@ -62,7 +68,7 @@ from rclpy.qos import qos_profile_sensor_data
 from std_msgs.msg import String
 
 from .adapters import (Zones, Sightings, Presence, Speech, Sounds, Expressions, VoiceTone,
-                       parse_label, parse_names, parse_expressions)
+                       Activities, parse_label, parse_names, parse_expressions)
 
 PARAMS = (
     ("zones", ""), ("pose_topic", "/odom"), ("pose_type", "odometry"), ("settle_seconds", 1.0),
@@ -76,6 +82,7 @@ PARAMS = (
     ("sound_cooldown_seconds", 600.0),
     ("expressions_topic", "/faces/expression"), ("voice_emotion_topic", "/speech/emotion"),
     ("feeling_min_score", 0.5), ("expression_hold_seconds", 1.5),
+    ("activities_topic", "/people/activity"),
 )
 
 
@@ -101,6 +108,7 @@ class Perception(Node):
         self.experience_pub = self.create_publisher(String, "/themind/experience", 10)
         self.heard_pub = self.create_publisher(String, "/themind/heard", 10)
         self.seems_pub = self.create_publisher(String, "/themind/seems", 10)
+        self.activity_pub = self.create_publisher(String, "/themind/activity", 10)
         # Wherever the place comes from (its zones, or another node), it is
         # where sightings and sounds are counted.
         self.create_subscription(String, "/themind/place", self._on_place, 10)
@@ -159,6 +167,11 @@ class Perception(Node):
             self.create_subscription(String, p["expressions_topic"], self._on_expressions,
                                      qos_profile_sensor_data)
             self.wired.append("expressions from %s" % p["expressions_topic"])
+        self.activities = Activities(min_score=floor)
+        if p["activities_topic"]:
+            self.create_subscription(String, p["activities_topic"], self._on_activities,
+                                     qos_profile_sensor_data)
+            self.wired.append("activities from %s" % p["activities_topic"])
         self.tones = VoiceTone(floor)
         if p["voice_emotion_topic"]:
             self.create_subscription(String, p["voice_emotion_topic"], self._on_voice_emotion,
@@ -254,6 +267,10 @@ class Perception(Node):
                                                          self._now()):
             self._publish(self.seems_pub, {"who": who, "feeling": feeling, "source": "face",
                                            "score": score})
+
+    def _on_activities(self, msg):
+        for who, act in self.activities.feed(parse_expressions(msg.data), self._now()):
+            self._publish(self.activity_pub, {"who": who, "activity": act})
 
     def _on_voice_emotion(self, msg):
         t = self._now()

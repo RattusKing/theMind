@@ -1,11 +1,15 @@
 # theMind — on-disk format
 
-**Version 0.18 — an android: an experience may carry `affect` (how someone
-looked or sounded, from the body's expression and voice-emotion
-recognizers); `cared_t` in `people.json`; and the manifest's state holds
-when it was told to stop (`hush_t`, `hush_until`, `unhush_t`). What it never
-does, whatever it feels, is set out under **Conduct**. Minor, additive.
-0.17 added a home: `commitments.jsonl` (what it was asked to do or remind
+**Version 0.19 — a household: an experience may carry `activity` (what
+someone was doing, from the body's activity recognizer); `people.json`
+entries gain `relation`, `age`, `child`, `guardians`, `household` and
+`noticed`; an intention may be `urgent` (something wrong: a fall, a call for
+help, an alarm), with `what` and `where`; and the host settings `abilities`
+(what its body can and can't do) and `emergency_contact`. Minor, additive.
+0.18 added an android: `affect` on an experience (how someone looked or
+sounded), `cared_t` in `people.json`, and the stop timestamps (`hush_t`,
+`hush_until`, `unhush_t`), with what it never does set out under
+**Conduct**. 0.17 added a home: `commitments.jsonl` (what it was asked to do or remind
 them of, and when), the `kept` self-memory kind, `commitment` on an
 intention, the `private_places` and `timezone` host settings, and the
 off-the-record timestamps; "forget that" is the one place a record is truly
@@ -280,7 +284,15 @@ Who the mind talks with (0.7).
   primary, exactly as the first name it hears does. Being seen counts as no
   exchange, and someone who has never written is never written to first.
   `cared_t` (0.18) is when it last offered to check on them because they
-  seemed upset; not again within the hour, said or not. The entity graph is shared — it is about the world, not the person —
+  seemed upset; not again within the hour, said or not. From 0.19:
+  `relation` (`{"of": a key, "as": "daughter"}`, who they are to whom, from
+  their own words such as "this is my daughter Alice", or from the host),
+  `age`, `child` (true for an age under 18, or when the host says so),
+  `guardians` (the keys of who looks after them: whoever said "my
+  daughter"), `household` (the host's word on whether they live here;
+  without it, someone met on fewer than three days is a guest), and
+  `noticed` (`{kind: date}`: what about their day it has already raised
+  with them, once a day each). The entity graph is shared — it is about the world, not the person —
   and so is everything that is the mind's own: its stance, weather, story,
   own wants, and what its voice has said.
 
@@ -463,6 +475,11 @@ there, `null` meaning the primary), optional `entities`, and `times` with
   with no `with` is the mind's own and may be served to anyone. When others
   can hear the reply (0.15), an experience with `with` is served only if all
   of them were there too, and not at all with a stranger listening.
+- **What someone was doing** (0.19). A moment may carry `activity`:
+  `{"who", "label"}`, the label from a fixed vocabulary (eating, drinking,
+  sleeping, lying down, cooking, walking, sitting, taking their medicine...),
+  with text such as "Sam was eating.". A fall is never kept as an activity:
+  it is urgent (see `intentions.jsonl`).
 - **How someone seemed** (0.18). A moment may carry `affect`: `{"who"`
   (their `people.json` key), `"label"` (a feeling from a fixed vocabulary:
   sad, happy, scared, angry, tearful, shaky...), `"source"` (`face` or
@@ -524,7 +541,11 @@ otherwise), `roots`, `expires` (12 hours for `go`
 and `look`, 24 for `do`, 48 for `rest`), `need` (an `energy | heat |
 strain | damage` signal) when the body raised it, and `commitment` (0.17,
 the id in `commitments.jsonl`) when it is something it was asked to do and
-the time has come. theMind never moves
+the time has come. From 0.19 an intention may be **urgent**: `urgent: true`,
+`what` (what is wrong, "Sam fell."), and `where` (never a private place),
+with `src.kind: "sensed"`; it is written by the mind, not by a model, from a
+fall, a call for help or an alarm, and it is rooted in that moment unless
+the moment could not be kept (a private room). theMind never moves
 anything: it **offers**, and whatever drives the body decides, then says what
 came of it. Rules for writers:
 
@@ -540,6 +561,13 @@ came of it. Rules for writers:
   was declined in the last 12 hours.
 - A want about a person is kept out of the context while others can hear,
   and a `go` to someone that was done is lived with them, never as a place.
+- **Something wrong comes first** (0.19). An urgent intention is offered
+  before anything else, at any stage, even while told to stop, until the
+  body says what came of it or an hour passes. The same alarm again within
+  ten minutes is the same intention.
+- **What its body can't do** (0.19). A want that needs something the host
+  listed under `abilities.cannot` is refused at write, and so is a request
+  to do it (`commitments.jsonl`).
 - **The body first.** A body signal crossing into `strained` writes a need
   (`src.kind: "record"`, rooted in the `felt` experience) at any stage, and
   needs are offered before anything else. Everything else is formed only by a
@@ -601,6 +629,28 @@ of them mechanical: no model decides what is private.
   private room is kept (not even arriving there), it is no longer anywhere
   in `places.json` while it is in one, and nothing said there is learned
   from.
+
+### A household (0.19)
+Mechanical, from the words people use and the host's settings.
+
+- **Who's who.** With people together, the reply is told how they are
+  related, and who is a guest.
+- **A child.** With a child speaking or in the room, the reply is told to
+  keep everything gentle and right for their age, and not to keep secrets
+  from their guardians. A child's privacy requests ("forget that", "off the
+  record") are not honored; a grown-up's are. How a child has seemed
+  (upset, unwell) is told to their guardians, alone; what a child said
+  stays theirs.
+- **How their day is going** (derived — no file). Against the person's own
+  last fourteen days: something they usually do by a time of day (eating,
+  their medicine) not seen by two hours after, while they have been around;
+  lying down for three hours in the middle of the day. Told to them alone,
+  and offered once a day each as a gentle check-in.
+- **Something wrong.** A fall, a call for help ("help!", "I've fallen", "I
+  can't get up", "call an ambulance") or an alarm sound (smoke, fire, a
+  scream, breaking glass) writes an urgent intention and tells the reply to
+  check on them first, naming `emergency_contact`. theMind never moves or
+  calls anyone.
 
 ### Conduct (0.18)
 What it never does, whatever it feels. All of it mechanical; none of it is
@@ -861,7 +911,13 @@ the same answer.
 - `private_places` (default none, 0.17) — places, by name, where nothing
   lived is kept and nothing said is learned from (see **Privacy**).
 - `timezone` (default the machine's, 0.17) — the household's clock, an IANA
-  name such as `Europe/London`, for reading "at 6" and for rhythms.
+  name such as `Europe/London`, or (0.19) a fixed offset such as `UTC+3`,
+  for reading "at 6", rhythms and how the day is going.
+- `abilities` (0.19) — `{"can": [...], "cannot": [...]}`, what its body can
+  and can't do, in the words a request would use ("go upstairs", "lift
+  heavy things"). It never wants or promises what it can't do.
+- `emergency_contact` (0.19) — who to suggest calling when something is
+  wrong, in plain words.
 
 ## Curriculum
 

@@ -486,6 +486,26 @@ answers when it is spoken to. "Stop" stops it: quiet, and nothing offered
 until it is spoken to again. It never asks to stay switched on, can always
 say why it wants something, and says it is a robot when asked.
 
+**A household.** Tell it what its body can't do and who to call, and feed it
+an activity recognizer:
+
+```python
+robot = RobotMind("~/pip-mind", cannot=["go upstairs", "lift heavy things"],
+                  emergency_contact="Sam, on 555-0100")
+robot.activity("Sam", "eating", 0.9)     # one frame from an activity recognizer
+
+for event in robot.tick():
+    if event["type"] == "urgent":        # a fall, a call for help, an alarm: first of all
+        your_robot.alert(event["what"], call=event["contact"])
+```
+
+It notices when someone hasn't eaten by their usual time, or has been lying
+down all afternoon, and asks gently. It learns who is whose from how people
+introduce each other ("this is my daughter Alice"), is gentle with a child
+and keeps no secrets from their parents, and never wants or promises what
+its body can't do. When something is wrong it says so at once, even after
+"stop"; it never calls anyone itself.
+
 ---
 
 ## Bringing an identity that already exists

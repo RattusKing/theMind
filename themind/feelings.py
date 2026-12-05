@@ -167,12 +167,16 @@ def care(mind, present_keys, strangers=False, messages=None, present_names=None)
     if strangers or len(keys) != 1 or conduct.hushed(mind):
         return None
     key = keys[0]
-    feeling = _upset(mind, key)
-    if not feeling:
-        return None
     last = mind.people.entry(key).get("cared_t")
     if last and age_days(last) * 1440.0 < CARE_GAP_MINUTES:
         return None
+    feeling = _upset(mind, key)
+    notice = None
+    if not feeling:
+        from . import wellbeing
+        notice = wellbeing.unnoticed(mind, key)   # how their day is going (1.22)
+        if not notice:
+            return None
     mind.people.note_cared(key)   # offered: not again for an hour, said or not
     name = mind.people.display(key) if key or mind.people.primary_name else "them"
     msgs = [dict(m) for m in (messages or [])]
@@ -180,11 +184,18 @@ def care(mind, present_keys, strangers=False, messages=None, present_names=None)
         ctx = build_context(mind, None, mind.budget_tokens, who=key, company=None)
     except Exception:
         ctx = ""
-    how = "like they're in pain" if feeling == "in pain" else feeling
-    cue = ("[%s HAS SEEMED %s FOR A LITTLE WHILE (from their face or voice, not their words; "
-           "you could be wrong). Gently check in, in a sentence or two, in your own voice: ask "
-           "how they're doing, or just let them know you're there. Don't tell them how they "
-           "feel, and don't push.]" % (name.upper(), how.upper()))
+    if feeling:
+        how = "like they're in pain" if feeling == "in pain" else feeling
+        cue = ("[%s HAS SEEMED %s FOR A LITTLE WHILE (from their face or voice, not their "
+               "words; you could be wrong). Gently check in, in a sentence or two, in your own "
+               "voice: ask how they're doing, or just let them know you're there. Don't tell "
+               "them how they feel, and don't push.]" % (name.upper(), how.upper()))
+        about = "they've seemed %s" % how
+    else:
+        cue = ("[YOU'VE NOTICED SOMETHING ABOUT %s'S DAY: %s You could have missed it. If it "
+               "fits, ask gently, in a sentence, the way a friend would: once, without "
+               "nagging.]" % (name.upper(), notice[1]))
+        about = notice[1].rstrip(".")
     extra = (ctx + "\n\n" + cue) if ctx else cue
     for m in msgs:
         if m.get("role") == "system" and isinstance(m.get("content"), str):
@@ -194,7 +205,7 @@ def care(mind, present_keys, strangers=False, messages=None, present_names=None)
         msgs = [{"role": "system", "content": extra}] + msgs
     msgs.append({"role": "user", "content": "(You notice how they seem.)"})
     rid = "cr_%s_%s" % (os.urandom(3).hex(), key or "")
-    return {"id": rid, "text": "Check on %s: they've seemed %s." % (name, how), "kind": "care",
+    return {"id": rid, "text": "Check on %s: %s." % (name, about), "kind": "care",
             "who": name, "messages": msgs}
 
 

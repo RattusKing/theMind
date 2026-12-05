@@ -67,6 +67,9 @@ jobs:
       - name: an afternoon with an android - reading people, stop, never resisting, timing, where to look
         shell: bash
         run: ros2/android_check.sh
+      - name: an afternoon in a household - meals, the family, what it can't do, a fall, a smoke alarm
+        shell: bash
+        run: ros2/care_check.sh
 
   ros2-humble:
     # The same on ROS 2 Humble (Ubuntu 22.04, Python 3.10), the long-term
@@ -99,6 +102,9 @@ jobs:
       - name: an afternoon with an android - reading people, stop, never resisting, timing, where to look
         shell: bash
         run: ros2/android_check.sh
+      - name: an afternoon in a household - meals, the family, what it can't do, a fall, a smoke alarm
+        shell: bash
+        run: ros2/care_check.sh
 
   physics:
     # Gazebo, headless and faster than real time: a robot drives from the

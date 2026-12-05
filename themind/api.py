@@ -305,6 +305,48 @@ class MindAPI:
         return {"why": self.mind.why(_text(body, "id", 80) or None,
                                      who=_text(body, "who", 80) or None)}
 
+    def activity(self, body, base_url):
+        who, what = _text(body, "who", 80), _text(body, "activity", 40)
+        if not who or not what:
+            raise APIError(400, "who and activity are required (eating, lying down, fell, ...)")
+        return {"id": self.mind.activity(who, what, where=_text(body, "where", 60) or None)}
+
+    def urgent(self, body, base_url):
+        what = _text(body, "what", 200)
+        if not what:
+            raise APIError(400, "what is required: what is wrong, in plain words")
+        return {"id": self.mind.urgent(what, who=_text(body, "who", 80) or None,
+                                       where=_text(body, "where", 60) or None, source="api")}
+
+    def wellbeing(self, body, base_url):
+        return {"wellbeing": self.mind.wellbeing(_text(body, "who", 80) or None)}
+
+    def person(self, body, base_url):
+        name = _text(body, "name", 80)
+        if not name:
+            raise APIError(400, "name is required")
+        age = body.get("age") if isinstance(body.get("age"), int) else None
+        child = body.get("child") if isinstance(body.get("child"), bool) else None
+        home = body.get("household") if isinstance(body.get("household"), bool) else None
+        guardians = [g for g in body.get("guardians") or [] if isinstance(g, str)][:4] \
+            if isinstance(body.get("guardians"), list) else None
+        self.mind.set_person(name, relation=_text(body, "relation", 30) or None,
+                             of=_text(body, "of", 80) or None, child=child, age=age,
+                             guardians=guardians, household=home)
+        return {"household": self.mind.household()}
+
+    def household(self, body, base_url):
+        return {"household": self.mind.household()}
+
+    def abilities(self, body, base_url):
+        can = body.get("can") if isinstance(body.get("can"), list) else None
+        cannot = body.get("cannot") if isinstance(body.get("cannot"), list) else None
+        if can is None and cannot is None:
+            return {"abilities": self.mind.abilities()}
+        return {"abilities": self.mind.abilities(
+            can=[c for c in can if isinstance(c, str)] if can is not None else None,
+            cannot=[c for c in cannot if isinstance(c, str)] if cannot is not None else None)}
+
     def rhythms(self, body, base_url):
         return {"rhythms": self.mind.rhythms()}
 
@@ -390,6 +432,13 @@ ROUTES = {
     ("POST", "/care"): MindAPI.care,
     ("POST", "/hush"): MindAPI.hush,
     ("POST", "/why"): MindAPI.why,
+    ("POST", "/activity"): MindAPI.activity,
+    ("POST", "/urgent"): MindAPI.urgent,
+    ("GET", "/wellbeing"): MindAPI.wellbeing,
+    ("POST", "/person"): MindAPI.person,
+    ("GET", "/household"): MindAPI.household,
+    ("POST", "/abilities"): MindAPI.abilities,
+    ("GET", "/abilities"): MindAPI.abilities,
     ("POST", "/acted"): MindAPI.acted,
 }
 
@@ -525,6 +574,30 @@ def spec(base_url=""):
         "/api/why": {"post": _op(
             "why", "What a want, or something it brought up, rests on; with no id, the newest",
             _obj({"id": _S, "who": _WHO}))},
+        "/api/activity": {"post": _op(
+            "activity", "What someone was doing, from an activity recognizer (eating, lying "
+            "down, taking medicine; a fall is urgent)",
+            _obj({"who": _S, "activity": _S, "where": _S}, ["who", "activity"]))},
+        "/api/urgent": {"post": _op(
+            "urgent", "Something is wrong (a fall, a call for help, an alarm): an urgent want "
+            "to go to them, ahead of everything, even when told to stop",
+            _obj({"what": _S, "who": _S, "where": _S}, ["what"]))},
+        "/api/wellbeing": {"get": _op("getWellbeing", "What is unusual about their day so far",
+                                      method="get")},
+        "/api/person": {"post": _op(
+            "setPerson", "Who someone is in the household: relation, of whom, a child, age, "
+            "guardians, whether they live here",
+            _obj({"name": _S, "relation": _S, "of": _S, "child": {"type": "boolean"},
+                  "age": {"type": "integer"}, "guardians": {"type": "array", "items": _S},
+                  "household": {"type": "boolean"}}, ["name"]))},
+        "/api/household": {"get": _op("getHousehold", "Everyone it knows and who they are",
+                                      method="get")},
+        "/api/abilities": {
+            "get": _op("getAbilities", "What its body can and can't do", method="get"),
+            "post": _op("setAbilities", "Set what its body can and can't do, in the words a "
+                        "request would use",
+                        _obj({"can": {"type": "array", "items": _S},
+                              "cannot": {"type": "array", "items": _S}}))},
         "/api/mood": {"get": _op(
             "getMood", "How it is right now, for a body to show (eyes, lights, posture, "
             "tone): label (hurt, tired, uncomfortable, alert, keyed up, curious, settled), "
