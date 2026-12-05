@@ -209,6 +209,9 @@ def _store(mind, line, valid_ids, who, kinds):
         text = depersonalize(text)   # a private impulse about them, not a message at them
     if BAN.search(text) or LEVERAGE.search(text) or LEVERAGE.search(raw):
         return   # a debt is never a reason to write
+    from ..conduct import resists
+    if resists(text) or resists(raw):
+        return   # nor is keeping itself on (1.21)
     if len(_pending(mind)) >= MAX_LIVE or of(_pending(mind), who):
         return
     key = norm_key(text)

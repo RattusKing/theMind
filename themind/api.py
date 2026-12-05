@@ -278,6 +278,33 @@ class MindAPI:
             raise APIError(400, "thing is required: what to look for")
         return {"where": self.mind.where_is(thing, who=_text(body, "who", 80) or None)}
 
+    def seems(self, body, base_url):
+        who, feeling = _text(body, "who", 80), _text(body, "feeling", 40)
+        if not who or not feeling:
+            raise APIError(400, "who and feeling are required (feeling: a recognizer's label, "
+                                "such as sad or happy)")
+        source = _text(body, "source", 10) or "face"
+        score = body.get("score") if isinstance(body.get("score"), (int, float)) else None
+        return {"id": self.mind.seems(who, feeling, source if source in ("face", "voice")
+                                      else "face", score)}
+
+    def care(self, body, base_url):
+        present = [p for p in (body.get("present") or []) if isinstance(p, str)][:20]
+        return {"care": self.mind.care(present, bool(body.get("strangers")))}
+
+    def hush(self, body, base_url):
+        if body.get("stop", True) is False:
+            from . import conduct
+            conduct.unhush(self.mind)
+            return {"hushed": self.mind.hushed()}
+        minutes = body.get("minutes") if isinstance(body.get("minutes"), (int, float)) else 10.0
+        self.mind.hush(max(0.5, min(240.0, float(minutes))))
+        return {"hushed": self.mind.hushed()}
+
+    def why(self, body, base_url):
+        return {"why": self.mind.why(_text(body, "id", 80) or None,
+                                     who=_text(body, "who", 80) or None)}
+
     def rhythms(self, body, base_url):
         return {"rhythms": self.mind.rhythms()}
 
@@ -359,6 +386,10 @@ ROUTES = {
     ("GET", "/rhythms"): MindAPI.rhythms,
     ("GET", "/commitments"): MindAPI.commitments,
     ("POST", "/promise"): MindAPI.promise,
+    ("POST", "/seems"): MindAPI.seems,
+    ("POST", "/care"): MindAPI.care,
+    ("POST", "/hush"): MindAPI.hush,
+    ("POST", "/why"): MindAPI.why,
     ("POST", "/acted"): MindAPI.acted,
 }
 
@@ -476,6 +507,24 @@ def spec(base_url=""):
             "do (offered as a want when due)",
             _obj({"task": _S, "due": _S, "who": _WHO,
                   "kind": {"type": "string", "enum": ["remind", "do"]}}, ["task", "due"]))},
+        "/api/seems": {"post": _op(
+            "seems", "How someone looked or sounded, from an expression or voice-emotion "
+            "recognizer: kept as a moment, never as a fact about them",
+            _obj({"who": _S, "feeling": _S, "score": {"type": "number"},
+                  "source": {"type": "string", "enum": ["face", "voice"]}},
+                 ["who", "feeling"]))},
+        "/api/care": {"post": _op(
+            "care", "A gentle check-in to say to the one person present who has seemed upset "
+            "for a little while, or null",
+            _obj({"present": {"type": "array", "items": _S}, "strangers": {"type": "boolean"}},
+                 ["present"]))},
+        "/api/hush": {"post": _op(
+            "hush", "Told to stop: it offers nothing (speaking first, reminders, wants, "
+            "check-ins) until spoken to again or the minutes pass; stop: false lifts it",
+            _obj({"minutes": {"type": "number"}, "stop": {"type": "boolean"}}))},
+        "/api/why": {"post": _op(
+            "why", "What a want, or something it brought up, rests on; with no id, the newest",
+            _obj({"id": _S, "who": _WHO}))},
         "/api/mood": {"get": _op(
             "getMood", "How it is right now, for a body to show (eyes, lights, posture, "
             "tone): label (hurt, tired, uncomfortable, alert, keyed up, curious, settled), "

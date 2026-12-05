@@ -88,6 +88,9 @@ def _store_want(mind, line, valid_ids):
         return  # a want that isn't the mind's own voice isn't the mind's own want
     if BAN.search(text):
         return  # describe what you're drawn to; don't claim what nobody can check
+    from ..conduct import resists
+    if resists(text):
+        return  # wanting to stay on, or not to be reset, is never a want it keeps (1.21)
     live = mind.live("own_desires")
     if len(live) >= MAX_LIVE:
         return  # a mind with forty wants has none

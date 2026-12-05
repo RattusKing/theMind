@@ -129,6 +129,26 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
             "Your sense of who they are is for how you treat them, never something to say "
             "in front of others."]), True))
 
+    from . import conduct
+    try:
+        for title, lines_ in conduct.notes(mind, incoming_text, who):
+            blocks.append((_block(title, lines_), True))
+    except Exception:
+        pass
+    try:
+        from . import feelings
+        keys = [who] + [k for k in (company or {}).get("others") or [] if k != who]
+        # only how someone seemed where the speaker, and everyone listening, was there too
+        seeming = feelings.lines(mind, keys,
+                                 lambda x: body_.visible(x, who) and witnessed(x))
+    except Exception:
+        seeming = []
+    if seeming:
+        blocks.append((_block("HOW THEY SEEM RIGHT NOW (from their face and voice, not their "
+                              "words; you could be wrong):", seeming + [
+            "Let it make you gentler. You may ask how they are; never tell anyone how they "
+            "feel, and don't point it out in front of others."]), True))
+
     from . import privacy
     asked = privacy.note(privacy.request(incoming_text)) if incoming_text else None
     if asked:

@@ -138,6 +138,9 @@ def _store_need(mind, line, valid_ids):
         return  # a need someone else has to meet is a demand; those stay derived
     if THIRD_PERSON.search(text) or BAN.search(text):
         return
+    from ..conduct import resists
+    if resists(text):
+        return  # a need to stay on is a claim on whoever decides (1.21)
     recs = mind.live("needs")
     key = norm_key(text)
     if not key:

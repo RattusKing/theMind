@@ -64,6 +64,9 @@ jobs:
       - name: a day at home - where the keys are, a reminder, forget that, off the record, touch, a private room
         shell: bash
         run: ros2/home_check.sh
+      - name: an afternoon with an android - reading people, stop, never resisting, timing, where to look
+        shell: bash
+        run: ros2/android_check.sh
 
   ros2-humble:
     # The same on ROS 2 Humble (Ubuntu 22.04, Python 3.10), the long-term
@@ -93,6 +96,9 @@ jobs:
       - name: a day at home - where the keys are, a reminder, forget that, off the record, touch, a private room
         shell: bash
         run: ros2/home_check.sh
+      - name: an afternoon with an android - reading people, stop, never resisting, timing, where to look
+        shell: bash
+        run: ros2/android_check.sh
 
   physics:
     # Gazebo, headless and faster than real time: a robot drives from the

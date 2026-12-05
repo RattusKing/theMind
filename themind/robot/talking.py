@@ -92,6 +92,155 @@ def openai_chat(base_url, model, timeout=60.0):
     return chat
 
 
+def openai_chat_stream(base_url, model, timeout=60.0):
+    """Like `openai_chat`, streamed: `chat(messages, max_tokens)` yields the
+    reply's text as it arrives, so the robot can start speaking at the end of
+    its first sentence instead of waiting for the last."""
+    key = os.environ.get("THEMIND_MODEL_KEY") or os.environ.get("OPENAI_API_KEY")
+    url = base_url.rstrip("/") + "/chat/completions"
+
+    def chat(messages, max_tokens):
+        body = json.dumps({"model": model, "max_tokens": int(max_tokens), "stream": True,
+                           "messages": messages}).encode("utf-8")
+        headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
+        if key:
+            headers["Authorization"] = "Bearer " + key
+        req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            kind = resp.headers.get("Content-Type", "")
+            if "event-stream" not in kind:   # a server that ignored stream: one piece
+                data = json.loads(resp.read().decode("utf-8"))
+                yield data["choices"][0]["message"].get("content") or ""
+                return
+            for raw in resp:
+                line = raw.decode("utf-8", "replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if payload == "[DONE]":
+                    return
+                try:
+                    delta = json.loads(payload)["choices"][0].get("delta") or {}
+                except Exception:
+                    continue
+                if delta.get("content"):
+                    yield delta["content"]
+    return chat
+
+
+_SENTENCE_END = re.compile(r"(?<=[.!?])[\"')\]]*\s+(?=\S)")
+
+
+_ABBREV = re.compile(r"\b(?:Mr|Mrs|Ms|Dr|St|Prof|Sr|Jr|vs|etc|e\.g|i\.e|a\.m|p\.m|No)\.$", re.I)
+
+
+def sentences(pieces, min_chars=12):
+    """Text arriving in pieces, as whole sentences, each as soon as it ends."""
+    buf = ""
+    for piece in pieces:
+        buf += piece
+        start = min_chars
+        while True:
+            m = _SENTENCE_END.search(buf, start)
+            if not m:
+                break
+            head = buf[:m.start()].strip()
+            if _ABBREV.search(head):
+                start = m.end()   # "Dr. Lee" is one sentence
+                continue
+            yield head
+            buf, start = buf[m.end():], min_chars
+    if buf.strip():
+        yield buf.strip()
+
+
+class Turns:
+    """When to talk, and when not to: the timing a person has without
+    thinking about it.
+
+    - **Spoken to, or just overheard.** With one person in the room,
+      everything is said to it. With more, it answers when it is named, or
+      when the person it just spoke with goes on talking to it, and stays
+      out of what people say to each other.
+    - **Interrupted.** Someone speaking while it is still talking cuts it
+      off (`interrupt`): it stops, and listens.
+    - **Listening out loud.** While the one person it is talking with goes
+      on for a while, a small "mm-hm" now and then (`listening`), never
+      over itself and never to a conversation it isn't in.
+
+    `name` is the robot's own name (from the persona, "You are Pip, ..."
+    gives Pip). Times are in seconds."""
+
+    ACKS = ("Mm-hm.", "Mm.", "Yeah.", "Mm-hm.", "Right.")
+
+    def __init__(self, name=None, follow_seconds=15.0, words_per_second=2.5,
+                 ack_after=3.0, ack_every=5.0):
+        self.name = (name or "").strip() or None
+        self.follow_seconds = float(follow_seconds)
+        self.words_per_second = float(words_per_second)
+        self.ack_after = float(ack_after)
+        self.ack_every = float(ack_every)
+        self.until = None        # when what it is saying should be finished
+        self.spoke_to = None     # (who, t): whom it last answered or spoke to first
+        self.since = None        # someone has been talking since t (voice activity)
+        self.acked = None
+        self._acks = 0
+
+    @staticmethod
+    def name_from(persona):
+        m = re.search(r"\b(?i:you are|you're|your name is|i am|i'm)\s+([A-Z][\w'-]{1,30})\b",
+                      persona or "")
+        return m.group(1) if m else None
+
+    def speaking(self, text, t, who=None):
+        """It starts saying `text` (to `who`)."""
+        words = len(str(text or "").split())
+        self.until = float(t) + max(1.0, words / self.words_per_second) + 0.5
+        self.spoke_to = (who, float(t))
+
+    def is_speaking(self, t):
+        return self.until is not None and float(t) < self.until
+
+    def interrupt(self, t):
+        """Someone spoke while it was talking: True if it should stop now."""
+        if self.is_speaking(t):
+            self.until = None
+            return True
+        return False
+
+    def addressed(self, text, who=None, present=None, strangers=False, t=0.0):
+        """Is this said to it, or between other people?"""
+        others = [p for p in (present or []) if p and p != who]
+        if not others and not strangers:
+            return True   # just the two of them
+        if self.name and re.search(r"\b%s\b" % re.escape(self.name), str(text or ""), re.I):
+            return True
+        if any(re.search(r"\b%s\b" % re.escape(o), str(text or ""), re.I) for o in others):
+            return False   # "Ana, did you see the game?" is to Ana
+        last = self.spoke_to
+        return bool(last and last[0] == who and float(t) - last[1] <= self.follow_seconds)
+
+    def listening(self, active, t, alone=True):
+        """Voice activity from the microphone (someone is talking). Returns
+        a small acknowledgement to say now, or None."""
+        t = float(t)
+        if not active:
+            self.since = None
+            return None
+        if self.is_speaking(t):
+            self.since = None   # that is its own voice: count from when it stops
+            return None
+        if self.since is None:
+            self.since = t
+        if not alone or not self.spoke_to or t - self.spoke_to[1] > 60.0:
+            return None   # a crowd, or a conversation it isn't in
+        if t - self.since < self.ack_after or (self.acked and t - self.acked < self.ack_every):
+            return None
+        self.acked = t
+        self._acks += 1
+        return self.ACKS[self._acks % len(self.ACKS)]
+
+
 class Talk:
     """One robot's dialogue. `chat(messages, max_tokens) -> str` is your
     model; `persona` is who the robot is. It keeps the last `history_turns`
@@ -121,6 +270,40 @@ class Talk:
         if self.history_turns:
             self.history.setdefault(who, []).extend((t, role, text) for role, text in turns)
 
+    def _messages(self, heard, t):
+        who = heard.get("who") if isinstance(heard.get("who"), str) else None
+        said = str(heard["heard"]).strip()
+        try:
+            from ..privacy import request
+            if (request(said) or ("",))[0] in ("forget_last", "forget_about"):
+                self.history.pop(who, None)   # forgetting includes what was just said
+        except Exception:
+            pass
+        return who, said, ([{"role": "system", "content": self._system(heard.get("context") or "")}]
+                           + self._recent(who, t)
+                           + [{"role": "user", "content": said}])
+
+    def reply_stream(self, heard, t, chat_stream):
+        """Like `reply`, sentence by sentence as the model writes them, with
+        `chat_stream(messages, max_tokens)` yielding text (see
+        `openai_chat_stream`). Yields what to say; nothing if it was told to
+        stop. The whole reply is remembered once it is done."""
+        if not isinstance(heard, dict) or not str(heard.get("heard") or "").strip() \
+                or heard.get("stop"):
+            return
+        who, said, messages = self._messages(heard, t)
+        spoken = []
+        try:
+            for sentence in sentences(chat_stream(messages, self.max_tokens)):
+                text = for_voice(sentence)
+                if text:
+                    spoken.append(text)
+                    yield text
+        except Exception as e:   # the voice never breaks the robot
+            self.last_error = "%s: %s" % (type(e).__name__, e)
+        if spoken:
+            self._remember(who, t, ("user", said), ("assistant", " ".join(spoken)))
+
     def _say(self, messages):
         try:
             text = for_voice(self.chat(messages, self.max_tokens))
@@ -134,17 +317,9 @@ class Talk:
         {"who", "heard", "context"}. Returns the words to say, or None."""
         if not isinstance(heard, dict) or not str(heard.get("heard") or "").strip():
             return None
-        who = heard.get("who") if isinstance(heard.get("who"), str) else None
-        said = str(heard["heard"]).strip()
-        try:
-            from ..privacy import request
-            if (request(said) or ("",))[0] in ("forget_last", "forget_about"):
-                self.history.pop(who, None)   # forgetting includes what was just said
-        except Exception:
-            pass
-        messages = ([{"role": "system", "content": self._system(heard.get("context") or "")}]
-                    + self._recent(who, t)
-                    + [{"role": "user", "content": said}])
+        if heard.get("stop"):
+            return None   # told to stop: nothing to say
+        who, said, messages = self._messages(heard, t)
         text = self._say(messages)
         if text:
             self._remember(who, t, ("user", said), ("assistant", text))

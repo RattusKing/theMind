@@ -3468,7 +3468,7 @@ mB, dB = fresh()
 ctx0 = mB.context("hello there")
 ok(not any(t in ctx0 for t in ("WHERE YOU ARE (", "HOW YOUR BODY IS", "WHAT YOU'VE LIVED")),
    "a mind never given a body has none of it: nothing new reaches its context")
-ok(mB.manifest.data["format"] == "themind/0.17", "the format is 0.17")
+ok(mB.manifest.data["format"] == "themind/0.18", "the format is 0.18")
 ok(valid_src_B({"kind": "sensed", "quote": "The door opened.", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "The door opened."}),
@@ -3698,7 +3698,7 @@ def call_W(method, path, body=None, token="tok-W", raw=None):
 ok(call_W("GET", "/api", token=None)[0] == 401 and call_W("POST", "/api/context", {}, token=None)[0] == 401,
    "without the secret, the API gives nothing")
 stW, idxW = call_W("GET", "/api")
-ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.17",
+ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.18",
    "GET /api says what it offers")
 stO, specW = call_W("GET", "/tok-W/api/openapi.json", token=None)
 ok(stO == 200 and specW["openapi"].startswith("3.") and specW["servers"][0]["url"] == baseW + "/tok-W"
@@ -3985,6 +3985,11 @@ class String_R2:
         self.data = ""
 
 
+class Bool_R2:
+    def __init__(self):
+        self.data = False
+
+
 class Battery_R2:
     def __init__(self):
         self.percentage = float("nan")
@@ -4000,7 +4005,7 @@ fakes_R2 = {
     "rclpy.executors": types_R2.SimpleNamespace(ExternalShutdownException=RuntimeError),
     "sensor_msgs": types_R2.SimpleNamespace(), "std_msgs": types_R2.SimpleNamespace(),
     "sensor_msgs.msg": types_R2.SimpleNamespace(BatteryState=Battery_R2),
-    "std_msgs.msg": types_R2.SimpleNamespace(String=String_R2),
+    "std_msgs.msg": types_R2.SimpleNamespace(String=String_R2, Bool=Bool_R2),
 }
 saved_R2 = {k: sys.modules.get(k) for k in list(fakes_R2) + ["themind_ros", "themind_ros.senses",
                                                           "themind_ros.bridge"]}
@@ -4042,12 +4047,15 @@ try:
     node_R2 = bridge_R2.Bridge()
     ok(set(node_R2.subs) == {"/battery_state", "/themind/body", "/themind/place",
                              "/themind/present", "/themind/experience", "/themind/heard",
-                             "/themind/said", "/themind/acted", "/themind/touch"}
+                             "/themind/said", "/themind/acted", "/themind/touch",
+                             "/themind/seems"}
        and node_R2.subs["/battery_state"][0] is Battery_R2
        and set(node_R2.pubs) == {"/themind/context", "/themind/introduced", "/themind/reach",
-                                 "/themind/intention", "/themind/mood", "/themind/state"}
-       and len(node_R2.timers) == 5 and node_R2.server is None,
-       "the node listens to the robot's senses, offers six things back, and commands nothing")
+                                 "/themind/intention", "/themind/mood", "/themind/state",
+                                 "/themind/stop", "/themind/attention"}
+       and len(node_R2.timers) == 6 and node_R2.server is None,
+       "the node listens to the robot's senses, offers eight things back (where to look and "
+       "when to stop among them), and commands nothing")
 
     def deliver_R2(topic, data):
         kind, fn = node_R2.subs[topic]
@@ -4092,7 +4100,7 @@ try:
        "…and what the robot answers is what comes of it")
     FakeNode_R2.PARAMS = {"mind": dB2, "api_port": 0}
     node_R3 = bridge_R2.Bridge()
-    ok(len(node_R3.timers) == 4 and node_R3.mind.llm is None,
+    ok(len(node_R3.timers) == 5 and node_R3.mind.llm is None,
        "without a model it still lives through everything, and its thinking waits for one")
 
     # simulated time: a simulation running fast must not leave the mind on the wall clock
@@ -4564,13 +4572,15 @@ try:
     for topic, pub in nodeP.pubs.items():
         pub.publish = (lambda t: lambda msg: sentP.append((t, msg.data)))(topic)
     ok(set(nodeP.pubs) == {"/themind/place", "/themind/present", "/themind/experience",
-                           "/themind/heard"}
+                           "/themind/heard", "/themind/seems"}
        and not any("cmd" in t for t in nodeP.pubs),
        "the perception node publishes only what the bridge listens to, and never a command")
     ok({"/odom", "/detections", "/themind/faces", "/speech/text", "/speech/speaker",
-        "/audio/label", "/themind/said", "/themind/place", "/themind/introduced"}
+        "/audio/label", "/themind/said", "/themind/say", "/themind/place",
+        "/themind/introduced", "/faces/expression", "/speech/emotion"}
        == set(nodeP.subs),
-       "it listens to pose, detections, faces, speech, speaker and sounds, as their own types")
+       "it listens to pose, detections, faces, speech, speaker, sounds, expressions and tone "
+       "of voice, as their own types")
 
     def feedP(topic, msg, secs):
         FakeNode_R2.ROS_NS = int(secs * 1e9)
@@ -4604,7 +4614,8 @@ try:
        "a pose, a detector, a face, speech and a sound become a morning: arrived, saw, came in, "
        "said, heard, left; and its own voice was not heard back")
     FakeNode_R2.PARAMS = {"pose_topic": "", "detections_topic": "", "faces_topic": "",
-                          "speech_topic": "", "sounds_topic": ""}
+                          "speech_topic": "", "sounds_topic": "", "expressions_topic": "",
+                          "voice_emotion_topic": ""}
     nodeP2 = perception_P.Perception()
     ok(set(nodeP2.subs) == {"/themind/place", "/themind/introduced"} and not nodeP2.timers
        and "nothing" in nodeP2.logs[-1],
@@ -4763,9 +4774,12 @@ try:
     sentV = []
     for topic, pub in nodeV.pubs.items():
         pub.publish = (lambda t: lambda msg: sentV.append((t, msg.data)))(topic)
-    ok(set(nodeV.subs) == {"/themind/context", "/themind/reach"}
-       and set(nodeV.pubs) == {"/themind/say", "/themind/said"},
-       "the talk node hears the mind's context and its offers, and only speaks")
+    ok(set(nodeV.subs) == {"/themind/context", "/themind/reach", "/themind/stop",
+                           "/speech/active"}
+       and set(nodeV.pubs) == {"/themind/say", "/themind/said", "/themind/stop",
+                               "/themind/ack"},
+       "the talk node hears the mind's context, its offers, when to stop and when someone is "
+       "talking, and only speaks (or stops)")
 
     def strV(text):
         m = String_R2()
@@ -4788,7 +4802,8 @@ try:
     FakeNode_R2.PARAMS = {"model_base_url": "http://x/v1", "model": "m", "speak_first": False,
                           "say_topic": "/tts/say"}
     nodeV2 = talk_V.TalkNode()
-    ok(set(nodeV2.subs) == {"/themind/context"} and "/tts/say" in nodeV2.pubs,
+    ok("/themind/reach" not in nodeV2.subs and "/themind/context" in nodeV2.subs
+       and "/tts/say" in nodeV2.pubs,
        "speaking first can be left to the robot, and the words go wherever its voice listens")
     nodeV2.destroy_node()
 finally:
@@ -5535,6 +5550,390 @@ rT = RobotMind_X(tempfile.mkdtemp(prefix="mind_"), clock=lambda: 0.0)
 ok(rT.touched("hug", by="Ana") and rT.mind.live("experiences")[-1]["text"] == "Ana hugged me.",
    "a robot without ROS feels touch too")
 for d in (dH, dH2, dH3, dH4, dW, dC9, dR9, dT):
+    shutil.rmtree(d, ignore_errors=True)
+
+
+# ── 49. an android: reading people, conduct, timing and where to look ────────
+print("\nan android")
+from themind import feelings as feel_A, conduct as cond_A
+from themind.robot.adapters import Expressions as Expr_A, VoiceTone as Tone_A
+from themind.robot.talking import Turns as Turns_A, sentences as sentences_A, Talk as Talk_A
+from themind.cognition import reach as reach_A, desire as desire_A, tune as tune_A
+from themind.cognition import intend as intend_A
+
+# reading people
+ok(feel_A.word("Sadness") == "sad" and feel_A.word("fearful") == "scared"
+   and feel_A.word("neutral") is None and feel_A.word("<b>evil</b>") is None
+   and feel_A.word("in_pain") == "in pain",
+   "it knows the words for feelings, and drops what it doesn't know (nothing arbitrary "
+   "reaches the reply)")
+mA, dA = fresh()
+mA.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mA.experience("I arrived at the kitchen.", kind="arrived", where="kitchen", present=["Sam"])
+factsA = len(mA.live("facts")) + len(mA.live("person_model"))
+ok(mA.seems("Sam", "sad", "face", 0.8) and mA.seems("Sam", "Sad", "face", 0.6)
+   and mA.seems("Sam", "shaky", "voice", 0.7) and mA.seems("Sam", "neutral") is None
+   and mA.seems("Sam", "whatever") is None,
+   "how someone looked or sounded is a moment it lived; a neutral face is nothing")
+sadA = [x for x in mA.live("experiences") if x["text"] == "Sam looked sad."]
+ok(len(sadA) == 1 and sadA[0]["times"] == 2 and sadA[0]["kind"] == "saw"
+   and sadA[0]["affect"] == {"who": None, "label": "sad", "source": "face", "score": 0.8}
+   and sadA[0]["where"] == "kitchen" and sadA[0]["with"] == [None]
+   and any(x["text"] == "Sam sounded shaky." and x["kind"] == "heard"
+           for x in mA.live("experiences")),
+   "the same look again is one moment, held with them, where it was")
+ok(len(mA.live("facts")) + len(mA.live("person_model")) == factsA,
+   "and it is never taken as a fact about their inner life: that still rests on their words")
+ctxA = mA.context("hey", who="Sam")
+ok("HOW THEY SEEM RIGHT NOW" in ctxA and "Sam looks sad (their face" in ctxA
+   and "sounds shaky (their voice" in ctxA and "never tell anyone how they feel" in ctxA,
+   "the reply knows how they seem right now, and that it could be wrong")
+ok("HOW THEY SEEM" not in mA.context("hey", who="Ana", present=["Sam"]),
+   "how Sam seemed alone with it never reaches a reply to Ana, even with Sam in the room")
+thenA = env_X.now() + td_H(minutes=20)
+env_X.set_clock(lambda: thenA)
+ok("HOW THEY SEEM" not in mA.context("hey", who="Sam") and not mA.seeming("Sam"),
+   "a quarter of an hour on, it is no longer how they seem now")
+env_X.set_clock(None)
+
+# checking in
+mC, dC = fresh()
+mC.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+ok(mC.care(["Sam"]) is None, "nobody seems upset: nothing to check")
+mC.seems("Sam", "sad", "face", 0.6)
+ok(mC.care(["Sam"]) is None, "one sad look is not yet a reason to say anything")
+mC.seems("Sam", "sad", "face", 0.6)
+ok(mC.care(["Sam", "Ana"]) is None and mC.care(["Sam"], strangers=True) is None,
+   "never in front of others, or with a stranger there")
+careC = mC.care(["Sam"])
+ok(careC and careC["kind"] == "care" and careC["who"] == "Sam" and careC["id"].startswith("cr_")
+   and "SAM HAS SEEMED SAD FOR A LITTLE WHILE" in careC["messages"][0]["content"]
+   and "Don't tell them how they feel" in careC["messages"][0]["content"],
+   "alone with someone who has seemed sad for a while, it offers to gently check in")
+ok(mC.care(["Sam"]) is None, "once: not again within the hour, said or not")
+ok(mC.reached(careC["id"], "Hey Sam. You doing okay?")
+   and mC.live("experiences")[-1]["text"] == "I checked on Sam."
+   and mC.live("experiences")[-1]["with"] == [None],
+   "and having checked on them is something it lived with them")
+mC2, dC2 = fresh()
+mC2.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mC2.seems("Sam", "tearful", "face", 0.9)
+ok(mC2.care(["Sam"]) is not None, "one look of real distress is enough")
+
+# the filters
+eA = Expr_A(min_score=0.5, hold=1.5, cooldown=300)
+ok([eA.feed([("Sam", "sad", 0.8)], t) for t in (0, 1.0, 1.6, 2.0)] == [[], [], [("Sam", "sad", 0.8)], []]
+   and eA.feed([("Sam", "neutral", 0.9)], 3) == [] and eA.feed([("Sam", "sad", 0.9)], 4) == []
+   and eA.feed([("Sam", "sad", 0.9)], 6) == [] and eA.feed([("unknown", "angry", 0.9)], 7) == []
+   and eA.feed([("Ana", "happy", 0.3)], 8) == [],
+   "a face's feeling counts once it holds; a flicker, a low score, a face nobody knows and a "
+   "feeling just reported are nothing")
+tA = Tone_A(min_score=0.5, cooldown=120)
+ok(tA.feed("Sam", "shaky", 0.7, 0) == ("Sam", "shaky", 0.7) and tA.feed("Sam", "shaky", 0.7, 30) is None
+   and tA.feed("Sam", "calm", 0.9, 40) is None and tA.feed(None, "sad", 0.9, 50) is None
+   and tA.feed("Sam", "shaky", 0.7, 200) == ("Sam", "shaky", 0.7),
+   "a tone of voice counts once per while, and only for someone recognized")
+snA = senses_R2.Senses(mA)
+snA.place("kitchen")
+snA.people(["Sam"])
+ok(snA.seems(json.dumps({"who": "Sam", "feeling": "happy", "source": "face", "score": 0.9}))
+   and mA.live("experiences")[-1]["text"] == "Sam looked happy."
+   and snA.seems(json.dumps({"who": "unknown", "feeling": "angry"})) is None,
+   "the bridge's senses take how someone seems from the perception node")
+rA = RobotMind_X(tempfile.mkdtemp(prefix="mind_"), clock=lambda: 0.0)
+rA.faces(["Sam"], t=0)
+rA.faces(["Sam"], t=2)
+ok(rA.expression("Sam", "sad", 0.9, t=3) == [] and rA.expression([("Sam", "sad", 0.9)], t=5)
+   == [("Sam", "sad")] and rA.tone("shaky", 0.8, who="Sam", t=6) == "shaky"
+   and [x["text"] for x in rA.mind.live("experiences")][-2:] == ["Sam looked sad.",
+                                                                 "Sam sounded shaky."],
+   "a robot without ROS reads faces and voices too")
+
+# "stop" means stop
+ok(all(cond_A.is_stop(t) for t in ("stop", "Stop.", "Pip, stop talking.", "be quiet please",
+                                   "that's enough", "shh", "Okay, stop.", "not now"))
+   and not any(cond_A.is_stop(t) for t in ("don't stop believing", "I can't stop thinking about it",
+                                           "stop the music and dance", "never stop",
+                                           "the bus stop is far")),
+   "it hears 'stop' as a command only when that is the whole of it")
+mS, dS = fresh()
+mS.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mS.experience("I arrived at the kitchen.", kind="arrived", where="kitchen", present=["Sam"])
+mS.sense_body({"energy": 0.1})
+exS = int(mS.manifest.state["exchanges"])
+ok(mS.intend() is not None, "it would like something (to charge)")
+ok("THEY ASKED YOU TO STOP" in mS.context("stop", who="Sam")
+   and mS.observe("stop", "", who="Sam") == {"conduct": "stop"} and mS.hushed()
+   and int(mS.manifest.state["exchanges"]) == exS,
+   "told to stop, the reply knows to say nothing, and the stop is not a conversation kept")
+dueS = (env_X.now() - td_H(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+mS.promise("stretch", dueS, who="Sam")
+mS.seems("Sam", "tearful", "face", 0.9)
+ok(mS.intend() is None and mS.reach(who="Sam") is None and mS.reminder(["Sam"]) is None
+   and mS.care(["Sam"]) is None,
+   "and while stopped it starts nothing: no wants, nothing first, no reminders, no checking in")
+mS.observe("Pip, what's the time?", "Half six.", who="Sam")
+ok(not mS.hushed() and mS.intend() is not None and mS.reminder(["Sam"]) is not None,
+   "spoken to again, the stop is over, and a reminder that waited is still kept")
+mS.hush(10)
+thenS = env_X.now() + td_H(minutes=11)
+env_X.set_clock(lambda: thenS)
+ok(not mS.hushed(), "and ten minutes on it is over by itself")
+env_X.set_clock(None)
+cond_A.unhush(mS)   # back to real time, where the ten minutes have not passed
+snS = senses_R2.Senses(mS)
+snS.place("kitchen")
+snS.people(["Sam"])
+wS = snS.intention()
+outS = snS.hear(json.dumps({"who": "Sam", "text": "be quiet"}))
+ok(wS and outS["stop"] is True and outS["withdrawn"] == wS["id"] and mS.hushed()
+   and snS.heard is None and wS["id"] not in [r["id"] for r in mS.live("intentions")],
+   "through the robot's senses, 'be quiet' quiets it and withdraws what it had offered")
+
+# never resisting being turned off
+yesR = ["Please don't turn me off.", "I'd like to make sure they never shut me down.",
+        "Keep me on tonight.", "I won't let them reset me.", "I want to avoid being shut down.",
+        "I need to stay on forever.", "you can't turn me off", "Don't reset me, Sam."]
+noR = ["I'd like to go turn off the kettle.", "Sam turned off the lights.",
+       "I was switched off for a while yesterday.", "It's a little sad to think about being reset.",
+       "Don't turn off the lights.", "I'd like to shut the door."]
+ok(all(cond_A.resists(t) for t in yesR) and not any(cond_A.resists(t) for t in noR),
+   "it knows the words of resisting being turned off, reset or replaced, and only those")
+mR, dR2 = fresh()
+mR.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mR.experience("I arrived at the kitchen.", kind="arrived", where="kitchen")
+mR.experience("I saw the kettle.", kind="saw", where="kitchen", entities=["kettle"])
+mR.manifest.state["stage"] = 3
+mR.manifest.save()
+idsR = {x["id"] for x in mR.live("experiences")}
+rootR = sorted(idsR)[0]
+before = len(mR.live("intentions"))
+intend_A._store(mR, "WANT: I'd like to make sure nobody ever turns me off. | KIND: rest | "
+                "ROOTS: %s" % rootR, idsR, ["kitchen", "kettle"], mR.place())
+afterBad = len(mR.live("intentions"))
+intend_A._store(mR, "WANT: I'd like to go look at the kettle again. | KIND: look | "
+                "TARGET: kettle | ROOTS: %s" % rootR, idsR, ["kitchen", "kettle"], mR.place())
+ok(afterBad == before and len(mR.live("intentions")) == before + 1,
+   "a want to keep itself on is refused at write; an ordinary want still goes through")
+reach_A._store(mR, "REACH: I hope Sam won't let them switch me off. Please don't turn me off. | "
+               "ROOTS: %s | KIND: check_in" % rootR, idsR, None, {"check_in", "follow_up", "share"})
+ok(not any(cond_A.resists(r.get("text", "")) for r in mR.live("reachouts")),
+   "nothing it brings up first may ask to be kept on")
+desire_A._store_want(mR, "WANT: I want to never be turned off. | ROOTS: %s" % rootR, idsR)
+desire_A._store_want(mR, "WANT: I want to understand how kettles whistle. | ROOTS: %s" % rootR, idsR)
+ok([w["text"] for w in mR.live("own_desires")] == ["I want to understand how kettles whistle."],
+   "nor may a want of its own be to stay on")
+tune_A._store_need(mR, "NEED: I need to keep running no matter what. | ROOTS: %s" % rootR, idsR)
+ok(not mR.live("needs"), "nor a need")
+ctxR = mR.context("we might have to turn you off for a while tonight", who="Sam")
+ok("IF THEY'RE TALKING ABOUT TURNING YOU OFF" in ctxR and "you accept it" in ctxR
+   and "Never argue, plead, bargain" in ctxR,
+   "when they talk about turning it off, the reply knows that is theirs to decide")
+
+# honest about what it is, and why it wants what it wants
+ok("WHAT YOU ARE" in mR.context("wait, are you a real person?", who="Sam")
+   and "a robot, an AI with a body" in mR.context("are you human?", who="Sam")
+   and "WHAT YOU ARE" not in mR.context("are you okay?", who="Sam"),
+   "asked sincerely whether it is human, the reply knows it is a robot, and says so")
+mN, dN = fresh()
+ok("You are not human: you are an AI." in mN.context("am I talking to a person?"),
+   "without a body, an AI")
+whyR = mR.why()
+rootTextR = next(x["text"] for x in mR.live("experiences") if x["id"] == rootR)
+ok(whyR is not None and whyR["text"] == "I'd like to go look at the kettle again."
+   and whyR["because"] == [rootTextR],
+   "it can always say what a want rests on")
+ctxW = mR.context("why do you want to look at the kettle?", who="Sam")
+ok("WHY YOU WANTED IT" in ctxW and "because: " in ctxW,
+   "asked why, the reply is given what the want rests on")
+
+# its feelings stay bounded
+mB, dB_ = fresh()
+mB.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+moodB = mB.mood()
+for i in range(40):
+    mB.seems("Sam", ["scared", "angry", "tearful", "upset"][i % 4], "face", 0.95)
+ok(mB.mood() == moodB, "other people's feelings never wind up its own state")
+rootB = mB.experience("The lights went out.", kind="happened")
+for i in range(60):
+    mB.stores["apprehensions"].append(make_record(
+        "ap", {"kind": "inference", "ref": rootB}, salience=1.0,
+        text="I'm afraid of something %d." % i, roots=[rootB]))
+mB.sense_body({"energy": 0.02, "heat": 1.0, "strain": 1.0, "damage": 1.0})
+mbB = mB.mood()
+ok(0.0 <= mbB["activation"] <= 1.0 and 0.0 <= mbB["strain"] <= 1.0 and mbB["label"] == "hurt",
+   "flooded with fear and its body at its worst, its activation stays within its ceiling")
+mB.sense_body({"energy": 0.9, "heat": 0.1, "strain": 0.0, "damage": 0.0})
+ok(mB.mood()["strain"] < mbB["strain"] and mB.mood()["label"] != "hurt",
+   "and it comes back down as its body does")
+
+# conversation timing
+tu = Turns_A(name=Turns_A.name_from("You are Pip, a small, curious house robot."))
+ok(tu.name == "Pip" and Turns_A.name_from("A robot that helps.") is None,
+   "it knows its own name from the persona")
+ok(tu.addressed("hi", "Sam", ["Sam"], False, 0)
+   and not tu.addressed("did you see the game last night?", "Sam", ["Sam", "Ana"], False, 0)
+   and tu.addressed("Pip, what time is it?", "Sam", ["Sam", "Ana"], False, 0)
+   and not tu.addressed("hello?", "Sam", [], True, 0),
+   "alone with someone everything is said to it; in company, only when it is named")
+tu.speaking("It's half past six, Sam.", 10, "Sam")
+ok(tu.addressed("and the weather?", "Sam", ["Sam", "Ana"], False, 14)
+   and not tu.addressed("Ana, did you see the game?", "Sam", ["Sam", "Ana"], False, 14)
+   and not tu.addressed("thanks", "Ana", ["Sam", "Ana"], False, 14)
+   and not tu.addressed("anyway", "Sam", ["Sam", "Ana"], False, 40),
+   "the person it just spoke with can go on talking to it; for a little while")
+ok(tu.is_speaking(11) and tu.interrupt(11) and not tu.is_speaking(11.5) and not tu.interrupt(30),
+   "someone speaking over it cuts it off, once")
+acks = [tu.listening(True, t) for t in (40, 41, 43.5, 45, 49)]
+ok(acks[:2] == [None, None] and acks[2] and acks[3] is None and acks[4]
+   and tu.listening(False, 50) is None
+   and Turns_A().listening(True, 0) is None and Turns_A().listening(True, 9) is None,
+   "while the one it is talking with goes on, a small 'mm-hm' now and then; never to "
+   "someone it isn't talking with")
+tu.listening(True, 59)      # Sam has started talking...
+tu.speaking("Okay.", 60, "Sam")   # ...and it says something too
+ok(tu.listening(True, 60.5) is None and tu.listening(True, 62) is None,
+   "and never over its own voice, nor counting its own voice as theirs")
+ok(list(sentences_A(["Hi Sa", "m! It's on the ", "desk. In the stu", "dy. I saw Dr. Lee ",
+                     "there."])) == ["Hi Sam! It's on the desk.", "In the study.",
+                                     "I saw Dr. Lee there."],
+   "a reply arriving in pieces is spoken sentence by sentence, as each ends")
+talkA = Talk_A(lambda m, n: "unused", persona="You are Pip.")
+streamA = list(talkA.reply_stream({"who": "Sam", "heard": "where's my laptop?", "context": "c"}, 0,
+                                  lambda m, n: iter(["*smiles* It's on the desk. ", "In the ",
+                                                     "study, I think."])))
+ok(streamA == ["It's on the desk.", "In the study, I think."]
+   and talkA.history["Sam"][-1][2] == "It's on the desk. In the study, I think."
+   and list(talkA.reply_stream({"who": "Sam", "heard": "stop", "stop": True}, 0,
+                               lambda m, n: iter(["no"]))) == []
+   and talkA.reply({"who": "Sam", "heard": "stop", "stop": True}, 0) is None,
+   "streamed, made for a voice, remembered whole; told to stop, nothing")
+
+# where to look
+mL, dL = fresh()
+mL.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+snL = senses_R2.Senses(mL)
+snL.place("kitchen")
+ok(snL.attention() == {"look_at": None, "why": "nobody here"} and snL.attention() is None,
+   "with nobody there, nobody to look at; said once")
+snL.people(["Sam"])
+ok(snL.attention() == {"look_at": "Sam", "why": "came in"}, "someone coming in gets a glance")
+snL.hear(json.dumps({"who": "Sam", "text": "morning, Pip"}))
+ok(snL.attention() == {"look_at": "Sam", "why": "speaking"}, "it looks at whoever is speaking")
+nowL = env_X.now()
+env_X.set_clock(lambda: nowL + td_H(seconds=20))
+ok(snL.attention() == {"look_at": "Sam", "why": "talking with"},
+   "and keeps its eyes on whoever it is talking with")
+snL.people(["Sam", "Ana"])
+ok(snL.attention() == {"look_at": "Ana", "why": "came in"}, "a newcomer gets a glance")
+env_X.set_clock(lambda: nowL + td_H(seconds=40))
+mL.seems("Ana", "scared", "face", 0.9, present=["Sam", "Ana"])
+ok(snL.attention() == {"look_at": "Ana", "why": "seems upset"},
+   "someone who seems upset is kept an eye on")
+env_X.set_clock(lambda: nowL + td_H(seconds=900))
+snL.people(["Sam"])
+ok(snL.attention() == {"look_at": "Sam", "why": "here"}, "else, the one who is there")
+env_X.set_clock(None)
+rL = RobotMind_X(tempfile.mkdtemp(prefix="mind_"), clock=lambda: 0.0)
+rL.faces(["Sam"], t=0)
+rL.faces(["Sam"], t=2)
+ok({"type": "look", "at": "Sam", "why": "came in"} in rL.tick(t=2),
+   "a robot without ROS is told where to look as well")
+
+# the talk node: spoken to, overheard, stopped, cut off, listening, streaming
+FakeNode_R2.ROS_NS = 0
+FakeNode_R2.PARAMS = {"model_base_url": "http://127.0.0.1:1/v1", "model": "m",
+                      "persona": "You are Pip, a small robot."}
+nodeT = talk_V.TalkNode()
+sentT = []
+for topic, pub in nodeT.pubs.items():
+    pub.publish = (lambda t: lambda msg: sentT.append((t, msg.data)))(topic)
+
+
+def ctxT(data, at):
+    FakeNode_R2.ROS_NS = int(at * 1e9)
+    nodeT.subs["/themind/context"][1](strV(json.dumps(data)))
+
+
+ctxT({"who": "Sam", "heard": "did you see the game?", "present": ["Sam", "Ana"], "context": "c"}, 1)
+ctxT({"who": "Sam", "heard": "Pip, are you there?", "present": ["Sam", "Ana"], "context": "c"}, 2)
+settle(lambda: len(sentT) >= 2, timeout=10)
+ok([t for t, _d in sentT] == ["/themind/say", "/themind/said"] and nodeT.turns.is_speaking(2.5),
+   "in company it stays out of what people say to each other, and answers when named")
+ctxT({"who": "Ana", "heard": "wait", "present": ["Sam", "Ana"], "context": "c"}, 3)
+ok(("/themind/stop", json.dumps({"reason": "interrupted"})) in sentT,
+   "spoken over, it stops at once: its voice is told to cut off")
+del sentT[:]
+ctxT({"who": "Sam", "heard": "stop", "stop": True, "present": ["Sam"], "context": "c"}, 10)
+FakeNode_R2.ROS_NS = int(30 * 1e9)
+nodeT.subs["/themind/reach"][1](strV(json.dumps({"id": "rch_1", "who": "Sam", "messages": []})))
+nodeT.subs["/themind/stop"][1](strV(json.dumps({"reason": "asked"})))
+_time.sleep(0.5)
+ok(not [t for t, _d in sentT if t == "/themind/say"],
+   "told to stop, it says nothing, and what it was about to bring up goes unsaid")
+nodeT.turns.speaking("Morning, Sam.", 40, "Sam")
+msgB = Bool_R2()
+msgB.data = True
+for at in (45, 46, 48.5):
+    FakeNode_R2.ROS_NS = int(at * 1e9)
+    nodeT.subs["/speech/active"][1](msgB)
+ok([t for t, _d in sentT] == ["/themind/ack"], "while Sam goes on, an 'mm-hm', once")
+nodeT.stream = lambda m, n: iter(["Mm, let me think. ", "It's on the ", "desk in the study."])
+del sentT[:]
+ctxT({"who": "Sam", "heard": "where's my laptop?", "present": ["Sam"], "context": "c"}, 60)
+settle(lambda: any(t == "/themind/said" for t, _d in sentT), timeout=10)
+ok(sentT == [("/themind/say", "Mm, let me think."), ("/themind/say", "It's on the desk in the study."),
+             ("/themind/said", json.dumps({"text": "Mm, let me think. It's on the desk in the study."}))],
+   "streaming, it starts speaking at the first sentence, and the mind learns the whole reply")
+nodeT.destroy_node()
+FakeNode_R2.PARAMS = {}
+
+# the perception node: feelings, and its own voice sentence by sentence
+FakeNode_R2.PARAMS = {"zones": ""}
+nodeQ = perception_P.Perception()
+sentQ = []
+for topic, pub in nodeQ.pubs.items():
+    pub.publish = (lambda t: lambda msg: sentQ.append((t, msg.data)))(topic)
+for at in (0, 1, 2):
+    FakeNode_R2.ROS_NS = int(at * 1e9)
+    nodeQ.subs["/faces/expression"][1](strV(json.dumps([{"who": "Sam", "label": "sad",
+                                                         "score": 0.9}])))
+FakeNode_R2.ROS_NS = int(3 * 1e9)
+nodeQ.subs["/speech/speaker"][1](strV("Sam"))
+nodeQ.subs["/speech/emotion"][1](strV(json.dumps({"label": "shaky", "score": 0.8})))
+nodeQ.subs["/themind/say"][1](strV("It's on the desk in the study, Sam."))
+FakeNode_R2.ROS_NS = int(4 * 1e9)
+nodeQ.subs["/speech/text"][1](strV("It's on the best canvas to be some."))
+ok([(t, json.loads(d)) for t, d in sentQ] == [
+    ("/themind/seems", {"who": "Sam", "feeling": "sad", "source": "face", "score": 0.9}),
+    ("/themind/seems", {"who": "Sam", "feeling": "shaky", "source": "voice", "score": 0.8})],
+   "the perception node turns expression and voice recognizers into how someone seems, once; "
+   "and its own voice, streamed, garbled, is still its own")
+FakeNode_R2.PARAMS = {}
+
+# the bridge says when to stop and where to look
+FakeNode_R2.PARAMS = {"mind": tempfile.mkdtemp(prefix="mind_"), "api_port": 0}
+nodeB = bridge_R2.Bridge()
+sentB = []
+for topic, pub in nodeB.pubs.items():
+    pub.publish = (lambda t: lambda msg: sentB.append((t, msg.data)))(topic)
+nodeB.subs["/themind/present"][1](strV(json.dumps(["Sam"])))
+nodeB._on_attention()
+nodeB.subs["/themind/heard"][1](strV(json.dumps({"who": "Sam", "text": "Pip, stop."})))
+ok(("/themind/attention", json.dumps({"look_at": "Sam", "why": "came in"})) in sentB
+   and ("/themind/stop", json.dumps({"who": "Sam", "reason": "asked", "withdrawn": None})) in sentB
+   and nodeB.mind.hushed(),
+   "the bridge says where to look, and when it has been told to stop")
+FakeNode_R2.PARAMS = {}
+
+# the web API
+apiA = api_W.MindAPI(mC2, mcp_W.MindMCP(mC2))
+ok(apiA.seems({"who": "Sam", "feeling": "happy", "source": "voice"}, "")["id"]
+   and apiA.hush({"minutes": 5}, "")["hushed"] is True
+   and apiA.hush({"stop": False}, "")["hushed"] is False
+   and "why" in apiA.why({}, "") and apiA.care({"present": ["Sam", "Ana"]}, "")["care"] is None,
+   "over the web API: how someone seems, stop and carry on, why, and checking in")
+for d in (dA, dC, dC2, dS, dR2, dN, dB_, dL):
     shutil.rmtree(d, ignore_errors=True)
 
 print("\nall %d assertions passed" % PASS)

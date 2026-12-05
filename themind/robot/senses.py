@@ -22,6 +22,11 @@ from ..envelope import now as _clock_now
 from .adapters import introduction, Touch, LIFT, SET_DOWN, UNKNOWN_NAMES
 
 
+def _parse(t, default):
+    from ..envelope import parse_iso
+    return parse_iso(t) or default
+
+
 def _names(value):
     """A list of names from a JSON list, a comma-separated string, or a list."""
     if isinstance(value, str):
@@ -86,6 +91,9 @@ class Senses:
         self.met = {}            # name -> when it just met them (their face may lag)
         self.lifted = False      # picked up, and not yet put down
         self.touch = Touch()
+        self.came = {}           # name -> when they came in (to glance at them)
+        self.speaking = None     # (who, when): the last person heard speaking
+        self.attended = None     # where it last said to look
         self.heard = None      # (who, text, present): said to it, waiting for its reply
         self.offered = None    # the reach-out last offered, by id
         self.wanted = None     # the intention last offered
@@ -155,6 +163,10 @@ class Senses:
             return []
         came = [n for n in names if n not in self.present]
         went = [n for n in self.present if n not in names]
+        for n in came:
+            self.came[n] = _clock_now()
+        for n in went:
+            self.came.pop(n, None)
         before, was_strangers = list(self.present), self.strangers
         self.present, self.strangers = names, strangers
         just_met = [n for n in came if self._met_lately(n)]
@@ -235,6 +247,67 @@ class Senses:
                                     present=present or None, source=self._source(topic),
                                     intensity=intensity)
 
+    # ── how people seem ──────────────────────────────────────────────────────
+    def seems(self, text, topic="/themind/seems"):
+        """How someone looked or sounded, from the perception node's
+        expression or voice-emotion filters: {"who", "feeling", "source":
+        "face"|"voice", "score"}. A moment, held with whoever was there."""
+        data = _payload(text)
+        if not data:
+            return None
+        who = data.get("who") or data.get("name")
+        feeling = data.get("feeling") or data.get("label")
+        if not isinstance(who, str) or not who.strip() or who.strip().lower() in UNKNOWN_NAMES:
+            return None
+        return self.mind.seems(who.strip(), feeling, data.get("source") or "face",
+                               data.get("score"), present=self.present or None,
+                               where=self.where)
+
+    # ── where to look ────────────────────────────────────────────────────────
+    def attention(self, now=None):
+        """Who it would look at now, and why, when that has changed:
+        {"look_at": name | "someone" | None, "why"}. Whoever is speaking;
+        else someone who just came in; else someone who seems upset; else
+        whoever it has been talking with; else the one person there. Its
+        head and eyes are the robot's to move."""
+        now = now or _clock_now()
+        target = None
+        sp = self.speaking
+        if sp and (now - sp[1]).total_seconds() <= 4.0:
+            who = sp[0]
+            if who and (who in self.present or not self.present):
+                target = (who, "speaking")
+            elif who is None and self.strangers and not self.present:
+                target = ("someone", "speaking")
+            elif who is None and len(self.present) == 1:
+                target = (self.present[0], "speaking")
+        if target is None:
+            fresh = [n for n, t in self.came.items()
+                     if n in self.present and (now - t).total_seconds() <= 6.0]
+            if fresh:
+                target = (fresh[-1], "came in")
+        if target is None:
+            from ..feelings import DISTRESS
+            for n in self.present:
+                rows = self.mind.seeming(n)
+                if rows and rows[0]["label"] in DISTRESS and \
+                        (now - _parse(rows[0]["t"], now)).total_seconds() <= 300:
+                    target = (n, "seems upset")
+                    break
+        if target is None and sp and sp[0] in self.present and \
+                (now - sp[1]).total_seconds() <= 60.0:
+            target = (sp[0], "talking with")
+        if target is None and len(self.present) == 1:
+            target = (self.present[0], "here")
+        if target is None and self.strangers:
+            target = ("someone", "someone it doesn't recognize is here")
+        out = {"look_at": target[0], "why": target[1]} if target else \
+            {"look_at": None, "why": "nobody here"}
+        if out == self.attended:
+            return None
+        self.attended = out
+        return out
+
     # ── talking ──────────────────────────────────────────────────────────────
     def hear(self, text):
         """Someone said something to it: plain words, or {"who", "text"}.
@@ -251,6 +324,22 @@ class Senses:
             return None
         who = data.get("who") if isinstance(data.get("who"), str) and data["who"].strip() else None
         said = data["text"].strip()
+        self.speaking = (who, _clock_now())
+        from ..conduct import is_stop
+        if is_stop(said):
+            # "Stop": quiet now, and what it offered is withdrawn. Not a
+            # conversation to answer or learn from.
+            self.mind.hush()
+            withdrawn = None
+            if self.wanted:
+                withdrawn = self.wanted["id"]
+                self.mind.acted(withdrawn, "declined", "told to stop")
+                self.wanted = None
+            self.heard = None
+            return {"who": who, "heard": said, "stop": True, "withdrawn": withdrawn,
+                    "present": list(self.present), "strangers": self.strangers,
+                    "context": self.mind.context(said, who=who, present=self.present,
+                                                 strangers=self.strangers)}
         met = None
         intro = introduction(said)
         if intro:
@@ -272,7 +361,8 @@ class Senses:
         present = list(self.present) + ([met["name"]] if met and
                                           met["name"] not in self.present else [])
         self.heard = (who, said, present)   # the one just met heard it too
-        out = {"who": who, "heard": said,
+        out = {"who": who, "heard": said, "present": present,
+               "strangers": bool(self.strangers and not met),
                "context": self.mind.context(said, who=who, present=present,
                                             strangers=self.strangers and not met)}
         if met:
@@ -287,6 +377,10 @@ class Senses:
         if not data or not isinstance(data.get("text"), str) or not data["text"].strip():
             return None
         words = data["text"].strip()
+        if data.get("reach_id") and self.mind.reached(data["reach_id"], words):
+            if data["reach_id"] == self.offered:
+                self.offered = None
+            return "reached"
         rid = data.get("reach_id") or (self.offered if self.heard is None else None)
         if self.heard is not None:
             who, heard, present = self.heard
@@ -317,6 +411,10 @@ class Senses:
             return due
         if len(self.present) != 1 or self.strangers:
             return None
+        care = self.mind.care(self.present, self.strangers)
+        if care:
+            self.offered = care["id"]
+            return care
         who = self.present[0]
         r = self.mind.reach(None, who=who)
         if not r or r["id"] == self.offered:

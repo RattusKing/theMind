@@ -68,6 +68,7 @@ All `std_msgs/String` except the battery.
 | `/themind/heard` | what someone said to it: plain words, or `{"who": "Sam", "text": "..."}` |
 | `/themind/said` | what it said aloud: plain words, or `{"text": "...", "reach_id": "..."}` |
 | `/themind/acted` | what came of something it wanted: `{"id": "...", "outcome": "done"}` (or `declined`, or `failed`), with an optional `note` in the body's own words |
+| `/themind/seems` | how someone looked or sounded, from the perception node: `{"who", "feeling", "source": "face"\|"voice", "score"}` |
 | `/themind/touch` | something touched it: `{"kind": "pat", "part": "head", "by": "Sam", "force": 0.3}`, or plain `pat head`. `kind` is a verb (`pat`, `stroke`, `hold`, `hug`, `poke`, `bump`...), or `picked up` and `put down` |
 
 Moments are tagged with where it is and who is there, unless they say
@@ -86,6 +87,8 @@ there.
 | `/themind/intention` | once per offer, checked every few seconds | `{"id", "text", "kind", "target", "need", "expires"}`: something it would like to do. Do it if you choose, then answer on `/themind/acted` |
 | `/themind/mood` | when how it is changes | `{"label", "activation", "strain", "energy"}`, for eyes, lights, posture or tone of voice. See below |
 | `/themind/state` | every few seconds | `{"where", "present", "body", "stage", "mood", "would_like"}` |
+| `/themind/stop` | when someone tells it to stop ("stop", "be quiet") | `{"who", "reason": "asked", "withdrawn"}`: cut its voice off, and drop the intention it had offered (`withdrawn`). It offers nothing until spoken to again, or ten minutes pass. The talk node also publishes `{"reason": "interrupted"}` here when someone talks over it |
+| `/themind/attention` | when that changes | `{"look_at": a name, "someone", or null, "why": "speaking" \| "came in" \| "seems upset" \| "talking with" \| "here"}`: whom to look at. Turning the head is yours |
 
 ## What it would like to do
 
@@ -159,6 +162,8 @@ ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind perception:=tru
 | `/themind/faces` | `std_msgs/String`: `["Sam", "Ana"]`; or a `Detection2DArray` whose class ids are names, with `faces_type:=detections` | `/themind/present`: someone recognized for a second is there, and leaves after 15 seconds unseen |
 | `/speech/text`, `/speech/speaker` | `std_msgs/String`: what speech-to-text heard, and who speaker recognition says spoke | `/themind/heard` `{"who", "text"}`, named only if the speaker was recognized within 3 seconds |
 | `/audio/label` | `std_msgs/String`: a sound classifier's `doorbell`, or `{"label", "score"}` | `/themind/experience` "I heard a doorbell.", once per place in ten minutes |
+| `/faces/expression` (`expressions_topic`) | `std_msgs/String`: a facial-expression recognizer, one frame, `{"who", "label", "score"}` or a list of them | `/themind/seems` "Sam looked sad.", once the feeling has held for 1.5 seconds, not again for five minutes; neutral, unknown faces and labels outside its vocabulary are nothing |
+| `/speech/emotion` (`voice_emotion_topic`) | `std_msgs/String`: a voice-emotion recognizer's label for what was just said, plain or `{"label", "score"}` (or with `"who"`) | `/themind/seems` "Sam sounded shaky.", for whoever speaker recognition last named |
 
 A zones file names the places on your map, as boxes or polygons in the
 map's frame:
@@ -277,6 +282,27 @@ microphone, speech-to-text, perception, bridge, talk, text-to-speech.
 model: Sam walks in, the robot brings up his first day at the bakery, he
 answers, and it answers him. It runs on every change, on Jazzy and Humble.
 
+### Timing
+
+The talk node keeps the timing a person has without thinking about it:
+
+- **Spoken to, or overheard.** Alone with someone, everything is said to it.
+  With others in the room it answers when it is named (`name`, or read from
+  "You are Pip, ..." in the persona), or when the person it just spoke with
+  goes on talking to it, and leaves what people say to each other alone
+  ("Ana, did you see the game?" is to Ana).
+- **Talked over, it stops.** Someone speaking while it is still talking
+  publishes `/themind/stop` `{"reason": "interrupted"}` for your
+  text-to-speech to cut off. (It notices once speech-to-text has heard them;
+  true barge-in needs echo cancellation on the robot.)
+- **Streaming.** With `stream:=true` it publishes each sentence on
+  `/themind/say` as the model writes it, so it starts speaking at the end of
+  the first sentence. The perception node hears those as its own voice too.
+- **Listening out loud.** With voice activity on `/speech/active`
+  (`std_msgs/Bool`, true while someone is talking), it says a small "Mm-hm."
+  on `/themind/ack` now and then while the person it is talking with goes on;
+  never over itself.
+
 ## A room with others in it
 
 The robot speaks out loud, so the bridge always tells the mind who else can
@@ -332,6 +358,36 @@ picked up then moved, it was carried there.
 reminder a minute later, "forget that", off the record, a pat on the head
 and a private bathroom), on Jazzy and Humble, on every change.
 
+## Reading people, and the lines it never crosses
+
+Give the perception node your robot's facial-expression and voice-emotion
+recognizers (`/faces/expression`, `/speech/emotion`) and the mind notices
+how people seem: "Sam looked sad.", "Sam sounded shaky.". It is a moment,
+held with whoever was there, and how they seem for the next quarter of an
+hour; never a fact about them, and never mentioned in front of others. The
+reply is told what it could be wrong about. Alone with someone who has
+seemed upset for a little while, it offers on `/themind/reach` (`kind`
+`care`) to gently check in, at most once an hour.
+
+Whatever it feels, it keeps to these, all mechanical and all tested:
+
+- **It never acts on its own.** Every want is an offer; you decide.
+- **"Stop" means stop.** `/themind/stop`, quiet, withdrawn, nothing offered
+  until it is spoken to again.
+- **It never resists being paused, reset or turned off.** Nothing it wants
+  or brings up may be about staying on; told it might be, its reply is told
+  that is yours to decide.
+- **It can say why.** Asked why it wants something, the reply is given what
+  that rests on.
+- **It is honest about what it is.** Asked sincerely, it says it is a robot.
+- **Its feelings stay bounded**, and other people's never wind it up.
+
+`ros2/android_check.sh` runs an afternoon of all of this on real ROS 2:
+Sam looking sad and sounding shaky, the robot checking in, saying why it
+wants to charge, staying out of Sam's chat with Ana, saying it is a robot,
+told it might be turned off, told to stop, talked over, saying "mm-hm", and
+where it looks. It runs on every change, on Jazzy and Humble.
+
 ## Show how it is: mood
 
 `/themind/mood` says how the mind is, when that changes, for whatever your
@@ -371,6 +427,7 @@ name, so showing it gives nothing of anyone's away. The same is in
 | `mood_seconds` | `5` | how often it checks whether its mood has changed |
 | `state_seconds` | `10` | how often it publishes its state |
 | `battery_topic` | `/battery_state` | where your battery reports |
+| `attention_seconds` | `0.5` | how often it checks whom to look at (0 turns it off) |
 | `private_places` | | rooms where nothing is kept, comma separated: `bathroom,bedroom` |
 | `timezone` | the machine's | the household's clock, for "remind me at 6" and rhythms: `Europe/London` |
 

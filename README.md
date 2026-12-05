@@ -194,6 +194,24 @@ give it.
   time comes it wants to, and knows if it missed it. It notices the
   household's rhythms ("Sam usually comes in around 6"), and a pat on the
   head, a hug or being picked up is something it lived.
+- **It reads the room.** Give it your robot's expression and voice-emotion
+  recognizers and it notices that Sam looks sad or sounds shaky, without
+  being told, and lets that make it gentler. Alone with someone who has
+  seemed upset for a while, it gently checks in. It never tells anyone how
+  they feel, never takes a look for a fact, and never mentions it in front
+  of others.
+- **Timing like someone in the room.** In company it answers when it is
+  spoken to and stays out of what people say to each other. Talked over, it
+  stops. While you talk, a small "mm-hm". It starts speaking at the end of
+  its first sentence instead of the last. And it says where to look: at
+  whoever is speaking, at someone who just came in, at someone who seems
+  upset.
+- **Lines it never crosses.** Feelings never become control. "Stop" means
+  stop: it goes quiet, withdraws what it offered, and starts nothing until
+  spoken to. It never resists being paused, reset or turned off; nothing it
+  wants or brings up may ask to stay on. It can always say why it wants
+  something. Asked sincerely, it says it is not human. And everything it
+  wants is only ever offered.
 
 ## What it is not
 
@@ -342,6 +360,22 @@ Times are read on the household's clock: `mind.manifest.set_setting("timezone",
 parameter; without one, the machine's own. Over the web API: `POST /api/forget`,
 `/api/off_record`, `/api/private`, `/api/where` and `/api/promise`, and
 `GET /api/rhythms` and `/api/commitments`.
+
+**Reading people, and conduct.**
+
+```python
+mind.seems("Sam", "sad", source="face", score=0.8)   # from your expression recognizer
+mind.seems("Sam", "shaky", source="voice")           # from a voice-emotion recognizer
+c = mind.care(present=["Sam"])   # alone with Sam, who has seemed upset: a gentle check-in, or None
+mind.hush()                      # what "stop" does: quiet, nothing offered, until spoken to
+mind.why()                       # what its newest want rests on
+```
+
+Over the web API: `POST /api/seems`, `/api/care`, `/api/hush` and `/api/why`.
+On a robot, `RobotMind.expression()`, `.tone()` and `.voice()`, and "look"
+and "stop" events from `tick()`; on ROS 2, `/faces/expression`,
+`/speech/emotion` and `/speech/active` in, `/themind/attention` and
+`/themind/stop` out.
 
 Over the web API that is `POST /api/experience`, `POST /api/body`,
 `GET /api/intend`, `POST /api/acted` and `GET /api/mood`. On a ROS 2 robot, the
@@ -500,6 +534,14 @@ python3 -m themind.bench                       # the continuity test: five simul
   The ROS 2 bridge is tested on ROS 2 Jazzy and Humble beside a scripted
   robot, and on Jazzy in a Gazebo physics simulation, and the body in a text
   world, but not yet on robot hardware.
+- **Reading people is only as good as your recognizers.** theMind keeps a
+  look or a tone as how someone seemed, never a fact, and says it could be
+  wrong; but if the expression recognizer is wrong, so is the impression.
+  The conduct lines are mechanical and tested, but a reply is still your
+  model's words: theMind tells it what is true (it is a robot; turning it off
+  is theirs to decide) and keeps its own records clean, and cannot rewrite
+  what a model chooses to say. Interruption is noticed once speech-to-text
+  has heard the person; true barge-in needs echo cancellation on the robot.
 - **Home requests are heard in English, mechanically.** "Forget that", "off
   the record", "remind me to… at 6" and "can you… tomorrow" are read by fixed
   phrasings, not by a model, so a request worded far from them is not
@@ -516,7 +558,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.20.1, format 0.17.** The on-disk format — what a mind is, at rest — is
+**v1.21.0, format 0.18.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -527,12 +569,13 @@ the science of consciousness, scored honestly, gaps and all — is published in
 python3 -m themind.bench   # the continuity test: five simulated weeks, 30 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 841 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 903 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body and what it wants to do with it, the ROS 2
 bridge, its perception adapters and its voice, a robot without ROS,
 cross-door coherence, multi-person scoping, discretion in a shared room,
-privacy at home, reminders and rhythms, and self-tuning — with no network and no provider SDK, ever.
+privacy at home, reminders and rhythms, reading people, the lines it never
+crosses, conversational timing, and self-tuning — with no network and no provider SDK, ever.
 
 Every push to `main` runs:
 
@@ -542,7 +585,10 @@ Every push to `main` runs:
   conversation out loud through the voice loop, wants turned into movement
   through a stand-in Nav2, a room where a stranger introduces herself, and a
   day at home (where the keys are, a reminder a minute later, "forget that",
-  off the record, a pat on the head, and a private bathroom);
+  off the record, a pat on the head, and a private bathroom), and an
+  afternoon with an android (reading a sad face and a shaky voice, checking
+  in, "stop", being told it might be turned off, talked over, "mm-hm", and
+  where to look);
 - real perception models on a CPU: a camera Gazebo renders, read by a real
   object detector, and every voice in the room heard by Whisper;
 - a Gazebo physics simulation checked against what the physics really did
@@ -617,7 +663,9 @@ debt (v1.19), and at home: forget that, off the record and private rooms,
 where things are, reminders and requests it keeps, the household's rhythms,
 and touch (v1.20), and real perception models: a rendered camera read by a
 real detector and voices heard by Whisper, which taught it to know its own
-voice coming back garbled (v1.20.1).
+voice coming back garbled (v1.20.1), and closer to a person in the room:
+reading faces and voices, checking in, timing, where to look, and the lines
+it never crosses (v1.21).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud
