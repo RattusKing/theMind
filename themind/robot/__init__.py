@@ -37,12 +37,12 @@ import time
 
 from .. import Mind
 from .adapters import (Zones, Sightings, Presence, Speech, Sounds, Expressions, VoiceTone,
-                       label_name)
+                       Activities, label_name)
 from .senses import Senses
 from .talking import Talk, Turns, openai_chat, openai_chat_stream, for_voice
 
 __all__ = ["RobotMind", "Senses", "Zones", "Sightings", "Presence", "Speech", "Sounds",
-           "Expressions", "VoiceTone", "Talk", "Turns", "openai_chat", "openai_chat_stream",
+           "Expressions", "VoiceTone", "Activities", "Talk", "Turns", "openai_chat", "openai_chat_stream",
            "for_voice", "label_name", "mind_llm"]
 
 
@@ -70,10 +70,14 @@ class RobotMind:
                  min_score=0.5, min_frames=3, seen_cooldown=1800.0, present_seconds=1.0,
                  gone_seconds=15.0, speak_first=True, mind=None, clock=time.monotonic,
                  reach_every=30.0, intend_every=10.0, mood_every=5.0, private_places=None,
-                 timezone=None, name=None):
+                 timezone=None, name=None, can=None, cannot=None, emergency_contact=None):
         self.mind = mind or Mind(folder, llm=mind_llm(chat) if chat else None)
         if timezone:
             self.mind.manifest.set_setting("timezone", timezone)
+        if can is not None or cannot is not None:
+            self.mind.abilities(can=can, cannot=cannot)
+        if emergency_contact:
+            self.mind.manifest.set_setting("emergency_contact", emergency_contact)
         self.senses = Senses(self.mind, prefix=source)
         self.talk = Talk(chat, persona=persona, history_turns=history_turns,
                          history_seconds=history_seconds, max_tokens=max_tokens) if chat else None
@@ -87,6 +91,7 @@ class RobotMind:
         self.sounds_ = Sounds(min_score=min_score)
         self.expressions = Expressions(min_score=min_score)
         self.tones = VoiceTone(min_score=min_score)
+        self.activities = Activities(min_score=min_score)
         self.turns = Turns(name=name or Turns.name_from(persona))
         self.speak_first = bool(speak_first)
         self.clock = clock
@@ -186,6 +191,17 @@ class RobotMind:
             return got[1]
         return None
 
+    def activity(self, who, label=None, score=None, t=None):
+        """One frame from an activity recognizer: activity("Sam", "eating"),
+        or a list of (who, label, score). Held for a moment, it is what they
+        were doing; a fall is urgent at once (see the "urgent" event)."""
+        people = who if isinstance(who, (list, tuple)) else [(who, label, score)]
+        got = []
+        for name, act in self.activities.feed(people, self._t(t)):
+            if self.senses.activity(json.dumps({"who": name, "activity": act})):
+                got.append((name, act))
+        return got
+
     def voice(self, active, t=None):
         """Voice activity from the microphone: someone is (or stopped)
         talking. Returns a small acknowledgement to say now ("Mm-hm."), or
@@ -256,7 +272,9 @@ class RobotMind:
         just met ("introduced", with the name, for your face recognition),
         someone came or left ("present"), something it brings up first
         ("say", with a model), something it would like to do ("intention"),
-        how it is ("mood"), whom to look at and why ("look"), and "stop"
+        how it is ("mood"), whom to look at and why ("look"), something
+        wrong ("urgent": a fall, a call for help, an alarm; first in the
+        list, raised again every two minutes until `acted`), and "stop"
         (told to stop, or interrupted: cut the voice off now, and drop
         whatever it had offered, `withdrawn`)."""
         t = self._t(t)
@@ -286,6 +304,9 @@ class RobotMind:
         look = self.senses.attention()
         if look:
             events.append({"type": "look", "at": look["look_at"], "why": look["why"]})
+        alarm = self.senses.urgent()
+        if alarm:
+            events.insert(0, dict(alarm, type="urgent"))   # before anything else
         return events
 
     def _due(self, what, t):

@@ -129,10 +129,52 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
             "Your sense of who they are is for how you treat them, never something to say "
             "in front of others."]), True))
 
+    try:
+        from . import wellbeing
+        wrong = wellbeing.urgent_lines(mind)
+        if wrong:
+            whom = wellbeing.contact(mind)
+            blocks.append((_block("SOMETHING MAY BE WRONG (this comes before anything else):",
+                                  wrong + [
+                "Check on them first: ask if they're okay, plainly and calmly. If they don't "
+                "answer, or they're hurt, tell them you're getting help%s." % (
+                    ", and say your robot can call %s" % whom if whom else "")]), True))
+    except Exception:
+        pass
     from . import conduct
     try:
         for title, lines_ in conduct.notes(mind, incoming_text, who):
             blocks.append((_block(title, lines_), True))
+    except Exception:
+        pass
+    try:
+        from . import abilities
+        cant = abilities.note(mind, incoming_text) if incoming_text else None
+        if cant:
+            blocks.append((_block("WHAT YOUR BODY CAN'T DO:", [cant]), True))
+    except Exception:
+        pass
+    try:
+        from . import household, wellbeing
+        here_ = [who] + [k for k in (company or {}).get("others") or [] if k != who]
+        kids = household.child_rules(mind, here_)
+        if kids:
+            blocks.append((_block("A CHILD IS HERE:", kids), True))
+        whos = household.lines(mind, here_) if len(here_) > 1 or household.is_child(mind, who) \
+            else []
+        if whos:
+            blocks.append((_block("WHO'S WHO HERE:", whos), True))
+        if company is None:   # how someone's day is going is for them, not for the room
+            theirs = household.guardian_lines(mind, who)
+            if theirs:
+                blocks.append((_block("HOW THE CHILDREN YOU HELP LOOK AFTER HAVE SEEMED (how "
+                                      "they looked or sounded, never what they said):", theirs),
+                               True))
+            day = wellbeing.lines(mind, [who])
+            if day:
+                blocks.append((_block("HOW THEIR DAY IS GOING (against their usual days; you "
+                                      "could have missed something, so ask, don't tell):", day),
+                               True))
     except Exception:
         pass
     try:
@@ -151,6 +193,15 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
 
     from . import privacy
     asked = privacy.note(privacy.request(incoming_text)) if incoming_text else None
+    try:
+        from . import household
+        req_ = privacy.request(incoming_text) if incoming_text else None
+        if req_ and req_[0] != "on" and household.is_child(mind, who):
+            asked = ("They asked you to forget, or not to remember, but they're a child: the "
+                     "grown-ups who look after them can ask you that, and they can't. Tell them "
+                     "so, kindly.")
+    except Exception:
+        pass
     if asked:
         blocks.append((_block("WHAT THEY JUST ASKED OF YOUR MEMORY:", [asked]), True))
     elif privacy.off_record(mind):

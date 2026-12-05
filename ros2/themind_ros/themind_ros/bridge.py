@@ -26,6 +26,9 @@ Topics it listens to (all std_msgs/String unless said otherwise):
     /themind/seems        how someone looked or sounded, from the perception
                           node's expression and voice-emotion filters:
                           {"who", "feeling", "source": "face"|"voice", "score"}
+    /themind/activity     what someone was doing, from an activity recognizer:
+                          {"who", "activity"} (eating, lying down, taking
+                          medicine, fell...). A fall is urgent
 
 Topics it publishes (std_msgs/String, JSON):
 
@@ -53,6 +56,13 @@ Topics it publishes (std_msgs/String, JSON):
                           off, and drop what it had offered (`withdrawn`, the
                           intention's id). It starts nothing on its own until
                           spoken to again, or ten minutes pass
+    /themind/urgent       something wrong (a fall, a call for help, a smoke
+                          alarm, a scream): {"id", "what", "who", "where",
+                          "since", "contact", "suggest", "still"}. Raised at
+                          once and every two minutes until /themind/acted says
+                          what came of it, even when it has been told to stop.
+                          The same want goes out on /themind/intention, first.
+                          It never calls anyone: you do
     /themind/attention    whom it would look at, when that changes:
                           {"look_at": a name, "someone", or null, "why":
                           "speaking" | "came in" | "seems upset" | "talking
@@ -71,7 +81,11 @@ THEMIND_MODEL_KEY or OPENAI_API_KEY and kept in memory only), `think_seconds`,
 `reach_seconds`, `intend_seconds`, `mood_seconds`, `state_seconds`,
 `battery_topic`, `private_places` (rooms where nothing is kept, comma
 separated), `timezone` (the household's, for "remind me at 6") and
-`attention_seconds` (how often it checks whom to look at; 0 turns it off). With no model, the
+`attention_seconds` (how often it checks whom to look at; 0 turns it off),
+`urgent_seconds`, `can` and `cannot` (what its body can and can't do, comma
+separated, in the words a request would use: "go upstairs, lift heavy
+things") and `emergency_contact` (who it suggests calling when something is
+wrong). With no model, the
 mind still lives through everything; its thinking is then handed out over the
 web API, for whatever model the robot has.
 """
@@ -123,7 +137,8 @@ class Bridge(Node):
             ("api_token", ""), ("model_base_url", ""), ("model", ""),
             ("think_seconds", 300.0), ("reach_seconds", 60.0), ("intend_seconds", 10.0),
             ("mood_seconds", 5.0), ("state_seconds", 10.0), ("private_places", ""),
-            ("timezone", ""), ("attention_seconds", 0.5),
+            ("timezone", ""), ("attention_seconds", 0.5), ("urgent_seconds", 1.0),
+            ("can", ""), ("cannot", ""), ("emergency_contact", ""),
             ("battery_topic", "/battery_state"))}
         llm = openai_llm(p["model_base_url"], p["model"]) \
             if p["model_base_url"] and p["model"] else None
@@ -138,6 +153,12 @@ class Bridge(Node):
             self.mind.manifest.set_setting("timezone", p["timezone"])
         for place in [x.strip() for x in str(p["private_places"] or "").split(",") if x.strip()]:
             self.mind.set_private(place, True)
+        if p["can"] or p["cannot"]:
+            self.mind.abilities(
+                can=[x.strip() for x in str(p["can"] or "").split(",") if x.strip()],
+                cannot=[x.strip() for x in str(p["cannot"] or "").split(",") if x.strip()])
+        if p["emergency_contact"]:
+            self.mind.manifest.set_setting("emergency_contact", p["emergency_contact"])
         self.senses = Senses(self.mind)
         self._thinking = threading.Lock()
         self.server = None
@@ -155,7 +176,8 @@ class Bridge(Node):
                           ("/themind/heard", self._on_heard), ("/themind/said", self._on_said),
                           ("/themind/acted", self._on_acted),
                           ("/themind/touch", self._on_touch),
-                          ("/themind/seems", self._on_seems)):
+                          ("/themind/seems", self._on_seems),
+                          ("/themind/activity", self._on_activity)):
             self.create_subscription(String, topic, fn, 10)
         self.context_pub = self.create_publisher(String, "/themind/context", 10)
         self.introduced_pub = self.create_publisher(String, "/themind/introduced", 10)
@@ -165,6 +187,9 @@ class Bridge(Node):
         self.state_pub = self.create_publisher(String, "/themind/state", 10)
         self.stop_pub = self.create_publisher(String, "/themind/stop", 10)
         self.attention_pub = self.create_publisher(String, "/themind/attention", 10)
+        self.urgent_pub = self.create_publisher(String, "/themind/urgent", 10)
+        if float(p["urgent_seconds"]) > 0:
+            self.create_timer(float(p["urgent_seconds"]), self._on_urgent)
         if float(p["attention_seconds"]) > 0:
             self.create_timer(float(p["attention_seconds"]), self._on_attention)
         if float(p["think_seconds"]) > 0 and llm is not None:
@@ -206,6 +231,16 @@ class Bridge(Node):
     def _on_seems(self, msg):
         self.senses.seems(msg.data)
 
+    def _on_activity(self, msg):
+        self.senses.activity(msg.data)
+        self._on_urgent()   # a fall is raised at once
+
+    def _on_urgent(self):
+        alarm = self.senses.urgent()
+        if alarm is not None:
+            self._publish(self.urgent_pub, alarm)
+            self._on_intend()   # and the want to go to them, first
+
     def _on_attention(self):
         look = self.senses.attention()
         if look is not None:
@@ -214,6 +249,7 @@ class Bridge(Node):
     def _on_experience(self, msg):
         if not self.senses.experience(msg.data):
             self.get_logger().debug("not kept: %r" % (msg.data[:80],))
+        self._on_urgent()   # an alarm is raised at once
 
     # ── talking ──────────────────────────────────────────────────────────────
     def _on_heard(self, msg):
@@ -222,6 +258,7 @@ class Bridge(Node):
             if out.get("stop"):
                 self._publish(self.stop_pub, {"who": out.get("who"), "reason": "asked",
                                               "withdrawn": out.get("withdrawn")})
+            self._on_urgent()   # a call for help is raised at once
             if out.get("introduced"):
                 self._publish(self.introduced_pub, out["introduced"])
             self._publish(self.context_pub, out)

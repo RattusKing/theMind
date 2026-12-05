@@ -176,16 +176,17 @@ def known_places(mind):
 
 # ── experiences ──────────────────────────────────────────────────────────────
 def experience(mind, what, kind=None, where=None, present=None, source=None,
-               intensity=None, entities=None, at=None, affect=None):
+               intensity=None, entities=None, at=None, affect=None, activity=None):
     """Record something it lived through. Returns the record's id, or None
     when there was nothing to keep (empty, or the hour is full). `affect`
-    (0.18) marks a moment that was how someone seemed (feelings.py)."""
+    (0.18) marks a moment that was how someone seemed (feelings.py), and
+    `activity` (0.19) one that was what someone was doing (wellbeing.py)."""
     return _record(mind, _clean(what), None, kind, where, present, source, intensity,
-                   entities, at, affect)
+                   entities, at, affect, activity)
 
 
 def _record(mind, text, quote, kind, where, present, source, intensity, entities, at,
-            affect=None):
+            affect=None, activity=None):
     if not text:
         return None
     from . import privacy
@@ -243,6 +244,8 @@ def _record(mind, text, quote, kind, where, present, source, intensity, entities
             if isinstance(e, str) and e.strip()][:5]
     if ents:
         fields["entities"] = ents
+    if isinstance(activity, dict) and activity.get("label"):
+        fields["activity"] = {k: activity[k] for k in ("who", "label") if k in activity}
     if isinstance(affect, dict) and affect.get("label"):
         fields["affect"] = {k: affect[k] for k in ("who", "label", "source", "score")
                             if k in affect}

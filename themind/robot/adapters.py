@@ -551,6 +551,57 @@ class VoiceTone:
         return (who, feeling, score)
 
 
+class Activities:
+    """An activity recognizer, frame by frame, as what someone was doing:
+    an activity counts once it has held on the same person for `hold`
+    seconds (a fall, `fall_hold`, at once), and is said again every `again`
+    seconds while it goes on, so "still lying down" stays true. Faces nobody
+    recognized, and activities it has no word for, are nothing."""
+
+    def __init__(self, hold=2.0, again=600.0, fall_hold=0.5, min_score=0.5):
+        self.hold, self.again, self.fall_hold = float(hold), float(again), float(fall_hold)
+        self.min_score = float(min_score)
+        self._since = {}   # who -> (activity, first t)
+        self._said = {}    # (who, activity) -> t
+
+    def feed(self, people, t):
+        """`people`: [(who, label, score), ...] from one frame. Returns
+        [(who, activity)] to report now."""
+        from ..wellbeing import word
+        t = _finite(t)
+        if t is None:
+            return []
+        out, seen = [], set()
+        for item in people or []:
+            try:
+                who, label, score = item
+            except Exception:
+                continue
+            who = " ".join(str(who or "").split())[:80]
+            score = _finite(score)
+            if not who or who.lower() in UNKNOWN_NAMES or who in seen:
+                continue
+            seen.add(who)
+            act = word(label) if score is None or score >= self.min_score else None
+            if not act:
+                self._since.pop(who, None)
+                continue
+            was = self._since.get(who)
+            if not was or was[0] != act:
+                self._since[who] = was = (act, t)
+            if t - was[1] < (self.fall_hold if act == "fell" else self.hold):
+                continue
+            last = self._said.get((who, act))
+            if last is not None and t - last < self.again:
+                continue
+            self._said[(who, act)] = t
+            out.append((who, act))
+        for who in list(self._since):
+            if who not in seen:
+                del self._since[who]
+        return out
+
+
 def parse_expressions(text):
     """[(who, label, score)] from JSON: one {"who" or "name", "label" or
     "expression" or "feeling", "score"}, or a list of them."""
@@ -565,7 +616,8 @@ def parse_expressions(text):
         if not isinstance(d, dict):
             continue
         who = d.get("who") or d.get("name")
-        label = d.get("label") or d.get("expression") or d.get("feeling") or d.get("emotion")
+        label = d.get("label") or d.get("expression") or d.get("feeling") or d.get("emotion") \
+            or d.get("activity")
         if isinstance(who, str) and isinstance(label, str):
             out.append((who, label, d.get("score")))
     return out

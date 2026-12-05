@@ -94,6 +94,7 @@ class Senses:
         self.came = {}           # name -> when they came in (to glance at them)
         self.speaking = None     # (who, when): the last person heard speaking
         self.attended = None     # where it last said to look
+        self.alerted = {}        # urgent id -> when it was last raised
         self.heard = None      # (who, text, present): said to it, waiting for its reply
         self.offered = None    # the reach-out last offered, by id
         self.wanted = None     # the intention last offered
@@ -209,6 +210,11 @@ class Senses:
         if where and where.strip():
             self.where = " ".join(where.split())[:60]   # it happened to the body, so the body was there
         ents = data.get("entities") if isinstance(data.get("entities"), list) else None
+        from ..wellbeing import urgent_sound
+        alarm = next((urgent_sound(e) for e in ents or [] if urgent_sound(e)), None)
+        if alarm:
+            return self.mind.urgent(what, where=where, source=data.get("source")
+                                    if isinstance(data.get("source"), str) else self._source(topic))
         return self.mind.experience(what, kind=data.get("kind"), where=where, present=present,
                                     source=data.get("source") if isinstance(data.get("source"), str)
                                     else self._source(topic),
@@ -262,6 +268,40 @@ class Senses:
         return self.mind.seems(who.strip(), feeling, data.get("source") or "face",
                                data.get("score"), present=self.present or None,
                                where=self.where)
+
+    # ── what people were doing, and anything wrong ───────────────────────────
+    def activity(self, text, topic="/themind/activity"):
+        """What someone was doing, from an activity recognizer: {"who",
+        "activity", "where"}. A fall is urgent."""
+        data = _payload(text)
+        if not data:
+            return None
+        who = data.get("who") or data.get("name")
+        what = data.get("activity") or data.get("label")
+        if not isinstance(who, str) or not who.strip() or who.strip().lower() in UNKNOWN_NAMES:
+            return None
+        where = data.get("where") if isinstance(data.get("where"), str) else self.where
+        return self.mind.activity(who.strip(), what, where=where, present=self.present or None)
+
+    def urgent(self, again=120.0):
+        """Something wrong, for whatever can act on it: {"id", "what", "who",
+        "where", "since", "contact", "suggest", "still"}. Raised once, then
+        again every `again` seconds while it is still open (until the body
+        says what came of it)."""
+        from ..wellbeing import urgent_now, contact
+        now_ = _clock_now()
+        for r in urgent_now(self.mind):
+            last = self.alerted.get(r["id"])
+            if last is not None and (now_ - last).total_seconds() < again:
+                continue
+            self.alerted[r["id"]] = now_
+            who = r.get("target") if r.get("target_kind") == "person" else None
+            return {"id": r["id"], "what": r.get("what"), "who": who, "where": r.get("where"),
+                    "since": r.get("t"), "contact": contact(self.mind), "still": last is not None,
+                    "suggest": ["go to them", "ask if they're okay",
+                                "call for help if they don't answer"] if who else
+                    ["go and look", "warn everyone", "call for help"]}
+        return None
 
     # ── where to look ────────────────────────────────────────────────────────
     def attention(self, now=None):
@@ -325,6 +365,11 @@ class Senses:
         who = data.get("who") if isinstance(data.get("who"), str) and data["who"].strip() else None
         said = data["text"].strip()
         self.speaking = (who, _clock_now())
+        from ..wellbeing import calls_for_help
+        if calls_for_help(said):
+            whom = who or (self.present[0] if len(self.present) == 1 else None)
+            self.mind.urgent('%s called for help: "%s"' % (whom or "Someone", said[:120]),
+                             who=whom, where=self.where, source=self._source("/themind/heard"))
         from ..conduct import is_stop
         if is_stop(said):
             # "Stop": quiet now, and what it offered is withdrawn. Not a

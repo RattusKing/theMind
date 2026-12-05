@@ -47,6 +47,14 @@ def local_zone(name=None):
     else this machine's own. "Remind me at 6" and "Sam comes home around 6"
     mean 6 where the robot is, not 6 in UTC."""
     if name:
+        import re
+        m = re.match(r"^\s*(?:UTC|GMT)?\s*([+-])\s*(\d{1,2})(?::?(\d{2}))?\s*$", str(name), re.I)
+        if m and int(m.group(2)) <= 14 and int(m.group(3) or 0) < 60:
+            from datetime import timedelta as _td, timezone as _tz
+            sign = 1 if m.group(1) == "+" else -1
+            return _tz(sign * _td(hours=int(m.group(2)), minutes=int(m.group(3) or 0)))
+        if str(name).strip().upper() in ("UTC", "GMT", "Z"):
+            return timezone.utc   # needs no time-zone database
         try:
             from zoneinfo import ZoneInfo
             return ZoneInfo(str(name))

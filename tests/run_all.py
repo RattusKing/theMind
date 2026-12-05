@@ -3468,7 +3468,7 @@ mB, dB = fresh()
 ctx0 = mB.context("hello there")
 ok(not any(t in ctx0 for t in ("WHERE YOU ARE (", "HOW YOUR BODY IS", "WHAT YOU'VE LIVED")),
    "a mind never given a body has none of it: nothing new reaches its context")
-ok(mB.manifest.data["format"] == "themind/0.18", "the format is 0.18")
+ok(mB.manifest.data["format"] == "themind/0.19", "the format is 0.19")
 ok(valid_src_B({"kind": "sensed", "quote": "The door opened.", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "The door opened."}),
@@ -3698,7 +3698,7 @@ def call_W(method, path, body=None, token="tok-W", raw=None):
 ok(call_W("GET", "/api", token=None)[0] == 401 and call_W("POST", "/api/context", {}, token=None)[0] == 401,
    "without the secret, the API gives nothing")
 stW, idxW = call_W("GET", "/api")
-ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.18",
+ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.19",
    "GET /api says what it offers")
 stO, specW = call_W("GET", "/tok-W/api/openapi.json", token=None)
 ok(stO == 200 and specW["openapi"].startswith("3.") and specW["servers"][0]["url"] == baseW + "/tok-W"
@@ -4048,14 +4048,14 @@ try:
     ok(set(node_R2.subs) == {"/battery_state", "/themind/body", "/themind/place",
                              "/themind/present", "/themind/experience", "/themind/heard",
                              "/themind/said", "/themind/acted", "/themind/touch",
-                             "/themind/seems"}
+                             "/themind/seems", "/themind/activity"}
        and node_R2.subs["/battery_state"][0] is Battery_R2
        and set(node_R2.pubs) == {"/themind/context", "/themind/introduced", "/themind/reach",
                                  "/themind/intention", "/themind/mood", "/themind/state",
-                                 "/themind/stop", "/themind/attention"}
-       and len(node_R2.timers) == 6 and node_R2.server is None,
-       "the node listens to the robot's senses, offers eight things back (where to look and "
-       "when to stop among them), and commands nothing")
+                                 "/themind/stop", "/themind/attention", "/themind/urgent"}
+       and len(node_R2.timers) == 7 and node_R2.server is None,
+       "the node listens to the robot's senses, offers nine things back (where to look, when "
+       "to stop and when something is wrong among them), and commands nothing")
 
     def deliver_R2(topic, data):
         kind, fn = node_R2.subs[topic]
@@ -4100,7 +4100,7 @@ try:
        "…and what the robot answers is what comes of it")
     FakeNode_R2.PARAMS = {"mind": dB2, "api_port": 0}
     node_R3 = bridge_R2.Bridge()
-    ok(len(node_R3.timers) == 5 and node_R3.mind.llm is None,
+    ok(len(node_R3.timers) == 6 and node_R3.mind.llm is None,
        "without a model it still lives through everything, and its thinking waits for one")
 
     # simulated time: a simulation running fast must not leave the mind on the wall clock
@@ -4572,12 +4572,12 @@ try:
     for topic, pub in nodeP.pubs.items():
         pub.publish = (lambda t: lambda msg: sentP.append((t, msg.data)))(topic)
     ok(set(nodeP.pubs) == {"/themind/place", "/themind/present", "/themind/experience",
-                           "/themind/heard", "/themind/seems"}
+                           "/themind/heard", "/themind/seems", "/themind/activity"}
        and not any("cmd" in t for t in nodeP.pubs),
        "the perception node publishes only what the bridge listens to, and never a command")
     ok({"/odom", "/detections", "/themind/faces", "/speech/text", "/speech/speaker",
         "/audio/label", "/themind/said", "/themind/say", "/themind/place",
-        "/themind/introduced", "/faces/expression", "/speech/emotion"}
+        "/themind/introduced", "/faces/expression", "/speech/emotion", "/people/activity"}
        == set(nodeP.subs),
        "it listens to pose, detections, faces, speech, speaker, sounds, expressions and tone "
        "of voice, as their own types")
@@ -4615,7 +4615,7 @@ try:
        "said, heard, left; and its own voice was not heard back")
     FakeNode_R2.PARAMS = {"pose_topic": "", "detections_topic": "", "faces_topic": "",
                           "speech_topic": "", "sounds_topic": "", "expressions_topic": "",
-                          "voice_emotion_topic": ""}
+                          "voice_emotion_topic": "", "activities_topic": ""}
     nodeP2 = perception_P.Perception()
     ok(set(nodeP2.subs) == {"/themind/place", "/themind/introduced"} and not nodeP2.timers
        and "nothing" in nodeP2.logs[-1],
@@ -5956,6 +5956,283 @@ ok(apiA.seems({"who": "Sam", "feeling": "happy", "source": "voice"}, "")["id"]
    and "why" in apiA.why({}, "") and apiA.care({"present": ["Sam", "Ana"]}, "")["care"] is None,
    "over the web API: how someone seems, stop and carry on, why, and checking in")
 for d in (dA, dC, dC2, dS, dR2, dN, dB_, dL):
+    shutil.rmtree(d, ignore_errors=True)
+
+
+# ── 50. a household: caring that notices, the family, its own body ───────────
+print("\na household")
+from themind import household as hh_F, abilities as ab_F, wellbeing as wb_F
+from themind.robot.adapters import Activities as Act_F
+
+# the family
+ok(hh_F.heard("this is my 8 year old daughter Alice and my friend Ana")
+   == [("Alice", "daughter", 8), ("Ana", "friend", None)]
+   and hh_F.heard("Alice is my little sister.") == [("Alice", "sister", None)]
+   and hh_F.heard("my mom says hi") == [] and hh_F.heard("My Friend Is here") == [],
+   "it hears who someone is to the speaker, in their own words, and only a name")
+mF, dF = fresh()
+mF.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mF.experience("I arrived at the kitchen.", kind="arrived", where="kitchen", present=["Sam"])
+mF.observe("this is my 8 year old daughter Alice", "Hi Alice!", who="Sam")
+eF = mF.people.entry("alice")
+ok(eF["relation"] == {"of": None, "as": "daughter"} and eF["age"] == 8 and eF["child"] is True
+   and eF["guardians"] == [None],
+   "'this is my 8 year old daughter Alice': Alice is Sam's daughter, a child, Sam looks after her")
+mF.set_person("Ana", relation="friend", of="Sam", household=False)
+ok({"name": "Alice", "relation": "daughter", "of": "Sam", "child": True, "age": 8,
+    "guest": False} in mF.household()
+   and any(p["name"] == "Ana" and p["guest"] for p in mF.household()),
+   "the host can say who someone is too, and it can say who everyone is")
+ctxF = mF.context("Pip, what's for dinner?", who="Sam", present=["Alice", "Ana"])
+ok("WHO'S WHO HERE" in ctxF and "Alice is Sam's daughter (8, a child)" in ctxF
+   and "A CHILD IS HERE" in ctxF and "Don't keep secrets from the grown-ups who look after "
+   "them (Sam)" in ctxF,
+   "with the family together, the reply knows who is who, and that a child is listening")
+ok("A CHILD IS HERE" not in mF.context("hey", who="Sam") and "WHO'S WHO" not in
+   mF.context("hey", who="Sam"),
+   "alone with Sam, none of that is needed")
+mF.experience("Ben came in.", kind="arrived", present=["Ben"])
+ok(hh_F.is_guest(mF, "ben") and "Ben is a guest" in mF.context("hi", who="Sam", present=["Ben"]),
+   "someone met once is a guest")
+for i in range(3):
+    mF.experience("Ben came in.", kind="arrived", present=["Ben"],
+                  at=(env_X.now() - td_H(days=i + 1)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+ok(not hh_F.is_guest(mF, "ben"), "someone met on three different days lives here, or near enough")
+
+# a child can't hide things from the grown-ups who look after them
+mF.observe("I broke the vase", "Oh no, Alice.", who="Alice")
+ok("they're a child" in mF.context("forget that", who="Alice")
+   and mF.observe("forget that", "Okay.", who="Alice") is None,
+   "a child asking it to forget is told, kindly, that a grown-up can ask that and they can't; "
+   "nothing is forgotten")
+outF = mF.observe("off the record, ok?", "Hm.", who="Alice")
+ok(not cond_A.hushed(mF) and not __import__("themind.privacy", fromlist=["x"]).off_record(mF)
+   and (outF is None or "privacy" not in (outF or {})),
+   "a child can't put things off the record")
+ok(isinstance(mF.observe("forget that", "Okay, it's gone.", who="Sam"), dict),
+   "a grown-up still can")
+mF.seems("Alice", "tearful", "face", 0.9, present=["Alice"])
+ok("HOW THE CHILDREN YOU HELP LOOK AFTER HAVE SEEMED" in mF.context("hey", who="Sam")
+   and "Alice looked tearful" in mF.context("hey", who="Sam")
+   and "Alice looked tearful" not in mF.context("hey", who="Ana")
+   and "HOW THE CHILDREN" not in mF.context("hey", who="Sam", present=["Ana"]),
+   "how a child has seemed reaches the grown-up who looks after them, alone; nobody else")
+mF.observe("I want to be an astronaut", "That's brilliant, Alice.", who="Alice")
+ok("astronaut" not in mF.context("what did Alice say?", who="Sam"),
+   "and what a child said stays theirs, as everyone's does")
+
+# its own body
+mB2, dB2_ = fresh()
+mB2.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mB2.abilities(can=["talk", "fetch small things"],
+              cannot=["go upstairs", "lift heavy things", "use the stove", "go outside"])
+ok(ab_F.cannot_do(mB2, "carry the laundry upstairs") == "go upstairs"
+   and ab_F.cannot_do(mB2, "bring me the heavy box") == "lift heavy things"
+   and ab_F.cannot_do(mB2, "cook dinner on the stove") == "use the stove"
+   and ab_F.cannot_do(mB2, "water the garden") == "go outside"
+   and ab_F.cannot_do(mB2, "get me a cup") is None and ab_F.cannot_do(mB2, "fetch my keys") is None,
+   "it knows, in a request's own words, what its body can't do; and what it can")
+ctxB2 = mB2.context("can you carry the laundry upstairs?", who="Sam")
+ok("WHAT YOUR BODY CAN'T DO" in ctxB2 and "Your body can't go upstairs" in ctxB2
+   and "(you can: talk, fetch small things)" in ctxB2
+   and "WHAT YOUR BODY CAN'T DO" not in mB2.context("can you get me a cup?", who="Sam"),
+   "asked for what it can't do, the reply knows to say so plainly, and what it can do instead")
+mB2.observe("can you carry the laundry upstairs tomorrow?", "I can't, sorry.", who="Sam")
+mB2.observe("can you fetch my slippers tomorrow?", "Sure.", who="Sam")
+ok([c["task"] for c in mB2.commitments("Sam")] == ["fetch my slippers"],
+   "it never promises what it can't do, and still promises what it can")
+mB2.experience("I arrived at the kitchen.", kind="arrived", where="kitchen")
+mB2.experience("I saw the kettle.", kind="saw", where="kitchen", entities=["kettle"])
+mB2.experience("I arrived at the garden.", kind="arrived", where="garden")
+mB2.experience("I arrived at the kitchen.", kind="arrived", where="kitchen",
+               at=(env_X.now() + td_H(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+idsB2 = {x["id"] for x in mB2.live("experiences")}
+rootB2 = sorted(idsB2)[0]
+mB2.manifest.state["stage"] = 3
+mB2.manifest.save()
+intend_A._store(mB2, "WANT: I'd like to go back to the garden. | KIND: go | TARGET: garden | "
+                "ROOTS: %s" % rootB2, idsB2, ["kitchen", "garden", "kettle"], mB2.place())
+intend_A._store(mB2, "WANT: I'd like to look at the kettle again. | KIND: look | TARGET: kettle "
+                "| ROOTS: %s" % rootB2, idsB2, ["kitchen", "garden", "kettle"], mB2.place())
+ok([r["text"] for r in mB2.live("intentions")] == ["I'd like to look at the kettle again."],
+   "nor does it want what its body can't do: the garden is outside")
+
+# caring that notices: what people were doing, and what is unusual today
+ok(wb_F.word("Eating") == "eating" and wb_F.word("in bed") == "lying down"
+   and wb_F.word("fallen") == "fell" and wb_F.word("juggling") is None,
+   "it knows the words for what people do")
+mW2, dW2 = fresh()
+mW2.manifest.set_setting("timezone", "UTC")
+mW2.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+todayW = env_X.now().replace(hour=15, minute=0, second=0, microsecond=0)
+env_X.set_clock(lambda: todayW)
+for d_, m_ in ((1, 25), (2, 30), (3, 40), (4, 35)):
+    __import__("themind.body", fromlist=["x"]).experience(
+        mW2, "Sam was eating.", kind="saw", where="kitchen", present=["Sam"],
+        at=(todayW - td_H(days=d_)).replace(hour=12, minute=m_).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        activity={"who": None, "label": "eating"})
+ok(wb_F.usual(mW2, None, "eating") is not None and abs(wb_F.usual(mW2, None, "eating") - 12.55) < 0.1,
+   "four days of eating around half twelve make a usual time")
+ok(mW2.wellbeing("Sam") == [], "if Sam hasn't been around today, nothing is said about it")
+mW2.experience("Sam came in.", kind="arrived", where="kitchen", present=["Sam"])
+ok(mW2.wellbeing("Sam") == ["Sam hasn't been seen eating today; usually by about 12:30 pm."],
+   "around today, and not seen eating by mid-afternoon: it notices")
+ctxW2 = mW2.context("hey", who="Sam")
+ok("HOW THEIR DAY IS GOING" in ctxW2 and "ask, don't tell" in ctxW2
+   and "HOW THEIR DAY" not in mW2.context("hey", who="Sam", present=["Ana"]),
+   "the reply knows, and never in front of others")
+careW = mW2.care(["Sam"])
+ok(careW and "YOU'VE NOTICED SOMETHING ABOUT SAM'S DAY" in careW["messages"][0]["content"]
+   and "without nagging" in careW["messages"][0]["content"] and mW2.care(["Sam"]) is None,
+   "alone with Sam, it offers to ask, gently, once")
+mW2.activity("Sam", "eating", where="kitchen")
+ok(mW2.wellbeing("Sam") == [], "once Sam is seen eating, there is nothing to notice")
+env_X.set_clock(lambda: todayW.replace(hour=13, minute=0))
+mW3, dW3 = fresh()
+mW3.manifest.set_setting("timezone", "UTC")
+mW3.observe("hi, I'm Ana", "Hi.", who="Ana")
+startW = todayW.replace(hour=11, minute=0)
+env_X.set_clock(lambda: startW)
+mW3.activity("Ana", "lying down", where="bedroom")
+for hh_ in range(1, 7):   # still lying down, reported every half hour
+    env_X.set_clock(lambda hh_=hh_: startW + td_H(minutes=30 * hh_))
+    mW3.activity("Ana", "lying down", where="bedroom")
+env_X.set_clock(lambda: startW + td_H(hours=3, minutes=5))
+mW3.activity("Ana", "lying down", where="bedroom")
+ok(mW3.wellbeing("Ana") == ["Ana has been lying down since 11:00 am (about 3 hours), in the "
+                            "middle of the day."],
+   "lying down for three hours in the middle of the day is noticed")
+env_X.set_clock(lambda: startW.replace(hour=22) + td_H(minutes=10))
+ok(mW3.wellbeing("Ana") == [], "at night it is just sleep")
+env_X.set_clock(None)
+
+# the household's clock, as an offset too (no time-zone database needed)
+ok(env_X.local_zone("UTC+3").utcoffset(None) == td_H(hours=3)
+   and env_X.local_zone("-05:30").utcoffset(None) == -td_H(hours=5, minutes=30)
+   and env_X.local_zone("UTC").utcoffset(None) == td_H(0)
+   and env_X.local_zone("UTC+99") is not None,
+   "the household's clock can be a plain offset, like UTC+3")
+
+# something wrong
+ok(all(wb_F.calls_for_help(t) for t in ("help!", "Help me", "somebody help", "I've fallen",
+                                        "I can't get up", "call an ambulance", "I'm bleeding",
+                                        "I fell down the stairs"))
+   and not any(wb_F.calls_for_help(t) for t in ("can you help me with my homework?",
+                                                "I fell asleep on the sofa", "thanks for the help",
+                                                "I fell in love with this song")),
+   "it hears a call for help, and not a request for help with homework")
+mU, dU = fresh()
+mU.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mU.experience("I arrived at the kitchen.", kind="arrived", where="kitchen", present=["Sam"])
+mU.manifest.set_setting("emergency_contact", "Sam's daughter, Alice, on 555-0100")
+mU.sense_body({"energy": 0.05})
+mU.hush()
+ok(mU.intend() is None, "told to stop, it offers nothing, even that it needs to charge")
+uid = mU.activity("Sam", "fell", where="hall")
+w = mU.intend()
+ok(uid and w and w["id"] == uid and w["urgent"] and w["text"] == "I need to check on Sam: Sam fell."
+   and w["target"] == "Sam" and w["kind"] == "go",
+   "a fall is an urgent want to go to them, ahead of everything, even when told to stop")
+ok(mU.activity("Sam", "fell", where="hall") == uid, "the same fall reported again is one thing")
+ctxU = mU.context("hello?", who="Sam")
+ok("SOMETHING MAY BE WRONG" in ctxU and "Sam fell. (hall" in ctxU
+   and "your robot can call Sam's daughter, Alice, on 555-0100" in ctxU,
+   "the reply knows: check on them first, and who to call")
+cond_A.unhush(mU)
+w2 = mU.intending()
+ok([x.get("urgent") for x in w2][:1] == [True] and any(x.get("need") for x in w2[1:]),
+   "with something wrong and its battery low, the fall comes first")
+ok(mU.acted(uid, "done", "Sam was okay, just shaken.") and not wb_F.urgent_now(mU),
+   "once the body has checked on them, it is no longer urgent")
+mU.set_private("bathroom")
+pid = mU.urgent("Sam called for help.", who="Sam", where="bathroom")
+recU = next(r for r in mU.live("intentions") if r["id"] == pid)
+ok(pid and "where" not in recU and "bathroom" not in json.dumps(recU)
+   and not any("bathroom" in json.dumps(x) for x in mU.live("experiences")),
+   "in a private room the urgency is kept, never the room")
+snU = senses_R2.Senses(mU)
+snU.place("kitchen")
+snU.people(["Sam"])
+mU.acted(pid, "done")
+snU.hear(json.dumps({"who": "Sam", "text": "can you help me with my homework?"}))
+ok(not wb_F.urgent_now(mU), "a homework question is not an emergency")
+snU.hear(json.dumps({"who": "Sam", "text": "help! I can't get up"}))
+alU = snU.urgent()
+ok(alU and alU["who"] == "Sam" and alU["where"] == "kitchen" and alU["still"] is False
+   and alU["contact"] == "Sam's daughter, Alice, on 555-0100"
+   and "ask if they're okay" in alU["suggest"] and snU.urgent() is None,
+   "a call for help is raised at once, with who to call")
+thenU = env_X.now() + td_H(seconds=130)
+env_X.set_clock(lambda: thenU)
+alU2 = snU.urgent()
+ok(alU2 and alU2["id"] == alU["id"] and alU2["still"] is True,
+   "and again every two minutes until something comes of it")
+env_X.set_clock(None)
+mU.acted(alU["id"], "done")
+snU.experience(json.dumps({"text": "I heard a smoke alarm.", "kind": "heard",
+                           "entities": ["smoke alarm"]}))
+alU3 = snU.urgent()
+ok(alU3 and alU3["what"] == "I heard a smoke alarm." and alU3["who"] is None
+   and alU3["suggest"] == ["go and look", "warn everyone", "call for help"],
+   "a smoke alarm is urgent too: go and look, warn everyone, call for help")
+aF = Act_F()
+ok([aF.feed([("Sam", "eating", 0.9)], t) for t in (0, 1, 2.1, 3, 700)]
+   == [[], [], [("Sam", "eating")], [], [("Sam", "eating")]]
+   and aF.feed([("Ana", "fallen", 0.9)], 0) == [] and aF.feed([("Ana", "fallen", 0.9)], 0.6)
+   == [("Ana", "fell")] and aF.feed([("unknown", "eating", 0.9)], 1) == [],
+   "an activity counts once it holds (a fall at once), and again while it goes on")
+rF = RobotMind_X(tempfile.mkdtemp(prefix="mind_"), clock=lambda: 0.0,
+                 cannot=["go upstairs"], emergency_contact="Alice")
+rF.faces(["Sam"], t=0)
+rF.faces(["Sam"], t=2)
+rF.activity("Sam", "fallen", 0.9, t=3)
+rF.activity("Sam", "fallen", 0.9, t=3.6)
+evF = rF.tick(t=4)
+ok(evF and evF[0]["type"] == "urgent" and evF[0]["what"] == "Sam fell." and evF[0]["contact"] == "Alice"
+   and rF.mind.abilities()["cannot"] == ["go upstairs"],
+   "a robot without ROS raises a fall first of all, and knows what its body can't do")
+
+# the nodes
+FakeNode_R2.PARAMS = {"zones": ""}
+nodeQ2 = perception_P.Perception()
+sentQ2 = []
+for topic, pub in nodeQ2.pubs.items():
+    pub.publish = (lambda t: lambda msg: sentQ2.append((t, msg.data)))(topic)
+for at in (0, 0.3, 0.7):
+    FakeNode_R2.ROS_NS = int(at * 1e9)
+    nodeQ2.subs["/people/activity"][1](strV(json.dumps([{"who": "Sam", "activity": "fallen",
+                                                         "score": 0.9}])))
+ok([(t, json.loads(d)) for t, d in sentQ2] == [("/themind/activity", {"who": "Sam",
+                                                                       "activity": "fell"})],
+   "the perception node turns an activity recognizer into what someone was doing")
+FakeNode_R2.PARAMS = {"mind": tempfile.mkdtemp(prefix="mind_"), "api_port": 0,
+                      "cannot": "go upstairs, go outside", "emergency_contact": "Alice"}
+nodeB2 = bridge_R2.Bridge()
+sentB2 = []
+for topic, pub in nodeB2.pubs.items():
+    pub.publish = (lambda t: lambda msg: sentB2.append((t, msg.data)))(topic)
+nodeB2.subs["/themind/present"][1](strV(json.dumps(["Sam"])))
+nodeB2.subs["/themind/activity"][1](strV(json.dumps({"who": "Sam", "activity": "fell"})))
+urgB = [json.loads(d) for t, d in sentB2 if t == "/themind/urgent"]
+intB = [json.loads(d) for t, d in sentB2 if t == "/themind/intention"]
+ok(urgB and urgB[0]["what"] == "Sam fell." and urgB[0]["contact"] == "Alice"
+   and intB and intB[0]["id"] == urgB[0]["id"]
+   and nodeB2.mind.abilities()["cannot"] == ["go upstairs", "go outside"],
+   "the bridge raises a fall at once, with the want to go to them, and knows its body")
+FakeNode_R2.PARAMS = {}
+
+# the web API
+apiF = api_W.MindAPI(mF, mcp_W.MindMCP(mF))
+ok(apiF.person({"name": "Leo", "relation": "son", "of": "Sam", "age": 5}, "")["household"]
+   and mF.people.entry("leo")["child"] is True
+   and apiF.abilities({"cannot": ["go upstairs"]}, "")["abilities"]["cannot"] == ["go upstairs"]
+   and apiF.activity({"who": "Sam", "activity": "eating"}, "")["id"]
+   and apiF.urgent({"what": "I heard a scream.", "where": "hall"}, "")["id"]
+   and isinstance(apiF.wellbeing({}, "")["wellbeing"], list)
+   and apiF.household({}, "")["household"],
+   "over the web API: who is who, what its body can't do, what people were doing, and "
+   "something wrong")
+for d in (dF, dB2_, dW2, dW3, dU):
     shutil.rmtree(d, ignore_errors=True)
 
 print("\nall %d assertions passed" % PASS)

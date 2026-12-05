@@ -69,6 +69,7 @@ All `std_msgs/String` except the battery.
 | `/themind/said` | what it said aloud: plain words, or `{"text": "...", "reach_id": "..."}` |
 | `/themind/acted` | what came of something it wanted: `{"id": "...", "outcome": "done"}` (or `declined`, or `failed`), with an optional `note` in the body's own words |
 | `/themind/seems` | how someone looked or sounded, from the perception node: `{"who", "feeling", "source": "face"\|"voice", "score"}` |
+| `/themind/activity` | what someone was doing, from the perception node: `{"who", "activity"}` (eating, lying down, taking medicine, fell...). A fall is urgent |
 | `/themind/touch` | something touched it: `{"kind": "pat", "part": "head", "by": "Sam", "force": 0.3}`, or plain `pat head`. `kind` is a verb (`pat`, `stroke`, `hold`, `hug`, `poke`, `bump`...), or `picked up` and `put down` |
 
 Moments are tagged with where it is and who is there, unless they say
@@ -88,6 +89,7 @@ there.
 | `/themind/mood` | when how it is changes | `{"label", "activation", "strain", "energy"}`, for eyes, lights, posture or tone of voice. See below |
 | `/themind/state` | every few seconds | `{"where", "present", "body", "stage", "mood", "would_like"}` |
 | `/themind/stop` | when someone tells it to stop ("stop", "be quiet") | `{"who", "reason": "asked", "withdrawn"}`: cut its voice off, and drop the intention it had offered (`withdrawn`). It offers nothing until spoken to again, or ten minutes pass. The talk node also publishes `{"reason": "interrupted"}` here when someone talks over it |
+| `/themind/urgent` | at once, then every two minutes until `/themind/acted` says what came of it | `{"id", "what", "who", "where", "since", "contact", "suggest", "still"}`: something wrong (a fall, a call for help, a smoke alarm, a scream). The want to go to them goes out first on `/themind/intention` too, even after "stop". It never calls anyone: `contact` is who you might |
 | `/themind/attention` | when that changes | `{"look_at": a name, "someone", or null, "why": "speaking" \| "came in" \| "seems upset" \| "talking with" \| "here"}`: whom to look at. Turning the head is yours |
 
 ## What it would like to do
@@ -163,6 +165,7 @@ ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind perception:=tru
 | `/speech/text`, `/speech/speaker` | `std_msgs/String`: what speech-to-text heard, and who speaker recognition says spoke | `/themind/heard` `{"who", "text"}`, named only if the speaker was recognized within 3 seconds |
 | `/audio/label` | `std_msgs/String`: a sound classifier's `doorbell`, or `{"label", "score"}` | `/themind/experience` "I heard a doorbell.", once per place in ten minutes |
 | `/faces/expression` (`expressions_topic`) | `std_msgs/String`: a facial-expression recognizer, one frame, `{"who", "label", "score"}` or a list of them | `/themind/seems` "Sam looked sad.", once the feeling has held for 1.5 seconds, not again for five minutes; neutral, unknown faces and labels outside its vocabulary are nothing |
+| `/people/activity` (`activities_topic`) | `std_msgs/String`: an activity recognizer, one frame, `{"who", "activity", "score"}` or a list of them | `/themind/activity` "Sam was eating.", once it has held for two seconds, a fall at once, again every ten minutes while it goes on |
 | `/speech/emotion` (`voice_emotion_topic`) | `std_msgs/String`: a voice-emotion recognizer's label for what was just said, plain or `{"label", "score"}` (or with `"who"`) | `/themind/seems` "Sam sounded shaky.", for whoever speaker recognition last named |
 
 A zones file names the places on your map, as boxes or polygons in the
@@ -359,6 +362,35 @@ picked up then moved, it was carried there.
 reminder a minute later, "forget that", off the record, a pat on the head
 and a private bathroom), on Jazzy and Humble, on every change.
 
+## A household: caring, the family, its own body
+
+- **How the day is going.** Give the perception node an activity
+  recognizer (`/people/activity`) and the mind keeps what people were doing
+  ("Sam was eating."). Against their own last two weeks it notices what is
+  unusual today: Sam not seen eating two hours past his usual time though
+  he's been around, Ana lying down for three hours in the middle of the
+  day. Alone with them, it offers on `/themind/reach` (`kind` `care`) to
+  ask, once a day.
+- **Something wrong.** A fall (from the activity recognizer), a call for
+  help ("help!", "I've fallen", "I can't get up", "call an ambulance") or an
+  alarm from the sound classifier (smoke, fire, a scream, breaking glass) is
+  raised at once on `/themind/urgent`, and the want to go to them goes out
+  first on `/themind/intention`, even after it was told to stop. In a
+  private room the urgency is kept, never the room. It never moves or calls
+  anyone: you decide, and `emergency_contact` is who to suggest.
+- **The family.** "This is my 8 year old daughter Alice" teaches it that
+  Alice is Sam's daughter, and a child. With a child in the room the reply
+  is gentle and keeps no secrets from the grown-ups who look after her;
+  she can't make it forget, and Sam hears how she has seemed (never what
+  she said). Someone met on fewer than three days is a guest.
+- **Its own body.** `cannot:="go upstairs, lift heavy things"`: it never
+  wants or promises those, and asked, says so plainly.
+
+`ros2/care_check.sh` runs an afternoon of this on real ROS 2 (a missed
+lunch, laundry it can't carry upstairs, the bins it can't take outside,
+Alice asking it to forget, Alice falling, Sam calling for help after "stop",
+a smoke alarm), on Jazzy and Humble, on every change.
+
 ## Reading people, and the lines it never crosses
 
 Give the perception node your robot's facial-expression and voice-emotion
@@ -429,6 +461,9 @@ name, so showing it gives nothing of anyone's away. The same is in
 | `state_seconds` | `10` | how often it publishes its state |
 | `battery_topic` | `/battery_state` | where your battery reports |
 | `attention_seconds` | `0.5` | how often it checks whom to look at (0 turns it off) |
+| `can`, `cannot` | | what its body can and can't do, comma separated, in the words a request would use: `go upstairs, lift heavy things` |
+| `emergency_contact` | | who it suggests calling when something is wrong: `Sam, on 555-0100` |
+| `urgent_seconds` | `1.0` | how often it checks for something wrong |
 | `private_places` | | rooms where nothing is kept, comma separated: `bathroom,bedroom` |
 | `timezone` | the machine's | the household's clock, for "remind me at 6" and rhythms: `Europe/London` |
 

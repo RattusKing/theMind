@@ -155,6 +155,24 @@ class People:
         entry["reached_t"] = now_iso()
         self.doc.save(data)
 
+    def update(self, key, name=None, **fields):
+        """Set household fields on someone (relation, child, guardians,
+        household, noticed), creating their entry if the mind has only
+        heard of them. None leaves a field as it was."""
+        data = self.load()
+        if key is None:
+            entry = data["primary"]
+        else:
+            entry = data["others"].get(key)
+            if entry is None:
+                entry = data["others"][key] = {"name": (str(name).strip()[:80] if name else key),
+                                               "first_t": now_iso()}
+        for k, v in fields.items():
+            if v is not None:
+                entry[k] = v
+        self.doc.save(data)
+        return dict(entry)
+
     def note_cared(self, key):
         """It offered to check on this person (feelings.care): not again for
         a while, said or not."""

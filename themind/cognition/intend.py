@@ -251,6 +251,9 @@ def _store(mind, line, ids, targets, spot):
     from ..conduct import resists
     if resists(text):
         return False   # it never wants to keep itself on, or from being reset (1.21)
+    from ..abilities import cannot_do
+    if cannot_do(mind, text):
+        return False   # its body can't do it (1.22)
     low = text.lower()
     if PURSUIT.search(text) or any(re.search(SURVEIL + r"%s\b" % re.escape(n), low)
                                    for n in _people(mind)):
@@ -350,7 +353,8 @@ def offerable(mind):
         commit.surface(mind)   # something it was asked to do, now due
     except Exception:
         pass
-    if not has_body(mind) and not any(r.get("commitment") for r in mind.live("intentions")):
+    if not has_body(mind) and not any(r.get("commitment") or r.get("urgent")
+                                      for r in mind.live("intentions")):
         return []
     try:
         prune(mind)
@@ -358,9 +362,11 @@ def offerable(mind):
         pass
     live = _live(mind)
     if development.current(mind) < _int_setting(mind, "intend_from_stage", 1):
-        live = [r for r in live if r.get("need") or r.get("commitment")]
-    # what the body needs, then what it was asked to do, then its own wants
-    return sorted(live, key=lambda r: (0 if r.get("need") else 1 if r.get("commitment") else 2,
+        live = [r for r in live if r.get("need") or r.get("commitment") or r.get("urgent")]
+    # something wrong first, then what the body needs, then what it was asked
+    # to do, then its own wants
+    return sorted(live, key=lambda r: (0 if r.get("urgent") else 1 if r.get("need")
+                                       else 2 if r.get("commitment") else 3,
                                        -r.get("salience", 0)))
 
 

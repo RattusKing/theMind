@@ -413,6 +413,77 @@ class Mind:
         except Exception:
             return None
 
+    # ── caring, the family, its own body (1.22) ──────────────────────────────
+    def activity(self, who, what, where=None, present=None):
+        """What someone was doing, from the robot's activity recognizer:
+        "eating", "lying down", "taking medicine", "fell". A fall raises an
+        urgent want to go to them. Returns the moment's (or want's) id."""
+        if self.readonly:
+            return None
+        try:
+            from . import body, wellbeing
+            if where is None:
+                spot = body.here(self)
+                where = spot["name"] if spot else None
+            return wellbeing.activity(self, who, what, where, present)
+        except Exception:
+            return None
+
+    def urgent(self, what, who=None, where=None, source=None):
+        """Something is wrong ("Sam fell.", "I heard a smoke alarm."): an
+        urgent want to go to them, offered ahead of everything, even when
+        told to stop. theMind never moves or calls anyone; it offers."""
+        if self.readonly:
+            return None
+        try:
+            from . import wellbeing
+            return wellbeing.urgent(self, what, who, where, source)
+        except Exception:
+            return None
+
+    def wellbeing(self, who=None):
+        """What is unusual about their day so far: ["Sam hasn't been seen
+        eating today; usually by about 12:30 pm.", ...]."""
+        try:
+            from . import wellbeing
+            return [line for _k, line in wellbeing.notices(self, self.people.resolve(who))]
+        except Exception:
+            return []
+
+    def set_person(self, name, relation=None, of=None, child=None, age=None, guardians=None,
+                   household=None):
+        """Who someone is in the household: set_person("Alice",
+        relation="daughter", of="Sam", age=8). A child gets gentleness and
+        no secrets kept from their guardians."""
+        from . import household as household_
+        return household_.set_person(self, name, relation, of, child, age, guardians, household)
+
+    def household(self):
+        """Everyone it knows and who they are: [{"name", "relation", "of",
+        "child", "age", "guest"}]."""
+        from . import household as household_
+        out = []
+        for k in [None] + self.people.others():
+            e = self.people.entry(k)
+            if k is None and not e.get("name"):
+                continue
+            rel = e.get("relation") if isinstance(e.get("relation"), dict) else {}
+            out.append({"name": self.people.display(k), "relation": rel.get("as"),
+                        "of": self.people.display(rel["of"]) if rel and "of" in rel else None,
+                        "child": bool(e.get("child")), "age": e.get("age"),
+                        "guest": household_.is_guest(self, k)})
+        return out
+
+    def abilities(self, can=None, cannot=None):
+        """What its body can and can't do, in the words a request would use:
+        abilities(cannot=["go upstairs", "lift heavy things"]). With no
+        arguments, what it holds now. It never wants or promises what it
+        can't do."""
+        from . import abilities as abilities_
+        if can is None and cannot is None:
+            return abilities_.settings(self)
+        return abilities_.set_abilities(self, can, cannot)
+
     def where_is(self, thing, who=None):
         """Where it last saw `thing`: {"thing", "where", "when", "text"}, or None."""
         try:
@@ -483,13 +554,19 @@ class Mind:
         has been told to stop."""
         try:
             from . import conduct
-            if conduct.hushed(self):
-                return []
             from .cognition import intend
-            return [{"id": r["id"], "text": r.get("text", ""), "kind": r.get("kind"),
+            offers = intend.offerable(self)
+            if conduct.hushed(self):   # told to stop: only something urgent gets through
+                offers = [r for r in offers if r.get("urgent")]
+            out = []
+            for r in offers:
+                w = {"id": r["id"], "text": r.get("text", ""), "kind": r.get("kind"),
                      "target": r.get("target"), "target_kind": r.get("target_kind"),
                      "need": r.get("need"), "expires": r.get("expires")}
-                    for r in intend.offerable(self)]
+                if r.get("urgent"):
+                    w.update(urgent=True, what=r.get("what"), where=r.get("where"))
+                out.append(w)
+            return out
         except Exception:
             return []
 
@@ -548,6 +625,10 @@ class Mind:
             return {"conduct": "stop"}
         conduct.unhush(self)     # spoken to again: the stop is over
         req = privacy.request(user_text)
+        if req and req[0] != "on":
+            from . import household
+            if household.is_child(self, self.people.resolve(who)):
+                req = None   # a child can't hide things from the grown-ups who look after them
         if req:
             try:
                 return privacy.handle(self, req, who)
@@ -577,6 +658,11 @@ class Mind:
         try:
             from . import commit
             commit.detect(self, user_text, key, heard_by)
+        except Exception:
+            pass
+        try:
+            from . import household
+            household.learn(self, user_text, key)   # "this is my daughter Alice"
         except Exception:
             pass
         if self.llm is None:

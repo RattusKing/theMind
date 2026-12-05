@@ -144,6 +144,10 @@ def detect(mind, text, who=None, heard_by=None):
     if not got:
         return None
     kind, task, due = got
+    if kind == "do":
+        from .abilities import cannot_do
+        if cannot_do(mind, task):
+            return None   # it can't, so it doesn't promise to (1.22)
     return promise(mind, task, due, who=who, kind=kind, quote=text, heard_by=heard_by)
 
 
