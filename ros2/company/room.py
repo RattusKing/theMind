@@ -17,10 +17,10 @@ HZ = 5.0
 END = 13.0
 ONCE = [
     (2.0, "/speech/speaker", "Sam"),
-    (2.2, "/speech/text", "how is my bakery job going?"),
+    (2.2, "/speech/text", "Pip, how is my bakery job going?"),
     (6.0, "/speech/text", "Hi, I'm Ana"),
     (9.0, "/speech/speaker", "Sam"),
-    (9.2, "/speech/text", "how is my bakery job going?"),
+    (9.2, "/speech/text", "Pip, how is my bakery job going?"),
 ]
 
 

@@ -569,7 +569,7 @@ the science of consciousness, scored honestly, gaps and all — is published in
 python3 -m themind.bench   # the continuity test: five simulated weeks, 30 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 903 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 905 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body and what it wants to do with it, the ROS 2
 bridge, its perception adapters and its voice, a robot without ROS,

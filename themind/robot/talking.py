@@ -161,7 +161,9 @@ class Turns:
     - **Spoken to, or just overheard.** With one person in the room,
       everything is said to it. With more, it answers when it is named, or
       when the person it just spoke with goes on talking to it, and stays
-      out of what people say to each other.
+      out of what people say to each other. A line naming someone else in
+      the room is theirs. A robot with no name of its own can't tell, so
+      it answers.
     - **Interrupted.** Someone speaking while it is still talking cuts it
       off (`interrupt`): it stops, and listens.
     - **Listening out loud.** While the one person it is talking with goes
@@ -218,7 +220,9 @@ class Turns:
         if any(re.search(r"\b%s\b" % re.escape(o), str(text or ""), re.I) for o in others):
             return False   # "Ana, did you see the game?" is to Ana
         last = self.spoke_to
-        return bool(last and last[0] == who and float(t) - last[1] <= self.follow_seconds)
+        if last and last[0] == who and float(t) - last[1] <= self.follow_seconds:
+            return True
+        return self.name is None   # without its own name it cannot tell: it answers, as before
 
     def listening(self, active, t, alone=True):
         """Voice activity from the microphone (someone is talking). Returns

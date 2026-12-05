@@ -5777,6 +5777,10 @@ ok(tu.addressed("hi", "Sam", ["Sam"], False, 0)
    and not tu.addressed("hello?", "Sam", [], True, 0),
    "alone with someone everything is said to it; in company, only when it is named")
 tu.speaking("It's half past six, Sam.", 10, "Sam")
+ok(Turns_A().addressed("how's my job going?", "Sam", ["Sam", "Ana"], False, 0)
+   and not Turns_A().addressed("Ana, how's your job?", "Sam", ["Sam", "Ana"], False, 0),
+   "a robot with no name of its own can't tell, so it answers as before; never what is "
+   "said to someone else by name")
 ok(tu.addressed("and the weather?", "Sam", ["Sam", "Ana"], False, 14)
    and not tu.addressed("Ana, did you see the game?", "Sam", ["Sam", "Ana"], False, 14)
    and not tu.addressed("thanks", "Ana", ["Sam", "Ana"], False, 14)
@@ -5871,6 +5875,24 @@ nodeT.subs["/themind/stop"][1](strV(json.dumps({"reason": "asked"})))
 _time.sleep(0.5)
 ok(not [t for t, _d in sentT if t == "/themind/say"],
    "told to stop, it says nothing, and what it was about to bring up goes unsaid")
+# On real ROS a node hears its own messages, a moment later: its own "interrupted"
+# must not silence the answer to what interrupted it.
+import threading as threading_T
+loopT, backT, gateT = nodeT.pubs["/themind/stop"].publish, [], threading_T.Event()
+nodeT.pubs["/themind/stop"].publish = lambda msg: (loopT(msg), backT.append(msg))
+chatT = nodeT.talk.chat
+nodeT.talk.chat = lambda m, n: (gateT.wait(5), "Oh, that's great!")[1]
+nodeT.turns.speaking("Hey Sam! How did the first day at the bakery go?", 20, "Sam")
+ctxT({"who": "Sam", "heard": "it went great", "present": ["Sam"], "context": "c"}, 21)
+for m in backT:
+    nodeT.subs["/themind/stop"][1](m)   # its own stop comes back while it is answering
+gateT.set()
+settle(lambda: any(t == "/themind/said" for t, _d in sentT), timeout=5)
+ok(("/themind/stop", json.dumps({"reason": "interrupted"})) in sentT
+   and ("/themind/say", "Oh, that's great!") in sentT,
+   "answered a moment early, it stops talking, and still answers what was said")
+nodeT.pubs["/themind/stop"].publish, nodeT.talk.chat = loopT, chatT
+del sentT[:]
 nodeT.turns.speaking("Morning, Sam.", 40, "Sam")
 msgB = Bool_R2()
 msgB.data = True

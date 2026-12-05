@@ -290,7 +290,8 @@ The talk node keeps the timing a person has without thinking about it:
   With others in the room it answers when it is named (`name`, or read from
   "You are Pip, ..." in the persona), or when the person it just spoke with
   goes on talking to it, and leaves what people say to each other alone
-  ("Ana, did you see the game?" is to Ana).
+  ("Ana, did you see the game?" is to Ana). A robot with no name of its own
+  can't tell, so it answers, as before.
 - **Talked over, it stops.** Someone speaking while it is still talking
   publishes `/themind/stop` `{"reason": "interrupted"}` for your
   text-to-speech to cut off. (It notices once speech-to-text has heard them;

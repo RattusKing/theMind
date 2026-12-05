@@ -29,7 +29,7 @@ def asked(text):
     return [r["messages"][0]["content"] for r in reqs if r["messages"][-1]["content"] == text]
 
 
-job = asked("how is my bakery job going?")
+job = asked("Pip, how is my bakery job going?")
 intro = asked("Hi, I'm Ana")
 check(len(job) == 2 and "lost the job" in job[0] and "WHO CAN HEAR YOU" not in job[0],
       "alone, Sam asked about his job, and the robot's voice knew what Sam had told it")

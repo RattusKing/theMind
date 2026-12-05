@@ -68,7 +68,7 @@ class TalkNode(Node):
                 persona = f.read()
         self.talk = None
         self.jobs = queue.Queue()
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self.turns = Turns(name=p["name"] or Turns.name_from(persona))
         self.cut = 0   # bumped whenever it is cut off: a reply under way stops there
         self.say_pub = self.create_publisher(String, p["say_topic"] or "/themind/say", 10)
@@ -122,6 +122,12 @@ class TalkNode(Node):
         self.jobs.put(("reply", data))
 
     def _on_stop(self, msg):
+        try:
+            reason = json.loads(msg.data).get("reason")
+        except Exception:
+            reason = None
+        if reason == "interrupted":
+            return   # its own, published when it was talked over: what follows still gets an answer
         with self.lock:
             self.turns.until = None
             self._drop()
