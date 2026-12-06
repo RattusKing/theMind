@@ -379,7 +379,7 @@ ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind talk:=true \
 ```
 
 And for eyes, lights or posture, `/themind/mood` says how it is when that
-changes: hurt, tired, uncomfortable, alert, keyed up, curious or settled
+changes: hurt, asleep, tired, uncomfortable, alert, keyed up, curious or settled
 (`mind.mood()` and `GET /api/mood` off ROS).
 
 When it would like to go somewhere, the robot decides. If you use Nav2,
@@ -505,6 +505,30 @@ introduce each other ("this is my daughter Alice"), is gentle with a child
 and keeps no secrets from their parents, and never wants or promises what
 its body can't do. When something is wrong it says so at once, even after
 "stop"; it never calls anyone itself.
+
+**Days and nights.** Give it the household's night and its pets, and speak
+each line the way it says to:
+
+```python
+robot = RobotMind("~/pip-mind", quiet_hours="22:00-07:00", pets=["Rex:dog"],
+                  timezone="Europe/London")
+
+for event in robot.tick():
+    if event["type"] == "say":           # each line comes with how to say it
+        your_robot.speak(event["text"], style=event.get("style"))
+reply = robot.heard("are you awake?", who="Sam")
+your_robot.speak(reply, style=robot.last_style)   # {"volume": "soft", "pace": "slow", ...}
+```
+
+"Remind me to take my pills every morning at 8" comes round every morning
+until "stop reminding me to take my pills". At night it starts nothing on
+its own but what it was asked for, its body's needs and anything urgent,
+and its mood is `asleep` once the house has been still for half an hour.
+Only a grown-up who lives there can have it unlock the door; a guest never
+learns where the family is; a child asking for the stove is told no, and
+their parent hears that they asked. A detected dog is Rex, never a person.
+On ROS 2 that is `quiet_hours:=22:00-07:00`, `pets:="Rex:dog"`, and
+`/themind/voice_style` from the talk node.
 
 ---
 

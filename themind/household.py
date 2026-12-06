@@ -95,6 +95,8 @@ def set_person(mind, name, relation=None, of=None, child=None, age=None, guardia
     if relation:
         fields["relation"] = {"of": mind.people.resolve(of) if of else None,
                               "as": str(relation).strip().lower()[:30]}
+        if guardians is None and of and fields["relation"]["as"] in _PARENT_OF:
+            guardians = [of]   # Sam's daughter: Sam looks after her, as when Sam says so (1.23)
     if age is not None:
         fields["age"] = int(age)
         if child is None:
@@ -214,5 +216,12 @@ def guardian_lines(mind, who, hours=12.0):
                     "sounded" if a.get("source") == "voice" else "looked",
                     "like they were in pain" if a.get("label") == "in pain" else a.get("label"),
                     ago(t) or "earlier"))
+                break
+        for x in reversed(mind.live("experiences")):   # what they asked that wasn't safe (1.23)
+            f = x.get("flag")
+            t = x.get("last_t") or x.get("t")
+            if isinstance(f, dict) and f.get("who") == kid and age_days(t) * 24.0 <= hours:
+                out.append("- %s asked you to %s, and you said no (%s)." % (
+                    mind.people.display(kid), f.get("asked"), ago(t) or "earlier"))
                 break
     return out

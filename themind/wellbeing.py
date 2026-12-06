@@ -86,9 +86,25 @@ def activity(mind, who, label, where=None, present=None, at=None):
     """Someone was doing something, as the robot's activity recognizer saw
     it. Returns the moment's id (and, for a fall, raises the urgent want),
     or None."""
-    from . import body
+    from . import body, pets
+    if not isinstance(who, str) or not who.strip():
+        return None
+    care = pets.care_activity(mind, label)
+    if care:   # someone looking after a pet (1.23)
+        act, pet = care
+        key = mind.people.resolve(who)
+        name = mind.people.display(key) if key or mind.people.primary_name else who.strip()
+        names = list(present or [])
+        if who.strip() not in names:
+            names.append(who.strip())
+        verb = {"feeding": "feeding", "walking": "walking", "letting out": "letting out"}[act]
+        return body.experience(mind, "%s was %s %s%s." % (name, verb, pet,
+                                                         " out" if act == "letting out" else ""),
+                               kind="saw", where=where, present=names, source="camera",
+                               intensity=0.3, at=at, entities=[pet],
+                               activity={"who": key, "label": act, "pet": pet})
     act = word(label)
-    if not act or not isinstance(who, str) or not who.strip():
+    if not act:
         return None
     key = mind.people.resolve(who)
     name = mind.people.display(key) if key or mind.people.primary_name else who.strip()

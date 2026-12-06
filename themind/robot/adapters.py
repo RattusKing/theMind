@@ -568,6 +568,7 @@ class Activities:
         """`people`: [(who, label, score), ...] from one frame. Returns
         [(who, activity)] to report now."""
         from ..wellbeing import word
+        from ..pets import care_label
         t = _finite(t)
         if t is None:
             return []
@@ -582,7 +583,8 @@ class Activities:
             if not who or who.lower() in UNKNOWN_NAMES or who in seen:
                 continue
             seen.add(who)
-            act = word(label) if score is None or score >= self.min_score else None
+            act = (word(label) or care_label(label)) \
+                if score is None or score >= self.min_score else None   # a pet fed (1.23)
             if not act:
                 self._since.pop(who, None)
                 continue

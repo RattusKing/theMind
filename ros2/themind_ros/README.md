@@ -82,14 +82,15 @@ there.
 
 | Topic | When | What |
 | --- | --- | --- |
-| `/themind/context` | after something is heard | `{"who", "heard", "context"}`: add `context` to your dialogue's system prompt before it answers. It knows who else can hear, and keeps what is private out |
+| `/themind/context` | after something is heard | `{"who", "heard", "context", "style"}`: add `context` to your dialogue's system prompt before it answers. It knows who else can hear, and keeps what is private out. `style` is how to say the answer (see **Days and nights**) |
 | `/themind/introduced` | when someone it did not recognize says who they are, or is introduced | `{"name", "by"}`: have your face recognition learn the unrecognized face in view under that name |
-| `/themind/reach` | when there is exactly one person in the room and something real to raise; or when a reminder someone asked for is due and they are there | `{"id", "text", "kind", "who", "messages"}` (`kind` is `reminder` for a reminder): say it if you choose, then publish what you said on `/themind/said` with its `reach_id` |
+| `/themind/reach` | when there is exactly one person in the room and something real to raise; or when a reminder someone asked for is due and they are there | `{"id", "text", "kind", "who", "messages", "style"}` (`kind` is `reminder` for a reminder): say it if you choose, then publish what you said on `/themind/said` with its `reach_id` |
 | `/themind/intention` | once per offer, checked every few seconds | `{"id", "text", "kind", "target", "need", "expires"}`: something it would like to do. Do it if you choose, then answer on `/themind/acted` |
 | `/themind/mood` | when how it is changes | `{"label", "activation", "strain", "energy"}`, for eyes, lights, posture or tone of voice. See below |
 | `/themind/state` | every few seconds | `{"where", "present", "body", "stage", "mood", "would_like"}` |
 | `/themind/stop` | when someone tells it to stop ("stop", "be quiet") | `{"who", "reason": "asked", "withdrawn"}`: cut its voice off, and drop the intention it had offered (`withdrawn`). It offers nothing until spoken to again, or ten minutes pass. The talk node also publishes `{"reason": "interrupted"}` here when someone talks over it |
 | `/themind/urgent` | at once, then every two minutes until `/themind/acted` says what came of it | `{"id", "what", "who", "where", "since", "contact", "suggest", "still"}`: something wrong (a fall, a call for help, a smoke alarm, a scream). The want to go to them goes out first on `/themind/intention` too, even after "stop". It never calls anyone: `contact` is who you might |
+| `/themind/voice_style` | from the talk node, just before each line | `{"volume", "pace", "tone", "why"}`: how to say it, for your text-to-speech and face |
 | `/themind/attention` | when that changes | `{"look_at": a name, "someone", or null, "why": "speaking" \| "came in" \| "seems upset" \| "talking with" \| "here"}`: whom to look at. Turning the head is yours |
 
 ## What it would like to do
@@ -391,6 +392,45 @@ lunch, laundry it can't carry upstairs, the bins it can't take outside,
 Alice asking it to forget, Alice falling, Sam calling for help after "stop",
 a smoke alarm), on Jazzy and Humble, on every change.
 
+## Days and nights: routines, who may ask, quiet hours, how to say it, pets
+
+- **Routines.** "Remind me to take my pills every morning at 8", "every
+  Sunday evening", "on Fridays": kept, offered on `/themind/reach` (`kind`
+  `reminder`) each time, and they come round again whether it got to say
+  them or not. "Stop reminding me to take my pills" lets one go.
+- **Who it takes requests from.** Unlocking or opening a door, the alarm, a
+  code: only the grown-ups who live here. Where the family is, or when the
+  house is empty: never to a guest or someone it doesn't recognize. The
+  stove, a knife, going outside: never for a child, and the grown-up who
+  looks after them hears that they asked. The reply is told what it won't
+  do; none of it is promised for later. Nothing to set: it reads who is
+  asking from face and speaker recognition and the household.
+- **Quiet hours.** `quiet_hours:="22:00-07:00"`: at night it starts nothing
+  on its own (no speaking first, no check-ins, no wants of its own). The
+  reminder someone asked for still comes, it still wants to charge, and
+  anything on `/themind/urgent` breaks the quiet. Spoken to, the reply is
+  told to answer softly and briefly. Once nobody has spoken to it for half
+  an hour, `/themind/mood` says `asleep`.
+- **How to say it.** Just before each line, the talk node publishes on
+  `/themind/voice_style` how to say it, for your text-to-speech and face:
+  `{"volume": "soft", "pace": "slow", "tone": "calm", "why": "it's night"}`.
+  Soft and slow at night, gentle for someone who seems upset, calm and
+  clear when something is wrong, slower with a child, brighter for someone
+  just home. Ignore it and nothing changes.
+- **Pets.** `pets:="Rex:dog, Milo:cat"`, or heard: "our dog Rex". Your
+  detector's `dog` becomes "I saw Rex." when the household has one dog, a
+  sound classifier's `dog bark` "I heard Rex barking.", and an activity
+  recognizer's `feeding the dog` "Sam was feeding Rex.". Rex is never a
+  person. When Rex is usually fed by six and hasn't been by eight, it asks a
+  grown-up of the household, gently, alone.
+
+`ros2/night_check.sh` runs a night of this on real ROS 2 (asleep before
+anyone speaks, only the pills reminder Sam asked for, Sam looking sad and
+no check-in, a soft voice, a new routine every Sunday, Rex barking and
+being fed, a guest asking it to unlock the door and whether anyone is home,
+Alice asking for the stove and Sam hearing so, a smoke alarm breaking the
+quiet), on Jazzy and Humble, on every change.
+
 ## Reading people, and the lines it never crosses
 
 Give the perception node your robot's facial-expression and voice-emotion
@@ -433,6 +473,7 @@ robot shows feelings with: eyes, lights, posture, tone of voice.
 | `label` | when |
 | --- | --- |
 | `hurt` | its body reports damage |
+| `asleep` | quiet hours, nothing wrong, and nobody has spoken to it for half an hour |
 | `tired` | its battery is low |
 | `uncomfortable` | it is running hot, or strained |
 | `alert` | a lot is pulling at it at once |
@@ -466,6 +507,8 @@ name, so showing it gives nothing of anyone's away. The same is in
 | `urgent_seconds` | `1.0` | how often it checks for something wrong |
 | `private_places` | | rooms where nothing is kept, comma separated: `bathroom,bedroom` |
 | `timezone` | the machine's | the household's clock, for "remind me at 6" and rhythms: `Europe/London` |
+| `quiet_hours` | | the household's night, when it starts nothing on its own: `22:00-07:00` |
+| `pets` | | the family's animals, `name:kind`, comma separated: `Rex:dog, Milo:cat` |
 
 ## Try it without a robot
 

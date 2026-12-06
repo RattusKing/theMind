@@ -164,7 +164,8 @@ def care(mind, present_keys, strangers=False, messages=None, present_names=None)
     from . import conduct
     from .inject import build_context
     keys = list(present_keys or [])
-    if strangers or len(keys) != 1 or conduct.hushed(mind):
+    from . import quiet
+    if strangers or len(keys) != 1 or conduct.hushed(mind) or quiet.now_quiet(mind):
         return None
     key = keys[0]
     last = mind.people.entry(key).get("cared_t")
