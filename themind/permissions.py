@@ -15,9 +15,11 @@ anyone may ask. Three kinds of request depend on who is asking:
   child says that reaches them, because it is about their safety).
 
 Who someone is comes from the household (household.py): someone it doesn't
-recognize, a guest, a child, or someone who lives here. When it can't tell
-who is asking, it treats them as someone it doesn't recognize. Mechanical:
-the words of the request, never a model's judgment.
+recognize, a child, someone who lives here (the person it has always known,
+their partner and children, and whoever the host marks as household), or
+anyone else, however well it knows them. When it can't tell who is asking,
+it treats them as someone it doesn't recognize. Mechanical: the words of
+the request, never a model's judgment.
 """
 import re
 
@@ -50,16 +52,17 @@ SECURITY_ROLES = ("household",)
 
 
 def role(mind, who=None, company=None):
-    """"household", "child", "guest" or "unknown" (someone it doesn't
-    recognize, or can't tell)."""
+    """"household" (lives here), "child", "guest" (doesn't live here, however
+    well it knows them) or "unknown" (someone it doesn't recognize, or can't
+    tell)."""
     from . import household
     if company and company.get("strangers") and who is None:
         return "unknown"
     if household.is_child(mind, who):
         return "child"
-    if household.is_guest(mind, who):
-        return "guest"
-    return "household"
+    if household.lives_here(mind, who):
+        return "household"
+    return "guest"
 
 
 def _asked(m):

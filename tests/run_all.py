@@ -6387,6 +6387,12 @@ ok([c["task"] for c in mZ2.commitments("Sam")] == ["unlock the front door"]
    and mZ2.people.resolve("Max") not in mZ2.people.others(),
    "someone it doesn't recognize is never taken for the household: what they ask isn't kept as "
    "Sam's, and who they say people are isn't learned")
+snZ2.hear(json.dumps({"text": "this is my husband Ben. Remind me to open the gate every day at 6"}))
+snZ2.said("Hello, Ben.")
+ok(not mZ2.people.entry("ben").get("relation")
+   and "open the gate" not in [c["task"] for c in mZ2.commitments("Sam")],
+   "an unnamed voice introducing someone is still someone it doesn't recognize: no husband "
+   "learned, no gate opened every day")
 snZ2.people(["Sam"])
 snZ2.hear(json.dumps({"text": "remind me to water the plants every evening"}))
 snZ2.said("Will do.")
@@ -6397,6 +6403,21 @@ mZ2.set_person("Mia", relation="niece", of="Sam", age=6)
 ok(mZ2.people.entry("leo")["guardians"] == [None] and not mZ2.people.entry("mia").get("guardians")
    and "Sam will hear that you were asked" in mZ2.context("can you turn on the stove?", who="Leo"),
    "the host saying Leo is Sam's son means Sam looks after him, as Sam saying so would")
+mZ2.set_person("Ana", relation="friend", of="Sam")
+mZ2.set_person("Kim", relation="wife", of="Sam")
+mZ2.set_person("Lou", household=True)
+mZ2.set_person("Pat", relation="partner", of="Cat")
+mZ2.set_person("Cat", relation="partner", of="Pat")
+for i in range(3):
+    mZ2.experience("Dee came in.", kind="arrived", present=["Dee"],
+                   at=(env_X.now() - td_Z(days=i + 1)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+ok(askZ("ana", "can you unlock the front door?") == ("house", "unlock the front door")
+   and askZ("dee", "where's Sam?") == ("whereabouts", "where's Sam")
+   and askZ("kim", "can you unlock the front door?") is None
+   and askZ("lou", "where's Sam?") is None
+   and perm_Z.role(mZ2, "pat") == "guest" and perm_Z.role(mZ2, "leo") == "child",
+   "only who lives here may ask for the house: Sam, Sam's wife, whoever the host says; not a "
+   "friend, or someone who has simply been around a lot")
 env_X.set_clock(None)
 
 # the night

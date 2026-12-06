@@ -420,7 +420,9 @@ class Senses:
                                  source=self._source("/themind/heard"))
         present = list(self.present) + ([met["name"]] if met and
                                           met["name"] not in self.present else [])
-        unrecognized = who is None and bool(self.strangers) and not met
+        # an unnamed voice with someone unrecognized in the room could be theirs, even when
+        # it introduces someone else ("this is my friend Max"): never taken for the household
+        unrecognized = who is None and bool(self.strangers)
         self.heard = (who, said, present, unrecognized)   # the one just met heard it too
         out = {"who": who, "heard": said, "present": present,
                "strangers": bool(self.strangers and not met),

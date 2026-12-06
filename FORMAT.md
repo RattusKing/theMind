@@ -689,8 +689,12 @@ Mechanical, from the words people use and the host's settings.
   anyone home?") never told to a guest or someone it doesn't recognize; and
   what isn't safe for a child (the stove, matches, a knife, medicine, going
   outside) refused to a child, kindly, with the moment kept as a `flag` so
-  their guardians are told, alone. Someone it can't recognize is treated as
-  someone it doesn't know. The reply is told what it won't do and why; none
+  their guardians are told, alone. Who lives here: the person it has always
+  known, their partner and children (from `relation`), and anyone with
+  `household: true`; nobody else, however well it knows them. Someone it
+  can't recognize is treated as someone it doesn't know, and so is an
+  unnamed voice while someone it doesn't recognize is in the room: what they
+  ask is never kept, and who they say people are is not learned. The reply is told what it won't do and why; none
   of it is ever promised for later. The host saying someone is another's
   child (`relation` daughter, son...) makes the other their guardian, as
   their own words would.
