@@ -70,7 +70,8 @@ class RobotMind:
                  min_score=0.5, min_frames=3, seen_cooldown=1800.0, present_seconds=1.0,
                  gone_seconds=15.0, speak_first=True, mind=None, clock=time.monotonic,
                  reach_every=30.0, intend_every=10.0, mood_every=5.0, private_places=None,
-                 timezone=None, name=None, can=None, cannot=None, emergency_contact=None):
+                 timezone=None, name=None, can=None, cannot=None, emergency_contact=None,
+                 quiet_hours=None, pets=None):
         self.mind = mind or Mind(folder, llm=mind_llm(chat) if chat else None)
         if timezone:
             self.mind.manifest.set_setting("timezone", timezone)
@@ -78,6 +79,11 @@ class RobotMind:
             self.mind.abilities(can=can, cannot=cannot)
         if emergency_contact:
             self.mind.manifest.set_setting("emergency_contact", emergency_contact)
+        if quiet_hours:
+            self.mind.quiet_hours(quiet_hours)   # "22:00-07:00": the household's night
+        for pet in pets or []:
+            name, _sep, kind = str(pet).partition(":")
+            self.mind.add_pet(name.strip(), (kind or "dog").strip())
         self.senses = Senses(self.mind, prefix=source)
         self.talk = Talk(chat, persona=persona, history_turns=history_turns,
                          history_seconds=history_seconds, max_tokens=max_tokens) if chat else None
@@ -96,6 +102,7 @@ class RobotMind:
         self.speak_first = bool(speak_first)
         self.clock = clock
         self.pending = []   # events that happened between ticks
+        self.last_style = None
         self.every = {"reach": float(reach_every), "intend": float(intend_every),
                       "mood": float(mood_every)}
         self._last = {}
@@ -132,9 +139,9 @@ class RobotMind:
         what it saw, once each, as words."""
         names = self.sightings.feed(detections, self._t(t), self.senses.where)
         for name in names:
-            self.mind.experience("I saw the %s." % name, kind="saw", where=self.senses.where,
-                                 present=self.senses.present or None, source=source,
-                                 entities=[name])
+            self.senses.experience(json.dumps({"text": "I saw the %s." % name, "kind": "saw",
+                                               "source": source, "entities": [name]}),
+                                   topic=None)
         return names
 
     def faces(self, names, t=None):
@@ -152,9 +159,8 @@ class RobotMind:
         """A sound classifier's label: 'doorbell', 'dog bark'."""
         name = self.sounds_.feed(label, score, self._t(t), self.senses.where)
         if name:
-            self.mind.experience(Sounds.moment(name)["text"], kind="heard",
-                                 where=self.senses.where, present=self.senses.present or None,
-                                 source=source, entities=[name])
+            self.senses.experience(json.dumps(dict(Sounds.moment(name), source=source)),
+                                   topic=None)
         return name
 
     def touched(self, kind="touch", part=None, by=None, force=None):
@@ -201,6 +207,10 @@ class RobotMind:
             if self.senses.activity(json.dumps({"who": name, "activity": act})):
                 got.append((name, act))
         return got
+
+    def style(self):
+        """How to say the next thing: {"volume", "pace", "tone", "why"}."""
+        return self.mind.style(None, self.senses.present, self.senses.strangers)
 
     def voice(self, active, t=None):
         """Voice activity from the microphone: someone is (or stopped)
@@ -255,6 +265,7 @@ class RobotMind:
                 out["heard"], out.get("who"), out.get("present"), out.get("strangers"), t):
             return None   # people talking to each other, not to it
         reply = self.talk.reply(out, t)
+        self.last_style = out.get("style")   # how to say it: soft at night, gentle if upset
         if reply:
             self.turns.speaking(reply, t, out.get("who"))
             self.said(reply, t=t)
@@ -292,7 +303,8 @@ class RobotMind:
                     self.turns.speaking(text, t, offer.get("who"))
                     self.speech.saying(text, t)
                     self.senses.said(json.dumps({"text": text, "reach_id": offer["id"]}))
-                    events.append({"type": "say", "text": text, "who": offer.get("who")})
+                    events.append({"type": "say", "text": text, "who": offer.get("who"),
+                                   "style": offer.get("style")})
         if self._due("intend", t):
             w = self.senses.intention()
             if w:

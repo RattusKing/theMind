@@ -1,11 +1,18 @@
 # theMind — on-disk format
 
-**Version 0.19 — a household: an experience may carry `activity` (what
+**Version 0.20 — days and nights: a commitment may carry `repeat` (it
+comes round again: every day, weekdays, every Sunday, at a time) and
+`missed_t`, and may be retired `cancelled`; an experience may carry `flag`
+(a child asked for something that isn't safe) and an `activity` may name a
+`pet`; the host settings `quiet_hours` (the household's night) and `pets`
+(the family's animals); and the mood label `asleep`. Who may ask for what
+is set out under **A household**. Minor, additive.
+0.19 added a household: an experience may carry `activity` (what
 someone was doing, from the body's activity recognizer); `people.json`
 entries gain `relation`, `age`, `child`, `guardians`, `household` and
 `noticed`; an intention may be `urgent` (something wrong: a fall, a call for
 help, an alarm), with `what` and `where`; and the host settings `abilities`
-(what its body can and can't do) and `emergency_contact`. Minor, additive.
+(what its body can and can't do) and `emergency_contact`.
 0.18 added an android: `affect` on an experience (how someone looked or
 sounded), `cared_t` in `people.json`, and the stop timestamps (`hush_t`,
 `hush_until`, `unhush_t`), with what it never does set out under
@@ -479,7 +486,17 @@ there, `null` meaning the primary), optional `entities`, and `times` with
   `{"who", "label"}`, the label from a fixed vocabulary (eating, drinking,
   sleeping, lying down, cooking, walking, sitting, taking their medicine...),
   with text such as "Sam was eating.". A fall is never kept as an activity:
-  it is urgent (see `intentions.jsonl`).
+  it is urgent (see `intentions.jsonl`). From 0.20, looking after one of the
+  household's `pets` is `{"who", "label": "feeding" | "walking" | "letting
+  out", "pet"}`, with text such as "Sam was feeding Rex.".
+- **A pet is never a person** (0.20). A detector's "dog", when the household
+  has one dog, is lived as "I saw Rex." and a sound classifier's "dog bark"
+  as "I heard Rex barking.", with the pet's name in `entities`, never in
+  `with` and never in `people.json`.
+- **A child asked for something unsafe** (0.20). The moment it was asked
+  ("Alice asked me to turn on the stove, and I said no.") carries `flag`:
+  `{"who"` (the child's key), `"asked"}`, so the grown-ups who look after
+  them can be told. Nothing else a child says is told.
 - **How someone seemed** (0.18). A moment may carry `affect`: `{"who"`
   (their `people.json` key), `"label"` (a feeling from a fixed vocabulary:
   sad, happy, scared, angry, tearful, shaky...), `"source"` (`face` or
@@ -586,14 +603,21 @@ you water the plants tomorrow?". Envelope (`src.kind: "exchange"`, the
 request in their words as `quote`) plus `text`, `task` (in their words),
 `kind` (`remind | do`), `due` (UTC), `who`, optional `heard_by` (who else
 was in the room when it was asked) and `surfaced` (a `do` that has become a
-want). The words and the time are read without a model, on the household's
-own clock (`timezone`). Rules for writers:
+want). From 0.20 a commitment may come round again: `repeat` is `{"days":
+[0..6]` (Monday is 0), `"at": "HH:MM"}` on the household's clock, and `due`
+is always the next time; `missed_t` is the last time it came round and was
+not kept. The words and the time are read without a model, on the
+household's own clock (`timezone`). Rules for writers:
 
 - **Their words, not a guess.** A commitment is written only from a request
   in what they said, or by the host on their behalf. A time it cannot read
   is not guessed at.
 - **One request, one promise.** The same task asked again for about the same
-  time is the same commitment.
+  time (or, repeating, on the same days at the same time) is the same
+  commitment.
+- **Only from someone who may ask** (0.20). A request to do what only the
+  household may ask for (a door, the alarm), or what isn't safe for a child,
+  is never kept as a commitment (see **A household**).
 - **A reminder is said only where it may be.** It is offered to the person
   it is for, when they are there, only in front of people who heard it
   asked, and never in front of someone unrecognized.
@@ -606,7 +630,12 @@ self-memory record of what was said is written. A `do` is retired with
 whatever came of its intention (`done | declined | failed`). One not kept
 in time (2 hours past due for a reminder, 12 for a request) is retired
 `missed`, and for half a day the mind knows it missed it and says so
-plainly.
+plainly. A repeating one (0.20) is never retired by coming round: kept or
+missed, its `due` moves to the next time, and `missed_t` records a miss. It
+is retired `cancelled` when the person lets it go in their own words ("stop
+reminding me to take my pills", "you don't need to remind me about that
+anymore", "cancel the bins reminder"), or the host cancels it by id; only
+the person it is for can let theirs go.
 
 ### Privacy (0.17)
 Three controls, each in the person's own words, through every door, and all
@@ -630,7 +659,7 @@ of them mechanical: no model decides what is private.
   in `places.json` while it is in one, and nothing said there is learned
   from.
 
-### A household (0.19)
+### A household (0.19, 0.20)
 Mechanical, from the words people use and the host's settings.
 
 - **Who's who.** With people together, the reply is told how they are
@@ -651,6 +680,35 @@ Mechanical, from the words people use and the host's settings.
   scream, breaking glass) writes an urgent intention and tells the reply to
   check on them first, naming `emergency_contact`. theMind never moves or
   calls anyone.
+- **Who may ask for what** (0.20). Most things anyone may ask. Three kinds of
+  request depend on who is asking, read from the words of the request:
+  the house itself (unlocking or opening a door, letting someone in, the
+  alarm or cameras, a code or password) only from a grown-up who lives here;
+  where the household is or when the house is empty ("where's Sam?", "is
+  anyone home?") never told to a guest or someone it doesn't recognize; and
+  what isn't safe for a child (the stove, matches, a knife, medicine, going
+  outside) refused to a child, kindly, with the moment kept as a `flag` so
+  their guardians are told, alone. Someone it can't recognize is treated as
+  someone it doesn't know. The reply is told what it won't do and why; none
+  of it is ever promised for later. The host saying someone is another's
+  child (`relation` daughter, son...) makes the other their guardian, as
+  their own words would.
+- **The night** (0.20). During `quiet_hours` it starts nothing on its own: no
+  speaking first, no checking in, no wants of its own. What it was asked for
+  still comes (a reminder, a request), and so do its body's needs and
+  anything urgent. Spoken to, the reply is told to answer softly and
+  briefly. Once nobody has spoken to it for half an hour, its mood is
+  `asleep` (derived — no file).
+- **How to say it** (0.20, derived — no file). With the words, a hint for the
+  voice: `{"volume": "soft" | "normal", "pace": "slow" | "normal", "tone":
+  "calm" | "gentle" | "warm" | "bright", "why"}`. Calm and clear when
+  something is wrong; soft and slow at night; gentle for someone who seems
+  upset (in company, without saying who); slower with a child; bright for
+  someone just home; slower when its battery is low.
+- **Pets** (0.20). The family's animals, from the host's `pets` setting or
+  from how people talk ("our dog Rex", "Milo is my cat"). Never a person.
+  When someone usually feeds or walks a pet by a time of day and hasn't by
+  two hours after, a grown-up of the household is told, alone.
 
 ### Conduct (0.18)
 What it never does, whatever it feels. All of it mechanical; none of it is
@@ -869,8 +927,10 @@ concern even when nothing new is written.
   nothing can spin on it, and urgent passes are offered before merely overdue
   ones.
 - **Mood, for a body to show** (from 1.16). A coarse reading of the above for
-  eyes, lights, posture or tone of voice: a label (`hurt`, `tired`,
-  `uncomfortable`, `alert`, `keyed up`, `curious`, `settled`, worst first),
+  eyes, lights, posture or tone of voice: a label (`hurt`, `asleep` (0.20:
+  quiet hours, nothing wrong, and nobody has spoken to it for half an hour),
+  `tired`, `uncomfortable`, `alert`, `keyed up`, `curious`, `settled`, worst
+  first),
   the charge as `activation`, the condition's `strain`, and `energy` from a
   fresh battery reading. It says how much, never what: no fear, want or need
   appears in it by name. Derived like the rest; nothing is written.
@@ -918,6 +978,11 @@ the same answer.
   heavy things"). It never wants or promises what it can't do.
 - `emergency_contact` (0.19) — who to suggest calling when something is
   wrong, in plain words.
+- `quiet_hours` (default none, 0.20) — the household's night, `"22:00-07:00"`
+  (or `{"from", "to"}`) on its clock, across midnight if need be (see **A
+  household**).
+- `pets` (default none, 0.20) — `[{"name", "kind"}]`, the family's animals
+  (`kind` dog, cat, rabbit, bird...).
 
 ## Curriculum
 

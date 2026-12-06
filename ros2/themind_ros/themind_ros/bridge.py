@@ -47,8 +47,8 @@ Topics it publishes (std_msgs/String, JSON):
                           and answers on /themind/acted
     /themind/mood         when how it is changes: {"label", "activation", "strain",
                           "energy"}, for eyes, lights, posture or tone of voice.
-                          label is hurt, tired, uncomfortable, alert, keyed up,
-                          curious or settled. How much, never what
+                          label is hurt, asleep, tired, uncomfortable, alert,
+                          keyed up, curious or settled. How much, never what
     /themind/state        now and then: {"where", "present", "body", "stage",
                           "mood", "would_like"}
     /themind/stop         when someone tells it to stop ("stop", "be quiet"):
@@ -84,8 +84,9 @@ separated), `timezone` (the household's, for "remind me at 6") and
 `attention_seconds` (how often it checks whom to look at; 0 turns it off),
 `urgent_seconds`, `can` and `cannot` (what its body can and can't do, comma
 separated, in the words a request would use: "go upstairs, lift heavy
-things") and `emergency_contact` (who it suggests calling when something is
-wrong). With no model, the
+things"), `emergency_contact` (who it suggests calling when something is
+wrong), `quiet_hours` ("22:00-07:00": the household's night) and `pets`
+("Rex:dog, Milo:cat"). With no model, the
 mind still lives through everything; its thinking is then handed out over the
 web API, for whatever model the robot has.
 """
@@ -138,7 +139,8 @@ class Bridge(Node):
             ("think_seconds", 300.0), ("reach_seconds", 60.0), ("intend_seconds", 10.0),
             ("mood_seconds", 5.0), ("state_seconds", 10.0), ("private_places", ""),
             ("timezone", ""), ("attention_seconds", 0.5), ("urgent_seconds", 1.0),
-            ("can", ""), ("cannot", ""), ("emergency_contact", ""),
+            ("can", ""), ("cannot", ""), ("emergency_contact", ""), ("quiet_hours", ""),
+            ("pets", ""),
             ("battery_topic", "/battery_state"))}
         llm = openai_llm(p["model_base_url"], p["model"]) \
             if p["model_base_url"] and p["model"] else None
@@ -159,6 +161,11 @@ class Bridge(Node):
                 cannot=[x.strip() for x in str(p["cannot"] or "").split(",") if x.strip()])
         if p["emergency_contact"]:
             self.mind.manifest.set_setting("emergency_contact", p["emergency_contact"])
+        if p["quiet_hours"]:
+            self.mind.quiet_hours(p["quiet_hours"])
+        for pet in [x.strip() for x in str(p["pets"] or "").split(",") if x.strip()]:
+            name, _sep, kind = pet.partition(":")
+            self.mind.add_pet(name.strip(), (kind or "dog").strip())
         self.senses = Senses(self.mind)
         self._thinking = threading.Lock()
         self.server = None

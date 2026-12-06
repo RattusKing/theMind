@@ -240,9 +240,18 @@ class Mind:
         A reminder they asked for comes first, whenever it is due (1.20),
         with `"kind": "reminder"`: the gates for speaking first don't apply
         to something they asked it to do."""
-        from . import conduct
+        from . import conduct, quiet
         if self.shadow or conduct.hushed(self):
             return None   # told to stop: it starts nothing until spoken to again
+        if quiet.now_quiet(self):
+            try:   # at night only what they asked for comes first
+                from . import commit
+                key = self.people.resolve(who)
+                due = [r for r in commit.due_reminders(self, [key]) if r.get("who") == key
+                       or (key is None and not r.get("who"))]
+                return commit.offer(self, due[0], messages=messages) if due else None
+            except Exception:
+                return None
         try:
             from . import commit
             key = self.people.resolve(who)
@@ -316,26 +325,52 @@ class Mind:
             return None
 
     # ── what it was asked to do, and privacy ─────────────────────────────────
-    def promise(self, task, due, who=None, kind="remind"):
+    def promise(self, task, due=None, who=None, kind="remind", every=None, at=None):
         """Keep a commitment by hand: `due` an ISO time or aware datetime,
         `kind` "remind" (said to them when due) or "do" (offered as a want).
-        Usually it catches these itself, from "remind me to call Mom at 6"."""
+        Or again and again (1.23): `every` "day", "weekday", "weekend",
+        "morning", "evening", "night" or a weekday ("friday"), `at` "08:00".
+        Usually it catches these itself, from "remind me to call Mom at 6"
+        or "remind me to take my pills every morning at 8"."""
         from . import commit
+        if every:
+            got = commit.parse_repeat("remind me to x every %s%s" % (
+                every, " at %s" % at if at else ""), commit.local_now(self))
+            if not got:
+                return None
+            return commit.promise(self, task, commit.next_time(self, got[2]),
+                                  who=self.people.resolve(who), kind=kind, repeat=got[2])
         return commit.promise(self, task, due, who=self.people.resolve(who), kind=kind)
 
     def commitments(self, who=None):
         """What it said it would do for `who`, soonest first:
-        [{"id", "kind", "task", "due", "when"}]."""
+        [{"id", "kind", "task", "due", "when"}], and `"every"` ("every day at
+        8:00 am") for one that comes round again."""
         try:
             from . import commit
             from .people import of
             commit.prune(self)
-            return [{"id": r["id"], "kind": r.get("kind"), "task": r.get("task"),
+            out = []
+            for r in sorted(of(self.live("commitments"), self.people.resolve(who)),
+                            key=lambda r: r.get("due") or ""):
+                c = {"id": r["id"], "kind": r.get("kind"), "task": r.get("task"),
                      "due": r.get("due"), "when": commit.when_words(self, r.get("due"))}
-                    for r in sorted(of(self.live("commitments"), self.people.resolve(who)),
-                                    key=lambda r: r.get("due") or "")]
+                if isinstance(r.get("repeat"), dict):
+                    c["every"] = commit.schedule_words(r["repeat"])
+                out.append(c)
+            return out
         except Exception:
             return []
+
+    def cancel(self, commitment_id):
+        """Let a commitment go, by hand (a reminder that came round every
+        morning, say). Returns True if it was let go."""
+        if self.readonly or not str(commitment_id or "").startswith("cm_"):
+            return False
+        try:
+            return bool(self.stores["commitments"].retire(commitment_id, "cancelled"))
+        except Exception:
+            return False
 
     def forget(self, topic=None, who=None):
         """Forget, for real, because they asked: with no `topic`, everything
@@ -484,6 +519,41 @@ class Mind:
             return abilities_.settings(self)
         return abilities_.set_abilities(self, can, cannot)
 
+    # ── the night, how to say it, pets (1.23) ────────────────────────────────
+    def quiet_hours(self, value=False):
+        """quiet_hours("22:00-07:00"): at night it starts nothing on its own
+        but what it was asked for, its body's needs and anything urgent, and
+        answers softly. quiet_hours(None) turns them off; with no argument,
+        what they are."""
+        from . import quiet
+        if value is not False:
+            quiet.set_hours(self, value)
+        span = quiet.hours(self)
+        return quiet.words(self) if span else None
+
+    def asleep(self):
+        from . import quiet
+        return quiet.asleep(self)
+
+    def style(self, who=None, present=None, strangers=False):
+        """How to say the next thing: {"volume", "pace", "tone", "why"}."""
+        try:
+            from . import style
+            return style.style(self, self.people.resolve(who),
+                               self.company(who, present, strangers))
+        except Exception:
+            from .style import DEFAULT
+            return dict(DEFAULT)
+
+    def add_pet(self, name, kind="dog"):
+        """Rex the dog is family too: never a person, never someone who can hear."""
+        from . import pets
+        return pets.add(self, name, kind)
+
+    def pets(self):
+        from . import pets
+        return pets.all_pets(self)
+
     def where_is(self, thing, who=None):
         """Where it last saw `thing`: {"thing", "where", "when", "text"}, or None."""
         try:
@@ -558,6 +628,10 @@ class Mind:
             offers = intend.offerable(self)
             if conduct.hushed(self):   # told to stop: only something urgent gets through
                 offers = [r for r in offers if r.get("urgent")]
+            from . import quiet
+            if quiet.now_quiet(self):  # the night: urgent, the body's needs, what it was asked
+                offers = [r for r in offers if r.get("urgent") or r.get("need")
+                          or r.get("commitment")]
             out = []
             for r in offers:
                 w = {"id": r["id"], "text": r.get("text", ""), "kind": r.get("kind"),
@@ -573,7 +647,7 @@ class Mind:
     def mood(self):
         """How it is right now, coarsely, for a body to show (eyes, lights,
         posture, tone): `{"label", "activation", "strain", "energy"}`. The
-        label is one of hurt, tired, uncomfortable, alert, keyed up, curious
+        label is one of hurt, asleep (1.23), tired, uncomfortable, alert, keyed up, curious
         or settled. It says how much, never what: no fear or want by name."""
         try:
             from .affect import mood
@@ -661,8 +735,16 @@ class Mind:
         except Exception:
             pass
         try:
-            from . import household
+            from . import household, pets
             household.learn(self, user_text, key)   # "this is my daughter Alice"
+            pets.learn(self, user_text)              # "our dog Rex"
+        except Exception:
+            pass
+        try:
+            from . import permissions
+            refused = permissions.check(self, user_text, key)
+            if refused and refused["kind"] == "unsafe" and refused["role"] == "child":
+                permissions.flag(self, key, refused["asked"])   # their grown-ups will hear
         except Exception:
             pass
         if self.llm is None:

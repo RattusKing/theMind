@@ -27,6 +27,9 @@ The timing a person has without thinking about it:
 - With voice activity on `voice_activity_topic` (std_msgs/Bool, true while
   someone is talking), it says a small "Mm-hm." on /themind/ack now and then
   while the one person it is talking with goes on.
+- Just before each line it publishes how to say it on /themind/voice_style:
+  {"volume": "soft"|"normal", "pace": "slow"|"normal", "tone", "why"}: a hush
+  at night, gentler for someone upset, calm when something is wrong.
 
 Parameters: `model_base_url` and `model` (an OpenAI-compatible endpoint, as
 the bridge takes; the key, if any, from THEMIND_MODEL_KEY or OPENAI_API_KEY),
@@ -75,6 +78,7 @@ class TalkNode(Node):
         self.said_pub = self.create_publisher(String, "/themind/said", 10)
         self.stop_pub = self.create_publisher(String, "/themind/stop", 10)
         self.ack_pub = self.create_publisher(String, p["ack_topic"] or "/themind/ack", 10)
+        self.style_pub = self.create_publisher(String, "/themind/voice_style", 10)
         if not (p["model_base_url"] and p["model"]):
             self.get_logger().warning("no model: set model_base_url and model (a local Ollama "
                                       "is http://localhost:11434/v1). Not talking.")
@@ -171,9 +175,13 @@ class TalkNode(Node):
             except Exception as e:
                 self.get_logger().warning("could not answer: %s" % e)
 
-    def _speak(self, text, who):
+    def _speak(self, text, who, style=None):
         with self.lock:
             self.turns.speaking(text, self._now(), who)
+        if isinstance(style, dict):   # how to say it, just before it is said
+            st = String()
+            st.data = json.dumps(style, ensure_ascii=False)
+            self.style_pub.publish(st)
         out = String()
         out.data = text
         self.say_pub.publish(out)
@@ -185,7 +193,7 @@ class TalkNode(Node):
             for sentence in self.talk.reply_stream(data, self._now(), self.stream):
                 if self.cut != cut:
                     break   # cut off: the rest goes unsaid
-                self._speak(sentence, data.get("who"))
+                self._speak(sentence, data.get("who"), data.get("style"))
                 spoken.append(sentence)
             text = " ".join(spoken)
             if not text:
@@ -212,7 +220,7 @@ class TalkNode(Node):
                 self.get_logger().warning("the model did not answer: %s" % self.talk.last_error)
                 self.talk.last_error = None
             return None
-        self._speak(text, data.get("who"))
+        self._speak(text, data.get("who"), data.get("style"))
         back = String()
         back.data = json.dumps(said, ensure_ascii=False)
         self.said_pub.publish(back)

@@ -148,6 +148,29 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
     except Exception:
         pass
     try:
+        from . import quiet
+        if quiet.now_quiet(mind):
+            blocks.append((_block("IT'S NIGHT (quiet hours, %s):" % quiet.words(mind), [
+                "The household is resting. If someone speaks to you, answer softly and briefly. "
+                "Start nothing yourself."]), True))
+    except Exception:
+        pass
+    try:
+        from . import style as style_
+        how = style_.words(style_.style(mind, who, company))
+        if how:
+            blocks.append((_block("HOW TO SAY IT:", ["Say it %s." % how]), True))
+    except Exception:
+        pass
+    try:
+        from . import permissions
+        refused = permissions.check(mind, incoming_text, who, company) if incoming_text else None
+        if refused:
+            blocks.append((_block("WHAT YOU WON'T DO FOR THEM (it depends on who is asking):",
+                                  [refused["note"]]), True))
+    except Exception:
+        pass
+    try:
         from . import abilities
         cant = abilities.note(mind, incoming_text) if incoming_text else None
         if cant:
@@ -162,6 +185,8 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
             blocks.append((_block("A CHILD IS HERE:", kids), True))
         whos = household.lines(mind, here_) if len(here_) > 1 or household.is_child(mind, who) \
             else []
+        from . import pets as pets_
+        whos += pets_.lines(mind, incoming_text)
         if whos:
             blocks.append((_block("WHO'S WHO HERE:", whos), True))
         if company is None:   # how someone's day is going is for them, not for the room
@@ -171,6 +196,8 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
                                       "they looked or sounded, never what they said):", theirs),
                                True))
             day = wellbeing.lines(mind, [who])
+            if not household.is_child(mind, who) and not household.is_guest(mind, who):
+                day += pets_.notices(mind)   # the pets are the household's to look after
             if day:
                 blocks.append((_block("HOW THEIR DAY IS GOING (against their usual days; you "
                                       "could have missed something, so ask, don't tell):", day),

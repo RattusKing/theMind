@@ -175,8 +175,8 @@ give it.
 - **A voice and a face.** On a robot with no dialogue of its own yet, a
   ready-made talking loop answers what it hears with your model and your
   persona, the mind's context added, in words a voice can say, and it speaks
-  first too. Its mood (hurt, tired, uncomfortable, alert, keyed up, curious
-  or settled) is there for its eyes, lights or posture to show: how much it
+  first too. Its mood (hurt, asleep, tired, uncomfortable, alert, keyed up,
+  curious or settled) is there for its eyes, lights or posture to show: how much it
   feels, never what about.
 - **Discretion out loud.** A robot speaks where others can hear. Tell it who is
   in the room and what someone told it alone stays out of what it says in front
@@ -228,6 +228,27 @@ give it.
 - **It knows its own body.** Tell it what it can't do ("go upstairs", "lift
   heavy things") and it never wants it or promises it; asked, it says so
   plainly and offers what it can.
+- **Routines.** "Remind me to take my pills every morning at 8", "every
+  Sunday evening", "on Fridays", "weekdays at 7": it keeps them, says them
+  each time, and they come round again whether it got to say them or not.
+  "Stop reminding me to take my pills" lets one go.
+- **Who it takes requests from.** Most things anyone may ask. Unlocking the
+  door, the alarm, a code: only the grown-ups who live here. Where the family
+  is, or when the house is empty: never to a guest or someone it doesn't
+  recognize. The stove, a knife, going outside: never for a child, and the
+  child's parent hears they asked. It never promises any of it for later.
+- **Quiet hours.** Give it the household's night ("22:00-07:00") and it
+  starts nothing on its own: no speaking first, no check-ins, no wants of its
+  own. The reminder you asked for still comes, it still goes to charge, and
+  anything wrong breaks the quiet. Spoken to, it answers softly. Once the
+  house has been still for half an hour, its mood is asleep.
+- **How to say it.** With every line, a hint for the voice and the face:
+  soft and slow at night, gentle for someone who seems upset, calm and clear
+  when something is wrong, slower with a child, brighter for someone just
+  home.
+- **The family's pets.** "Our dog Rex": a detector's "dog" becomes "I saw
+  Rex.", a bark becomes "I heard Rex barking.", and Rex is never a person.
+  When Rex is usually fed by six and hasn't been by eight, it asks, gently.
 
 ## What it is not
 
@@ -410,6 +431,25 @@ Over the web API: `POST /api/activity`, `/api/urgent`, `/api/person` and
 `/people/activity` in, `/themind/urgent` out, and the `cannot` and
 `emergency_contact` parameters.
 
+**Routines, the night, how to say it, pets.**
+
+```python
+mind.promise("take my pills", every="morning", at="08:00")   # or just hear it asked
+mind.quiet_hours("22:00-07:00")   # the household's night: it starts nothing, answers softly
+mind.style("Sam")    # {"volume": "soft", "pace": "slow", "tone": "calm", "why": "it's night"}
+mind.add_pet("Rex", "dog")        # or "our dog Rex": a detected dog is Rex, never a person
+mind.cancel(commitment_id)        # or "stop reminding me to take my pills"
+```
+
+Who may ask for what needs nothing set: it reads who is asking from the
+household (who lives here, who is a child, who is a guest). Over the web API:
+`POST /api/promise` with `every` and `at`, `POST /api/cancel`,
+`/api/quiet_hours`, `GET /api/style`, `POST /api/pet` and `GET /api/pets`. On a
+robot, `RobotMind(..., quiet_hours="22:00-07:00", pets=["Rex:dog"])`, and every
+"say" event from `tick()` carries its `style`; on ROS 2, the bridge's
+`quiet_hours` and `pets` parameters, and the talk node publishes
+`/themind/voice_style` just before each line.
+
 Over the web API that is `POST /api/experience`, `POST /api/body`,
 `GET /api/intend`, `POST /api/acted` and `GET /api/mood`. On a ROS 2 robot, the
 [`themind_ros`](ros2/themind_ros/README.md) package does it for you: it
@@ -567,6 +607,13 @@ python3 -m themind.bench                       # the continuity test: five simul
   The ROS 2 bridge is tested on ROS 2 Jazzy and Humble beside a scripted
   robot, and on Jazzy in a Gazebo physics simulation, and the body in a text
   world, but not yet on robot hardware.
+- **Who may ask is only as good as who it recognizes.** It reads who is asking
+  from face and speaker recognition and the household it was told about, and
+  the request from its words, in English; someone it can't recognize is
+  treated as a stranger, and a request worded far from "unlock the door" gets
+  through to your model, which still has its own judgment. It never locks or
+  unlocks anything: your robot does what it does. Quiet hours and routines
+  are on the household's clock, so set `timezone`.
 - **Caring is only as good as what it is shown.** It notices a missed meal
   only if your activity recognizer reports meals, and only against days it
   has seen; it says "hasn't been seen", because it may simply have missed it.
@@ -597,7 +644,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.22.0, format 0.19.** The on-disk format — what a mind is, at rest — is
+**v1.23.0, format 0.20.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -608,14 +655,15 @@ the science of consciousness, scored honestly, gaps and all — is published in
 python3 -m themind.bench   # the continuity test: five simulated weeks, 30 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 948 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 993 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body and what it wants to do with it, the ROS 2
 bridge, its perception adapters and its voice, a robot without ROS,
 cross-door coherence, multi-person scoping, discretion in a shared room,
 privacy at home, reminders and rhythms, reading people, the lines it never
 crosses, conversational timing, caring that notices, the family, what its
-body can't do, and self-tuning — with no network and no provider SDK, ever.
+body can't do, routines, who may ask for what, quiet hours, how to say it,
+pets, and self-tuning — with no network and no provider SDK, ever.
 
 Every push to `main` runs:
 
@@ -630,7 +678,10 @@ Every push to `main` runs:
   in, "stop", being told it might be turned off, talked over, "mm-hm", and
   where to look), and an afternoon in a household (a missed lunch, laundry
   it can't carry upstairs, a child asking it to forget, a fall, a call for
-  help after "stop", a smoke alarm);
+  help after "stop", a smoke alarm), and a night in a household (asleep,
+  only the reminder it was asked for, no check-in at night, a soft voice, a
+  routine every Sunday, the dog barking and being fed, a guest asking it to
+  unlock the door, a child asking for the stove, a smoke alarm);
 - real perception models on a CPU: a camera Gazebo renders, read by a real
   object detector, and every voice in the room heard by Whisper;
 - a Gazebo physics simulation checked against what the physics really did
@@ -708,7 +759,9 @@ real detector and voices heard by Whisper, which taught it to know its own
 voice coming back garbled (v1.20.1), and closer to a person in the room:
 reading faces and voices, checking in, timing, where to look, and the lines
 it never crosses (v1.21), and a household: caring that notices, the family,
-what its body can't do, and raising what is wrong (v1.22).
+what its body can't do, and raising what is wrong (v1.22), and days and
+nights: routines that come round again, who it takes requests from, quiet
+hours and sleep, how to say it, and the family's pets (v1.23).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud

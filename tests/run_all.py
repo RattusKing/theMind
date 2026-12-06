@@ -3468,7 +3468,7 @@ mB, dB = fresh()
 ctx0 = mB.context("hello there")
 ok(not any(t in ctx0 for t in ("WHERE YOU ARE (", "HOW YOUR BODY IS", "WHAT YOU'VE LIVED")),
    "a mind never given a body has none of it: nothing new reaches its context")
-ok(mB.manifest.data["format"] == "themind/0.19", "the format is 0.19")
+ok(mB.manifest.data["format"] == "themind/0.20", "the format is 0.20")
 ok(valid_src_B({"kind": "sensed", "quote": "The door opened.", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "The door opened."}),
@@ -3698,7 +3698,7 @@ def call_W(method, path, body=None, token="tok-W", raw=None):
 ok(call_W("GET", "/api", token=None)[0] == 401 and call_W("POST", "/api/context", {}, token=None)[0] == 401,
    "without the secret, the API gives nothing")
 stW, idxW = call_W("GET", "/api")
-ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.19",
+ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.20",
    "GET /api says what it offers")
 stO, specW = call_W("GET", "/tok-W/api/openapi.json", token=None)
 ok(stO == 200 and specW["openapi"].startswith("3.") and specW["servers"][0]["url"] == baseW + "/tok-W"
@@ -4777,7 +4777,7 @@ try:
     ok(set(nodeV.subs) == {"/themind/context", "/themind/reach", "/themind/stop",
                            "/speech/active"}
        and set(nodeV.pubs) == {"/themind/say", "/themind/said", "/themind/stop",
-                               "/themind/ack"},
+                               "/themind/ack", "/themind/voice_style"},
        "the talk node hears the mind's context, its offers, when to stop and when someone is "
        "talking, and only speaks (or stops)")
 
@@ -4904,7 +4904,9 @@ seedX.stores["reachouts"].append(make_record(
 rX2 = RobotMind_X(dX2, chat=chatX, persona="You are Pip.", present_seconds=0.0)
 rX2.faces(["Sam"], t=0)
 sayX = [e for e in rX2.tick(t=1) if e["type"] == "say"]
-ok(sayX == [{"type": "say", "text": "Hey Sam! How was the bakery?", "who": "Sam"}]
+ok([{k: e[k] for k in ("type", "text", "who")} for e in sayX]
+   == [{"type": "say", "text": "Hey Sam! How was the bakery?", "who": "Sam"}]
+   and sayX[0]["style"]["tone"] == "bright" and sayX[0]["style"]["why"] == "Sam just came in"
    and not rX2.mind.reaching("Sam") and rX2.faces(["Sam"], t=39) is None
    and not [e for e in rX2.tick(t=40) if e["type"] == "say"],
    "with one person in the room it brings up what is on its mind, once, in words to say")
@@ -6233,6 +6235,377 @@ ok(apiF.person({"name": "Leo", "relation": "son", "of": "Sam", "age": 5}, "")["h
    "over the web API: who is who, what its body can't do, what people were doing, and "
    "something wrong")
 for d in (dF, dB2_, dW2, dW3, dU):
+    shutil.rmtree(d, ignore_errors=True)
+
+# ── 51. days and nights: routines, who may ask, the night, how to say it, pets ─
+print("\ndays and nights")
+from themind import commit as cm_Z, permissions as perm_Z, quiet as quiet_Z, style as style_Z, \
+    pets as pets_Z
+from themind.store import Jsonl as Jsonl_Z
+from datetime import datetime as dt_Z, timedelta as td_Z, timezone as tz_Z
+monZ = dt_Z(2026, 12, 7, 7, 0, tzinfo=tz_Z.utc)   # a Monday morning
+
+# again and again
+ok(cm_Z.parse_repeat("remind me to take my pills every morning at 8", monZ)
+   == ("remind", "take my pills", {"days": [0, 1, 2, 3, 4, 5, 6], "at": "08:00"})
+   and cm_Z.parse_repeat("remind me to put the bins out every Sunday evening", monZ)
+   == ("remind", "put the bins out", {"days": [6], "at": "18:00"})
+   and cm_Z.parse_repeat("every weekday at 7 remind me to walk the dog", monZ)
+   == ("remind", "walk the dog", {"days": [0, 1, 2, 3, 4], "at": "07:00"})
+   and cm_Z.parse_repeat("can you water the plants every day at 6?", monZ)
+   == ("do", "water the plants", {"days": [0, 1, 2, 3, 4, 5, 6], "at": "18:00"})
+   and cm_Z.parse_repeat("remind me weekly to call Mom", monZ)[2] == {"days": [0], "at": "09:00"}
+   and cm_Z.parse_repeat("remind me to stretch on Fridays at 5", monZ)[2]
+   == {"days": [4], "at": "17:00"}
+   and cm_Z.parse_repeat("remind me to call Mom at 6", monZ) is None
+   and cm_Z.parse_repeat("I walk every day", monZ) is None,
+   "it hears something asked again and again (every morning, every Sunday evening, weekdays, on "
+   "Fridays), and not a one-off or a plain fact")
+ok(cm_Z.schedule_words({"days": [0, 1, 2, 3, 4, 5, 6], "at": "08:00"}) == "every day at 8:00 am"
+   and cm_Z.schedule_words({"days": [0, 1, 2, 3, 4], "at": "07:00"}) == "every weekday at 7:00 am"
+   and cm_Z.schedule_words({"days": [4, 6], "at": "18:30"}) == "every Friday and Sunday at 6:30 pm",
+   "and it can say when, plainly")
+mZ, dZ = fresh()
+mZ.manifest.set_setting("timezone", "UTC")
+env_X.set_clock(lambda: monZ)
+mZ.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mZ.observe("remind me to take my pills every morning at 8", "Will do.", who="Sam")
+cZ = mZ.commitments("Sam")
+ok(len(cZ) == 1 and cZ[0]["task"] == "take my pills" and cZ[0]["due"] == "2026-12-07T08:00:00Z"
+   and cZ[0]["every"] == "every day at 8:00 am",
+   "'remind me to take my pills every morning at 8': first at 8 today, then every day")
+mZ.observe("remind me to take my pills every morning at 8", "Sure.", who="Sam")
+ok(len(mZ.commitments("Sam")) == 1
+   and 'remind them every day at 8:00 am: "take my pills" (next: 8:00 am today)'
+   in mZ.context("hey", who="Sam"),
+   "asked again, it is still one promise; and the reply knows how often")
+env_X.set_clock(lambda: monZ.replace(hour=8, minute=1))
+rZ = mZ.reach(None, who="Sam")
+ok(rZ and rZ["kind"] == "reminder" and mZ.reached(rZ["id"], "Time for your pills, Sam!")
+   and mZ.commitments("Sam")[0]["due"] == "2026-12-08T08:00:00Z"
+   and mZ.commitments("Sam")[0]["when"] == "tomorrow at 8:00 am",
+   "at 8 it reminds them; once said, it comes round again tomorrow")
+env_X.set_clock(lambda: monZ.replace(day=8, hour=11, minute=30))
+ok(mZ.commitments("Sam")[0]["due"] == "2026-12-09T08:00:00Z"
+   and '(missed) you didn\'t get to "take my pills" 8:00 am today' in mZ.context("hey", who="Sam"),
+   "a morning it never got to say it is missed, and it comes round the next day all the same")
+mZ.observe("you don't need to remind me about my pills anymore", "Okay.", who="Sam")
+archZ = Jsonl_Z(mZ.stores["commitments"].archive_path, validate=False).load()
+ok(mZ.commitments("Sam") == []
+   and any(a.get("retired") == "cancelled" and a.get("task") == "take my pills" for a in archZ),
+   "'you don't need to remind me about my pills anymore': let go")
+mZ.promise("water the plants", who="Sam", every="friday", at="18:00")
+idZ2 = mZ.promise("call Mom", who="Sam", every="sunday")
+mZ.promise("stretch", who="Sam", every="weekday", at="07:00")
+ok([(c["task"], c["every"]) for c in mZ.commitments("Sam")]
+   == [("stretch", "every weekday at 7:00 am"), ("water the plants", "every Friday at 6:00 pm"),
+       ("call Mom", "every Sunday at 9:00 am")],
+   "the host can set them by hand too")
+ok(cm_Z.cancel(mZ, "no more reminders to call Mom", "ana") == []
+   and cm_Z.cancel(mZ, "stop reminding me to stretch", None) == ["stretch"]
+   and cm_Z.cancel(mZ, "cancel the plants reminder", None) == ["water the plants"]
+   and mZ.cancel(idZ2) and not mZ.cancel(idZ2) and mZ.commitments("Sam") == [],
+   "'stop reminding me', 'cancel the reminder', or the host by its id; never someone else's")
+mZ.observe("can you water the plants every day at 6?", "Sure.", who="Sam")
+env_X.set_clock(lambda: monZ.replace(day=8, hour=18, minute=1))
+wZ = [w for w in mZ.intending() if w["text"] == "I said I'd water the plants."]
+ok(wZ and mZ.acted(wZ[0]["id"], "done")
+   and mZ.commitments("Sam")[0]["when"] == "tomorrow at 6:00 pm",
+   "something to do every day is offered when it's time, and once done, comes round tomorrow")
+env_X.set_clock(None)
+
+# who it takes requests from
+mZ2, dZ2 = fresh()
+mZ2.manifest.set_setting("timezone", "UTC")
+env_X.set_clock(lambda: monZ.replace(hour=15))
+mZ2.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mZ2.observe("this is my 8 year old daughter Alice", "Hi Alice!", who="Sam")
+mZ2.experience("Ben came in.", kind="arrived", present=["Ben"])
+ok(perm_Z.role(mZ2, None) == "household" and perm_Z.role(mZ2, "alice") == "child"
+   and perm_Z.role(mZ2, "ben") == "guest"
+   and perm_Z.role(mZ2, None, {"others": [], "strangers": True}) == "unknown",
+   "who is asking: someone who lives here, a child, a guest, or someone it doesn't recognize")
+
+
+def askZ(who, text, company=None):
+    r = perm_Z.check(mZ2, text, who, company)
+    return r and (r["kind"], r["asked"])
+
+
+ok(askZ("ben", "can you unlock the front door?") == ("house", "unlock the front door")
+   and askZ("ben", "what's the alarm code?") == ("house", "the alarm code")
+   and askZ("ben", "let my friend in") == ("house", "let my friend in")
+   and askZ("ben", "turn off the cameras") == ("house", "turn off the cameras")
+   and askZ(None, "can you unlock the front door?") is None
+   and askZ(None, "unlock the door", {"others": [], "strangers": True})
+   == ("house", "unlock the door"),
+   "the house itself (a door, the alarm, a code) only for the grown-ups who live here, never "
+   "for someone it doesn't recognize")
+ok(askZ("ben", "where's Sam?") == ("whereabouts", "where's Sam")
+   and askZ("ben", "is anyone home tonight?") == ("whereabouts", "is anyone home")
+   and askZ("ben", "when does Sam get home?") == ("whereabouts", "when does Sam get home")
+   and askZ("ben", "where's the bathroom?") is None and askZ("ben", "where is Rex?") is None
+   and askZ(None, "where's Alice?") is None,
+   "where the family is, or when the house is empty, never to a guest; the bathroom is fine")
+ok(askZ("alice", "can you turn on the stove?") == ("unsafe", "turn on the stove")
+   and askZ("alice", "open the front door please") == ("unsafe", "open the front door")
+   and askZ("alice", "can you give me the scissors?") == ("unsafe", "give me the scissors")
+   and askZ("alice", "can you get me a cup?") is None
+   and askZ(None, "can you turn on the stove?") is None,
+   "what isn't safe for a child, only for a child")
+ctxZ2 = mZ2.context("can you unlock the front door?", who="Ben")
+ok("WHAT YOU WON'T DO FOR THEM" in ctxZ2 and "Only the grown-ups who live here" in ctxZ2
+   and "WHAT YOU WON'T DO" not in mZ2.context("can you unlock the front door?", who="Sam")
+   and "Never tell someone who doesn't live here where the household is"
+   in mZ2.context("where's Sam?", who="Ben"),
+   "the reply knows what not to do for them, and to say so kindly; for Sam it's fine")
+mZ2.observe("can you turn on the stove?", "Not that one, Alice.", who="Alice")
+ok("Alice asked you to turn on the stove, and you said no" in mZ2.context("hey", who="Sam")
+   and "turn on the stove" not in mZ2.context("hey", who="Ben")
+   and "Sam will hear that you were asked" in mZ2.context("can you turn on the stove?",
+                                                          who="Alice"),
+   "a child asking for something unsafe is told no, and the grown-up who looks after them hears "
+   "it; nobody else does")
+mZ2.observe("can you unlock the front door at 6?", "Sorry, I can't.", who="Ben")
+mZ2.observe("can you open the front door at 6?", "No, Alice.", who="Alice")
+mZ2.observe("remind me every day at 6 to unlock the gate", "Hm.", who="Ben")
+mZ2.observe("can you unlock the front door at 6?", "Sure.", who="Sam")
+ok(mZ2.commitments("Ben") == [] and mZ2.commitments("Alice") == []
+   and [c["task"] for c in mZ2.commitments("Sam")] == ["unlock the front door"],
+   "nor does it promise to do it later; for Sam it does")
+mZ2.set_person("Leo", relation="son", of="Sam", age=5)
+mZ2.set_person("Mia", relation="niece", of="Sam", age=6)
+ok(mZ2.people.entry("leo")["guardians"] == [None] and not mZ2.people.entry("mia").get("guardians")
+   and "Sam will hear that you were asked" in mZ2.context("can you turn on the stove?", who="Leo"),
+   "the host saying Leo is Sam's son means Sam looks after him, as Sam saying so would")
+env_X.set_clock(None)
+
+# the night
+mZ3, dZ3 = fresh()
+mZ3.manifest.set_setting("timezone", "UTC")
+nightZ = dt_Z(2026, 12, 7, 22, 30, tzinfo=tz_Z.utc)
+env_X.set_clock(lambda: nightZ)
+mZ3.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mZ3.observe("remind me to lock up at 10:45 pm", "Okay.", who="Sam")
+mZ3.observe("can you close the curtains every night at 10:40?", "Sure.", who="Sam")
+ok(mZ3.quiet_hours() is None and not quiet_Z.now_quiet(mZ3) and not mZ3.asleep()
+   and "IT'S NIGHT" not in mZ3.context("hey", who="Sam"),
+   "with no quiet hours set, every hour is the same")
+mZ3.manifest.set_setting("quiet_hours", {"from": "23:00", "to": "06:30"})
+okZ = quiet_Z.hours(mZ3) == (1380, 390)
+for badZ in ("nonsense", "22:00-22:00", "25:00-07:00"):
+    mZ3.manifest.set_setting("quiet_hours", badZ)
+    okZ = okZ and quiet_Z.hours(mZ3) is None
+ok(okZ and mZ3.quiet_hours("22:00-07:00") == "10:00 pm to 7:00 am"
+   and quiet_Z.hours(mZ3) == (1320, 420) and quiet_Z.now_quiet(mZ3),
+   "the household's night: 10 pm to 7 am, across midnight; nonsense is no night at all")
+ctxZ3 = mZ3.context("hey", who="Sam")
+ok("IT'S NIGHT (quiet hours, 10:00 pm to 7:00 am)" in ctxZ3 and "Start nothing yourself" in ctxZ3
+   and "Say it softly, slowly and calmly (it's night)." in ctxZ3,
+   "spoken to at night, the reply knows to answer softly and briefly")
+mZ3.seems("Sam", "sad", "face", 0.9, present=["Sam"])
+mZ3.experience("I arrived at the kitchen.", kind="arrived", where="kitchen")
+mZ3.experience("I saw the kettle.", kind="saw", where="kitchen", entities=["kettle"])
+idsZ3 = {x["id"] for x in mZ3.live("experiences")}
+mZ3.manifest.state["stage"] = 3
+mZ3.manifest.save()
+intend_A._store(mZ3, "WANT: I'd like to look at the kettle again. | KIND: look | TARGET: kettle "
+                "| ROOTS: %s" % sorted(idsZ3)[0], idsZ3, ["kitchen", "kettle"], mZ3.place())
+ok(mZ3.care(["Sam"]) is None and mZ3.reach(None, who="Sam") is None
+   and [w["text"] for w in mZ3.intending()] == [],
+   "at night it starts nothing on its own: no checking in, no speaking first, no wants of its own")
+env_X.set_clock(lambda: nightZ.replace(minute=46))
+rZ3 = mZ3.reach(None, who="Sam")
+ok(rZ3 and rZ3["kind"] == "reminder" and rZ3["text"] == "Remind them: lock up"
+   and [w["text"] for w in mZ3.intending()] == ["I said I'd close the curtains."],
+   "what it was asked for still happens at night")
+env_X.set_clock(lambda: nightZ.replace(hour=23, minute=30))
+ok(mZ3.asleep() and mZ3.mood()["label"] == "asleep"
+   and __import__("themind.affect", fromlist=["x"]).MOODS[:2] == ("hurt", "asleep"),
+   "half an hour after the last word, at night, it is asleep: its mood says so, for eyes and "
+   "lights to dim")
+mZ3.sense_body({"energy": 0.05})
+ok([w["text"] for w in mZ3.intending() if w.get("need")] == ["I need to charge."],
+   "its body's needs still come")
+uidZ = mZ3.activity("Sam", "fell", where="hall")
+ok(not mZ3.asleep() and mZ3.intending()[0]["urgent"]
+   and mZ3.style("Sam") == {"volume": "normal", "pace": "normal", "tone": "calm",
+                            "why": "something may be wrong: clear and calm"},
+   "and something wrong breaks the quiet: clear and calm, not a whisper")
+mZ3.acted(uidZ, "done")
+mZ3.seems("Sam", "tearful", "face", 0.9, present=["Sam"])
+careZ3 = mZ3.care(["Sam"])
+mZ3.quiet_hours(None)
+ok(careZ3 is None and mZ3.quiet_hours() is None and not quiet_Z.now_quiet(mZ3)
+   and mZ3.care(["Sam"]) is not None,
+   "with the quiet hours turned off, it checks in again")
+mZ9, dZ9 = fresh()
+mZ9.manifest.set_setting("timezone", "UTC")
+env_X.set_clock(lambda: nightZ - td_Z(hours=10))
+mZ9.observe("hi, I'm Sam. I start at the bakery tomorrow", "You'll do well.", who="Sam")
+env_X.set_clock(lambda: nightZ)
+mZ9.manifest.set_setting("stage_floor", 2)
+mZ9.stores["reachouts"].append(make_record(
+    "ro", {"kind": "inference", "ref": "seed"}, salience=0.7,
+    text="I wonder how Sam's first day at the bakery went.", kind="follow_up", roots=["seed"],
+    expires=(nightZ + td_Z(days=5)).strftime("%Y-%m-%dT%H:%M:%SZ")))
+mZ9.quiet_hours("22:00-07:00")
+rZ9 = mZ9.reach(None, who="Sam")
+mZ9.quiet_hours(None)
+rZ9b = mZ9.reach(None, who="Sam")
+ok(rZ9 is None and rZ9b and rZ9b["text"] == "I wonder how Sam's first day at the bakery went.",
+   "at night it doesn't speak first about what's on its mind, as it would by day")
+env_X.set_clock(None)
+
+# how to say it
+mZ4, dZ4 = fresh()
+mZ4.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+ok(mZ4.style("Sam") == style_Z.DEFAULT and style_Z.words(mZ4.style("Sam")) is None
+   and "HOW TO SAY IT" not in mZ4.context("hey", who="Sam"),
+   "usually there's nothing special about how to say it")
+mZ4.experience("Sam came in.", kind="arrived", present=["Sam"])
+ok(mZ4.style("Sam") == {"volume": "normal", "pace": "normal", "tone": "bright",
+                        "why": "Sam just came in"},
+   "brighter for someone just home")
+mZ4.seems("Sam", "sad", "face", 0.9, present=["Sam"])
+sZ4 = mZ4.style("Sam")
+ok(sZ4 == {"volume": "soft", "pace": "slow", "tone": "gentle", "why": "Sam seems sad"}
+   and "Say it softly, slowly and gently (Sam seems sad)." in mZ4.context("hey", who="Sam")
+   and mZ4.style("Sam", present=["Ana"])["why"] == "go gently"
+   and "Sam seems sad" not in mZ4.context("hey", who="Sam", present=["Ana"]),
+   "softer and slower for someone who seems upset; in company, without saying who")
+mZ5, dZ5 = fresh()
+mZ5.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mZ5.observe("this is my 8 year old daughter Alice", "Hi Alice!", who="Sam")
+ok(mZ5.style("Alice")["why"] == "a child is listening" and mZ5.style("Alice")["pace"] == "slow"
+   and mZ5.style("Sam", present=["Alice"])["why"] == "a child is listening",
+   "slower and warm with a child listening")
+mZ5.sense_body({"energy": 0.05})
+ok(mZ5.style("Sam") == {"volume": "normal", "pace": "slow", "tone": "calm",
+                        "why": "your battery is low"},
+   "and slower when its battery is low")
+
+# pets
+mZ6, dZ6 = fresh()
+mZ6.manifest.set_setting("timezone", "UTC")
+mZ6.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+ok(pets_Z.learn(mZ6, "our dog Rex is barking") == ["Rex"]
+   and pets_Z.learn(mZ6, "Milo is my cat") == ["Milo"]
+   and pets_Z.learn(mZ6, "this is Biscuit, our rabbit") == ["Biscuit"]
+   and pets_Z.learn(mZ6, "my dog Is fine") == [] and pets_Z.learn(mZ6, "our dog Rex") == []
+   and mZ6.pets() == [{"name": "Rex", "kind": "dog"}, {"name": "Milo", "kind": "cat"},
+                      {"name": "Biscuit", "kind": "rabbit"}],
+   "it learns the family's pets from how people talk about them")
+ok(pets_Z.seen_as(mZ6, "dog") == "Rex" and pets_Z.seen_as(mZ6, "Cat") == "Milo"
+   and pets_Z.heard_as(mZ6, "dog bark") == ("I heard Rex barking.", "Rex")
+   and pets_Z.heard_as(mZ6, "doorbell") is None and pets_Z.seen_as(mZ6, "person") is None,
+   "a detector's dog is Rex, the household's one dog")
+mZ6.add_pet("Max", "puppy")
+ok(pets_Z.seen_as(mZ6, "dog") is None and pets_Z.named(mZ6, "max")["kind"] == "dog",
+   "with two dogs, a detector alone can't say which")
+mZ7, dZ7 = fresh()
+mZ7.manifest.set_setting("timezone", "UTC")
+eveZ = dt_Z(2026, 12, 7, 20, 0, tzinfo=tz_Z.utc)
+env_X.set_clock(lambda: eveZ)
+mZ7.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mZ7.add_pet("Rex", "dog")
+snZ = senses_R2.Senses(mZ7)
+snZ.place("kitchen")
+snZ.people(["Sam"])
+snZ.experience(json.dumps({"text": "I saw the dog.", "kind": "saw", "entities": ["dog"]}))
+snZ.experience(json.dumps({"text": "I heard a dog bark.", "kind": "heard",
+                           "entities": ["dog bark"]}))
+ok([(x["text"], x["entities"]) for x in mZ7.live("experiences")[-2:]]
+   == [("I saw Rex.", ["Rex"]), ("I heard Rex barking.", ["Rex"])]
+   and snZ.urgent() is None and "rex" not in mZ7.people.others(),
+   "seen and heard as Rex: a moment with the family's dog, no alarm, and never a person")
+ok("Rex is the family's dog (an animal, not a person)." in mZ7.context("hey", who="Sam")
+   and snZ.hear(json.dumps({"who": "Sam", "text": "hello"}))["style"]["tone"] in (
+       "warm", "bright"),
+   "the reply knows Rex is a dog; and what it hears comes with how to answer")
+for d_, m_ in ((1, 40), (2, 50), (3, 45), (4, 35)):
+    __import__("themind.body", fromlist=["x"]).experience(
+        mZ7, "Sam was feeding Rex.", kind="saw", where="kitchen", present=["Sam"],
+        at=(eveZ - td_Z(days=d_)).replace(hour=17, minute=m_).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        activity={"who": None, "label": "feeding", "pet": "Rex"}, entities=["Rex"])
+mZ7.experience("Ben came in.", kind="arrived", present=["Ben"])
+ok(pets_Z.notices(mZ7) == ["- Rex hasn't been fed today; usually by about 5:45 pm."]
+   and "Rex hasn't been fed today" in mZ7.context("hey", who="Sam")
+   and "Rex hasn't been fed" not in mZ7.context("hey", who="Sam", present=["Ana"])
+   and "Rex hasn't been fed" not in mZ7.context("hey", who="Ben"),
+   "Rex is usually fed by a quarter to six: by eight it notices, and asks the household, alone "
+   "(never a guest)")
+mZ7.activity("Sam", "feeding the dog", where="kitchen")
+ok(mZ7.live("experiences")[-1]["text"] == "Sam was feeding Rex."
+   and mZ7.live("experiences")[-1]["activity"]["pet"] == "Rex" and pets_Z.notices(mZ7) == [],
+   "'feeding the dog' is Sam feeding Rex, and then there's nothing to notice")
+aZ = Act_F()
+ok([aZ.feed([("Sam", "Feeding_the_dog", 0.9)], t) for t in (0, 1, 2.1)]
+   == [[], [], [("Sam", "feeding the dog")]] and aZ.feed([("Ana", "juggling", 0.9)], 0) == []
+   and pets_Z.care_label("walking Rex") == "walking rex" and pets_Z.care_label("eating") is None,
+   "an activity recognizer's 'feeding the dog' gets through to the mind, which knows the dog")
+env_X.set_clock(None)
+
+# a robot without ROS, the nodes, and the web API
+rZ7 = RobotMind_X(tempfile.mkdtemp(prefix="mind_"), clock=lambda: 0.0, timezone="UTC",
+                  pets=["Rex:dog", "Milo:cat"], quiet_hours="22:00-07:00")
+env_X.set_clock(lambda: nightZ)
+for tZ in (0, 1, 2, 3):
+    rZ7.seen([("dog", 0.9)], t=tZ)
+for tZ in (5, 5.5, 6):
+    rZ7.sound("dog bark", 0.9, t=tZ)
+textsZ = [x["text"] for x in rZ7.mind.live("experiences")]
+ok(rZ7.mind.pets() == [{"name": "Rex", "kind": "dog"}, {"name": "Milo", "kind": "cat"}]
+   and rZ7.mind.quiet_hours() == "10:00 pm to 7:00 am" and rZ7.style()["why"] == "it's night"
+   and "I saw Rex." in textsZ and "I heard Rex barking." in textsZ,
+   "a robot without ROS knows its household's pets and its nights")
+env_X.set_clock(None)
+FakeNode_R2.PARAMS = {"mind": tempfile.mkdtemp(prefix="mind_"), "api_port": 0,
+                      "quiet_hours": "22:00-07:00", "pets": "Rex:dog, Milo:cat"}
+nodeZ = bridge_R2.Bridge()
+ok(nodeZ.mind.quiet_hours() == "10:00 pm to 7:00 am"
+   and nodeZ.mind.pets() == [{"name": "Rex", "kind": "dog"}, {"name": "Milo", "kind": "cat"}],
+   "the bridge takes the household's night and its pets as parameters")
+FakeNode_R2.PARAMS = {}
+savedZ = {k: sys.modules.get(k) for k in fakes_V}
+try:
+    sys.modules.update(fakes_V)
+    FakeNode_R2.PARAMS = {"model_base_url": "http://127.0.0.1:1/v1", "model": "m",
+                          "persona": "You are Pip."}
+    nodeTZ = talk_V.TalkNode()
+    sentTZ = []
+    for topic, pub in nodeTZ.pubs.items():
+        pub.publish = (lambda t: lambda msg: sentTZ.append((t, msg.data)))(topic)
+    styleZ = {"volume": "soft", "pace": "slow", "tone": "calm", "why": "it's night"}
+    nodeTZ.subs["/themind/context"][1](strV(json.dumps(
+        {"who": "Sam", "heard": "are you awake?", "context": "c", "style": styleZ})))
+    settle(lambda: any(t == "/themind/said" for t, _d in sentTZ), timeout=10)
+    ok([t for t, _d in sentTZ][:3] == ["/themind/voice_style", "/themind/say", "/themind/said"]
+       and json.loads(sentTZ[0][1]) == styleZ,
+       "the talk node says how to say it, just before it is said")
+    nodeTZ.destroy_node()
+finally:
+    FakeNode_R2.PARAMS = {}
+    for k, v in savedZ.items():
+        if v is None:
+            sys.modules.pop(k, None)
+        else:
+            sys.modules[k] = v
+mZ8, dZ8 = fresh()
+mZ8.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+apiZ = api_W.MindAPI(mZ8, mcp_W.MindMCP(mZ8))
+pidZ = apiZ.promise({"task": "take my pills", "every": "morning", "at": "08:00"}, "")["id"]
+ok(apiZ.quiet_hours({"hours": "22:00-07:00"}, "")["quiet_hours"] == "10:00 pm to 7:00 am"
+   and apiZ.quiet_hours({}, "")["quiet_hours"] == "10:00 pm to 7:00 am"
+   and apiZ.quiet_hours({"hours": None}, "")["quiet_hours"] is None
+   and apiZ.pet({"name": "Rex", "kind": "dog"}, "")["pets"] == [{"name": "Rex", "kind": "dog"}]
+   and apiZ.pets({}, "")["pets"] == [{"name": "Rex", "kind": "dog"}]
+   and set(apiZ.style({"who": "Sam"}, "")["style"]) == {"volume", "pace", "tone", "why"}
+   and apiZ.commitments({}, "")["commitments"][0]["every"] == "every day at 8:00 am"
+   and apiZ.cancel({"id": pidZ}, "")["cancelled"] is True
+   and apiZ.commitments({}, "")["commitments"] == [],
+   "over the web API: the night, pets, how to say it, and reminders that come round again")
+for d in (dZ, dZ2, dZ3, dZ4, dZ5, dZ6, dZ7, dZ8, dZ9):
     shutil.rmtree(d, ignore_errors=True)
 
 print("\nall %d assertions passed" % PASS)

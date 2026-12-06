@@ -22,6 +22,20 @@ from ..envelope import now as _clock_now
 from .adapters import introduction, Touch, LIFT, SET_DOWN, UNKNOWN_NAMES
 
 
+def _as_pet(mind, what, ents, kind=None):
+    """'I saw the dog.' is 'I saw Rex.' when the household has the one dog;
+    'I heard a dog bark.' is 'I heard Rex barking.'."""
+    from .. import pets
+    for e in list(ents or []):
+        name = pets.seen_as(mind, e) if kind != "heard" else None
+        if name:
+            return "I saw %s." % name, [name if x == e else x for x in ents]
+        heard = pets.heard_as(mind, e)
+        if heard:
+            return heard[0], [heard[1] if x == e else x for x in ents]
+    return what, ents
+
+
 def _parse(t, default):
     from ..envelope import parse_iso
     return parse_iso(t) or default
@@ -210,6 +224,7 @@ class Senses:
         if where and where.strip():
             self.where = " ".join(where.split())[:60]   # it happened to the body, so the body was there
         ents = data.get("entities") if isinstance(data.get("entities"), list) else None
+        what, ents = _as_pet(self.mind, what, ents, data.get("kind"))
         from ..wellbeing import urgent_sound
         alarm = next((urgent_sound(e) for e in ents or [] if urgent_sound(e)), None)
         if alarm:
@@ -409,7 +424,8 @@ class Senses:
         out = {"who": who, "heard": said, "present": present,
                "strangers": bool(self.strangers and not met),
                "context": self.mind.context(said, who=who, present=present,
-                                            strangers=self.strangers and not met)}
+                                            strangers=self.strangers and not met),
+               "style": self.mind.style(who, present, self.strangers and not met)}
         if met:
             out["introduced"] = met
         return out
@@ -453,19 +469,19 @@ class Senses:
         due = self.mind.reminder(self.present, self.strangers)
         if due and due["id"] != self.offered:
             self.offered = due["id"]
-            return due
+            return dict(due, style=self.mind.style(due.get("who"), self.present, self.strangers))
         if len(self.present) != 1 or self.strangers:
             return None
         care = self.mind.care(self.present, self.strangers)
         if care:
             self.offered = care["id"]
-            return care
+            return dict(care, style=self.mind.style(care.get("who"), self.present))
         who = self.present[0]
         r = self.mind.reach(None, who=who)
         if not r or r["id"] == self.offered:
             return None
         self.offered = r["id"]
-        return dict(r, who=who)
+        return dict(r, who=who, style=self.mind.style(who, self.present))
 
     # ── wanting ──────────────────────────────────────────────────────────────
     def intention(self):

@@ -110,6 +110,149 @@ def when(text, ref):
     return None
 
 
+# ── again and again (1.23): "every morning at 8", "every Friday" ────────────────
+_DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_REP = re.compile(
+    r"\b(?:(?:every|each)\s+(?:single\s+)?(?P<unit>day|morning|afternoon|evening|night|weekday|"
+    r"weekend|week|" + "|".join(_DAYS) + r")s?(?:\s+(?P<dpart>morning|afternoon|evening|night))?"
+    r"|(?P<adv>daily|nightly|weekly)|on\s+(?P<on>" + "|".join(d + "s" for d in _DAYS) + r"))\b",
+    re.I)
+_AT = re.compile(r"\b(?:at|around|by)\s+(?P<clock>" + _CLOCK + r")", re.I)
+_REMIND_ANY = re.compile(r"\breminds?\s+me\s+(?:to|that|about)\s+(?P<task>.+?)\s*[.!?]*$", re.I)
+_DO_ANY = re.compile(r"\b(?:can|could|will|would)\s+you\s+(?:please\s+)?(?P<task>(?!remind\b).+?)"
+                     r"\s*(?:,?\s*please)?\s*[.!?]*$", re.I)
+_CANCEL = re.compile(
+    r"\bstop\s+reminding\s+me\s+(?:to|about|that)\s+(?P<a>[^.!?]{2,80})"
+    r"|\b(?:you\s+)?(?:don'?t|do\s+not)\s+(?:need\s+to\s+|have\s+to\s+)?remind\s+me\s+(?:to|about)\s+"
+    r"(?P<b>[^.!?]{2,80}?)(?:\s+any\s*more)?\s*(?:[.!?]|$)"
+    r"|\bno\s+more\s+reminders?\s+(?:to|about|for)\s+(?P<c>[^.!?]{2,80})"
+    r"|\bcancel\s+(?:the\s+|my\s+)?(?P<d>[^.!?]{2,60}?)\s+reminder\b", re.I)
+
+
+def _spec(m_rep, clock_text):
+    """{"days": [0..6], "at": "HH:MM"} from 'every morning' and 'at 8'."""
+    unit = (m_rep.group("unit") or "").lower()
+    adv = (m_rep.group("adv") or "").lower()
+    on = (m_rep.group("on") or "").lower().rstrip("s")
+    part = unit if unit in ("morning", "afternoon", "evening", "night") else \
+        (m_rep.group("dpart") or "").lower() or ("night" if adv == "nightly" else None)
+    if unit in _DAYS or on:
+        days = [_DAYS.index(unit or on)]
+    elif unit == "weekday":
+        days = [0, 1, 2, 3, 4]
+    elif unit == "weekend":
+        days = [5, 6]
+    elif unit == "week" or adv == "weekly":
+        days = None   # the day it was asked
+    else:
+        days = list(range(7))
+    h, mi = _PARTS.get(part, 9), 0
+    if clock_text:
+        c = _clock(clock_text)
+        if not c:
+            return None
+        h, mi, sure = c
+        if not sure and h < 12 and (part in ("evening", "night") or
+                                    (part == "afternoon" and h < 7) or (part is None and h <= 6)):
+            h += 12   # "every evening at 7" is 7 pm; "every day at 6" is 6 pm
+    return {"days": days, "at": "%02d:%02d" % (h, mi)}
+
+
+def next_time(mind, spec, after=None):
+    """The next time this comes round, after `after` (local), as UTC ISO."""
+    after = after or local_now(mind)
+    h, mi = (int(x) for x in spec["at"].split(":"))
+    for d in range(0, 8):
+        cand = (after + timedelta(days=d)).replace(hour=h, minute=mi, second=0, microsecond=0)
+        if cand.weekday() in spec["days"] and cand > after:
+            return cand.astimezone(now().tzinfo).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return None
+
+
+def schedule_words(spec):
+    """'every day at 8:00 am', 'every weekday at 7:00 am', 'every Friday at 6:00 pm'."""
+    from datetime import datetime as _dt
+    days = sorted(spec.get("days") or [])
+    h, mi = (int(x) for x in spec["at"].split(":"))
+    at = clock_words(_dt(2000, 1, 1, h, mi))
+    if days == list(range(7)):
+        when_ = "every day"
+    elif days == [0, 1, 2, 3, 4]:
+        when_ = "every weekday"
+    elif days == [5, 6]:
+        when_ = "every weekend day"
+    else:
+        names = [_DAYS[d].capitalize() for d in days]
+        when_ = "every " + (" and ".join(names) if len(names) <= 2 else
+                            ", ".join(names[:-1]) + " and " + names[-1])
+    return "%s at %s" % (when_, at)
+
+
+def parse_repeat(text, ref):
+    """("remind" | "do", task, spec) for something asked again and again
+    ("remind me to take my pills every morning at 8"), or None."""
+    for sentence in re.split(r"(?<=[.!?])\s+", str(text or "")):
+        m_rep = _REP.search(sentence)
+        if not m_rep:
+            continue
+        m_at = _AT.search(sentence)
+        rest = _REP.sub(" ", sentence)
+        rest = _AT.sub(" ", rest) if m_at else rest
+        rest = " ".join(rest.split())
+        m = _REMIND_ANY.search(rest)
+        kind = "remind"
+        if not m:
+            m, kind = _DO_ANY.search(rest), "do"
+        if not m:
+            continue
+        task = _clean(m.group("task"))
+        spec = _spec(m_rep, m_at.group("clock") if m_at else None)
+        if not task or not spec:
+            continue
+        if spec["days"] is None:
+            spec["days"] = [ref.weekday()]
+        return kind, task, spec
+    return None
+
+
+def cancel(mind, text, who=None):
+    """'Stop reminding me to take my pills': let that one go. Returns the
+    tasks let go."""
+    from .people import owner
+    from .retrieval import _words
+    m = _CANCEL.search(str(text or ""))
+    if not m:
+        return []
+    want = _words(next(g for g in m.groups() if g))
+    if not want:
+        return []
+    gone = []
+    for r in _live(mind):
+        if owner(r) != (who or None):
+            continue
+        have = _words(r.get("task", ""))
+        if all(any(w == h or (len(w) >= 4 and len(h) >= 4 and w[:4] == h[:4]) for h in have)
+               for w in want):
+            if mind.stores["commitments"].retire(r["id"], "cancelled"):
+                gone.append(r.get("task"))
+    return gone
+
+
+def _advance(mind, rec_id, missed=False):
+    """A repeating one comes round again: the next time, and nothing surfaced yet."""
+    recs = mind.stores["commitments"].load()
+    for x in recs:
+        if x.get("id") == rec_id and isinstance(x.get("repeat"), dict):
+            if missed:
+                x["missed_t"] = x.get("due")
+            x["due"] = next_time(mind, x["repeat"],
+                                 local_now(mind) + timedelta(minutes=1)) or x["due"]
+            x.pop("surfaced", None)
+            mind.stores["commitments"].rewrite(recs)
+            return True
+    return False
+
+
 def _clean(task):
     task = re.sub(r"\s*,?\s*please$", "", task.strip(), flags=re.I)
     task = re.sub(r"^please\s+", "", task, flags=re.I)
@@ -140,10 +283,25 @@ def _live(mind):
 
 def detect(mind, text, who=None, heard_by=None):
     """Catch a request in what someone said and keep it. Returns its id."""
+    if cancel(mind, text, who):
+        return None
+    again = parse_repeat(text, local_now(mind))
+    if again:
+        kind, task, spec = again
+        if kind == "do":
+            from .abilities import cannot_do
+            if cannot_do(mind, task):
+                return None
+        if not _allowed(mind, text, who):
+            return None
+        return promise(mind, task, next_time(mind, spec), who=who, kind=kind, quote=text,
+                       heard_by=heard_by, repeat=spec)
     got = parse(text, local_now(mind))
     if not got:
         return None
     kind, task, due = got
+    if not _allowed(mind, text, who):
+        return None
     if kind == "do":
         from .abilities import cannot_do
         if cannot_do(mind, task):
@@ -151,8 +309,18 @@ def detect(mind, text, who=None, heard_by=None):
     return promise(mind, task, due, who=who, kind=kind, quote=text, heard_by=heard_by)
 
 
-def promise(mind, task, due, who=None, kind="remind", quote=None, heard_by=None):
-    """Keep a commitment: `due` is an aware datetime or an ISO timestamp."""
+def _allowed(mind, text, who):
+    """Not something it won't do for them (who is asking matters, 1.23)."""
+    try:
+        from .permissions import check
+        return check(mind, text, who) is None
+    except Exception:
+        return True
+
+
+def promise(mind, task, due, who=None, kind="remind", quote=None, heard_by=None, repeat=None):
+    """Keep a commitment: `due` is an aware datetime or an ISO timestamp.
+    `repeat` ({"days": [0..6], "at": "HH:MM"}) makes it come round again."""
     from .people import owner
     task = _clean(str(task or ""))
     if not task or kind not in ("remind", "do"):
@@ -163,11 +331,17 @@ def promise(mind, task, due, who=None, kind="remind", quote=None, heard_by=None)
         return None
     key = norm_key(task)
     for r in _live(mind):
-        if owner(r) == (who or None) and norm_key(r.get("task", "")) == key and \
-                abs((parse_iso(r.get("due")) - parse_iso(due)).total_seconds()) < DEDUPE_MINUTES * 60:
+        if owner(r) == (who or None) and norm_key(r.get("task", "")) == key and (
+                (repeat and r.get("repeat") == repeat) or
+                (not repeat and not r.get("repeat") and
+                 abs((parse_iso(r.get("due")) - parse_iso(due)).total_seconds())
+                 < DEDUPE_MINUTES * 60)):
             return r["id"]   # the same request again: one promise, not two
     fields = {"text": ("Remind them: " if kind == "remind" else "Do: ") + task, "task": task,
               "kind": kind, "due": due}
+    if repeat:
+        fields["repeat"] = {"days": sorted(set(int(d) for d in repeat["days"])),
+                            "at": repeat["at"]}
     if who:
         fields["who"] = who
     if heard_by:
@@ -184,7 +358,10 @@ def prune(mind):
         due = parse_iso(r.get("due"))
         grace = REMIND_GRACE_HOURS if r.get("kind") == "remind" else DO_GRACE_HOURS
         if due and t > due + timedelta(hours=grace):
-            mind.stores["commitments"].retire(r["id"], "missed")
+            if r.get("repeat"):
+                _advance(mind, r["id"], missed=True)   # missed this time; it comes round again
+            else:
+                mind.stores["commitments"].retire(r["id"], "missed")
 
 
 def due_reminders(mind, present, strangers=False):
@@ -264,6 +441,8 @@ def delivered(mind, rec_id, text):
     said = make_record("sm", {"kind": "exchange", "quote": text[:200], "ref": rec_id},
                        salience=0.5, **fields)
     mind.stores["self_memory"].append(said)
+    if rec.get("repeat"):
+        return _advance(mind, rec_id)   # until next time
     return mind.stores["commitments"].retire(rec_id, "done")
 
 
@@ -272,6 +451,8 @@ def settle(mind, rec_id, outcome):
     rec = next((r for r in _live(mind) if r.get("id") == rec_id), None)
     if rec is None:
         return False
+    if rec.get("repeat"):
+        return _advance(mind, rec_id, missed=outcome != "done")
     return mind.stores["commitments"].retire(rec_id, {"done": "done", "failed": "failed"}.get(
         outcome, "declined"))
 
@@ -315,6 +496,14 @@ def lines(mind, who=None, audible=None):
         if audible and not audible(r):
             continue
         verb = "remind them" if r.get("kind") == "remind" else "do"
+        if r.get("repeat"):
+            out.append('- %s %s: "%s" (next: %s)' % (verb, schedule_words(r["repeat"]),
+                                                    r.get("task", ""),
+                                                    when_words(mind, r.get("due"))))
+            if r.get("missed_t") and age_days(r["missed_t"]) * 24.0 <= 12.0:
+                out.append('- (missed) you didn\'t get to "%s" %s' % (
+                    r.get("task", ""), when_words(mind, r["missed_t"])))
+            continue
         out.append('- %s: "%s", %s' % (verb, r.get("task", ""), when_words(mind, r.get("due"))))
     try:
         store = mind.stores["commitments"]

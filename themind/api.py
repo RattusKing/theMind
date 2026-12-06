@@ -347,6 +347,24 @@ class MindAPI:
             can=[c for c in can if isinstance(c, str)] if can is not None else None,
             cannot=[c for c in cannot if isinstance(c, str)] if cannot is not None else None)}
 
+    def quiet_hours(self, body, base_url):
+        if "hours" in body:
+            v = body.get("hours")
+            self.mind.quiet_hours(v if isinstance(v, str) and v.strip() else None)
+        return {"quiet_hours": self.mind.quiet_hours(), "asleep": self.mind.asleep()}
+
+    def style(self, body, base_url):
+        return {"style": self.mind.style(_text(body, "who", 80) or None)}
+
+    def pet(self, body, base_url):
+        name = _text(body, "name", 40)
+        if not name:
+            raise APIError(400, "name is required (and kind: dog, cat, ...)")
+        return {"pets": self.mind.add_pet(name, _text(body, "kind", 20) or "dog")}
+
+    def pets(self, body, base_url):
+        return {"pets": self.mind.pets()}
+
     def rhythms(self, body, base_url):
         return {"rhythms": self.mind.rhythms()}
 
@@ -356,12 +374,23 @@ class MindAPI:
     def promise(self, body, base_url):
         task, due = _text(body, "task", 200), _text(body, "due", 40)
         kind = _text(body, "kind", 10) or "remind"
-        if not task or not due or kind not in ("remind", "do"):
-            raise APIError(400, "task and due (ISO time) are required; kind is remind or do")
-        rid = self.mind.promise(task, due, who=_text(body, "who", 80) or None, kind=kind)
+        every, at = _text(body, "every", 20) or None, _text(body, "at", 10) or None
+        if not task or not (due or every) or kind not in ("remind", "do"):
+            raise APIError(400, "task and due (ISO time) or every (day, weekday, friday...) are "
+                                "required; kind is remind or do")
+        rid = self.mind.promise(task, due or None, who=_text(body, "who", 80) or None, kind=kind,
+                                every=every, at=at)
         if not rid:
-            raise APIError(400, "due must be an ISO time like 2026-12-05T18:00:00Z")
+            raise APIError(400, "due must be an ISO time like 2026-12-05T18:00:00Z, or every a "
+                                "day, weekday, weekend, morning, evening, night or a weekday "
+                                "name, with at like 08:00")
         return {"id": rid}
+
+    def cancel(self, body, base_url):
+        rid = _text(body, "id", 40)
+        if not rid:
+            raise APIError(400, "id (a commitment's) is required")
+        return {"cancelled": self.mind.cancel(rid)}
 
     def place(self, body, base_url):
         from . import body as body_
@@ -428,6 +457,7 @@ ROUTES = {
     ("GET", "/rhythms"): MindAPI.rhythms,
     ("GET", "/commitments"): MindAPI.commitments,
     ("POST", "/promise"): MindAPI.promise,
+    ("POST", "/cancel"): MindAPI.cancel,
     ("POST", "/seems"): MindAPI.seems,
     ("POST", "/care"): MindAPI.care,
     ("POST", "/hush"): MindAPI.hush,
@@ -438,6 +468,11 @@ ROUTES = {
     ("POST", "/person"): MindAPI.person,
     ("GET", "/household"): MindAPI.household,
     ("POST", "/abilities"): MindAPI.abilities,
+    ("POST", "/quiet_hours"): MindAPI.quiet_hours,
+    ("GET", "/quiet_hours"): MindAPI.quiet_hours,
+    ("GET", "/style"): MindAPI.style,
+    ("POST", "/pet"): MindAPI.pet,
+    ("GET", "/pets"): MindAPI.pets,
     ("GET", "/abilities"): MindAPI.abilities,
     ("POST", "/acted"): MindAPI.acted,
 }
@@ -553,9 +588,12 @@ def spec(base_url=""):
                                         "first", method="get")},
         "/api/promise": {"post": _op(
             "promise", "Keep a commitment by hand: a reminder (said when due) or something to "
-            "do (offered as a want when due)",
-            _obj({"task": _S, "due": _S, "who": _WHO,
-                  "kind": {"type": "string", "enum": ["remind", "do"]}}, ["task", "due"]))},
+            "do (offered as a want when due); once at due, or again and again with every "
+            "(day, weekday, weekend, morning, evening, night, friday...) and at (08:00)",
+            _obj({"task": _S, "due": _S, "who": _WHO, "every": _S, "at": _S,
+                  "kind": {"type": "string", "enum": ["remind", "do"]}}, ["task"]))},
+        "/api/cancel": {"post": _op("cancel", "Let a commitment go, by its id",
+                                    _obj({"id": _S}, ["id"]))},
         "/api/seems": {"post": _op(
             "seems", "How someone looked or sounded, from an expression or voice-emotion "
             "recognizer: kept as a moment, never as a fact about them",
@@ -598,9 +636,19 @@ def spec(base_url=""):
                         "request would use",
                         _obj({"can": {"type": "array", "items": _S},
                               "cannot": {"type": "array", "items": _S}}))},
+        "/api/quiet_hours": {
+            "get": _op("getQuietHours", "The household's night, and whether it is asleep",
+                       method="get"),
+            "post": _op("setQuietHours", "Set the household's night (\"22:00-07:00\"), or "
+                        "null to turn it off", _obj({"hours": _S}))},
+        "/api/style": {"get": _op("getStyle", "How to say the next thing: volume, pace, tone, "
+                                  "and why", method="get")},
+        "/api/pet": {"post": _op("addPet", "A pet of the household: never a person",
+                                 _obj({"name": _S, "kind": _S}, ["name"]))},
+        "/api/pets": {"get": _op("getPets", "The household's pets", method="get")},
         "/api/mood": {"get": _op(
             "getMood", "How it is right now, for a body to show (eyes, lights, posture, "
-            "tone): label (hurt, tired, uncomfortable, alert, keyed up, curious, settled), "
+            "tone): label (hurt, asleep, tired, uncomfortable, alert, keyed up, curious, settled), "
             "activation, strain and energy. How much, never what", method="get")},
         "/api/intend": {"get": _op(
             "getIntention", "Something it would like to do with its body, or null. An offer "
