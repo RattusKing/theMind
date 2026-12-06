@@ -109,7 +109,7 @@ class Senses:
         self.speaking = None     # (who, when): the last person heard speaking
         self.attended = None     # where it last said to look
         self.alerted = {}        # urgent id -> when it was last raised
-        self.heard = None      # (who, text, present): said to it, waiting for its reply
+        self.heard = None      # (who, text, present, unrecognized): said to it, awaiting its reply
         self.offered = None    # the reach-out last offered, by id
         self.wanted = None     # the intention last offered
         self.shown = None      # the mood last published
@@ -420,7 +420,8 @@ class Senses:
                                  source=self._source("/themind/heard"))
         present = list(self.present) + ([met["name"]] if met and
                                           met["name"] not in self.present else [])
-        self.heard = (who, said, present)   # the one just met heard it too
+        unrecognized = who is None and bool(self.strangers) and not met
+        self.heard = (who, said, present, unrecognized)   # the one just met heard it too
         out = {"who": who, "heard": said, "present": present,
                "strangers": bool(self.strangers and not met),
                "context": self.mind.context(said, who=who, present=present,
@@ -444,12 +445,12 @@ class Senses:
             return "reached"
         rid = data.get("reach_id") or (self.offered if self.heard is None else None)
         if self.heard is not None:
-            who, heard, present = self.heard
+            who, heard, present, unrecognized = self.heard
             self.heard = None
             from ..privacy import is_private, request
             if is_private(self.mind, self.where) and not request(heard):
                 return "private"   # nothing said in a private room is learned
-            self.mind.observe(heard, words, who=who, present=present)
+            self.mind.observe(heard, words, who=who, present=present, stranger=unrecognized)
             return "observed"
         if rid and self.mind.reached(rid, words):
             self.offered = None

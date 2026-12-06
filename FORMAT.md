@@ -617,7 +617,8 @@ household's own clock (`timezone`). Rules for writers:
   commitment.
 - **Only from someone who may ask** (0.20). A request to do what only the
   household may ask for (a door, the alarm), or what isn't safe for a child,
-  is never kept as a commitment (see **A household**).
+  is never kept as a commitment (see **A household**); nor is anything asked
+  by someone it doesn't recognize, which is never kept as the household's.
 - **A reminder is said only where it may be.** It is offered to the person
   it is for, when they are there, only in front of people who heard it
   asked, and never in front of someone unrecognized.

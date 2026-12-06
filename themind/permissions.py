@@ -93,7 +93,8 @@ def check(mind, text, who=None, company=None):
                             or mind.people.entry(mind.people.resolve(asked_about)).get("first_t"))
         if person and not known:
             pass   # not anyone it knows (a pet, a thing): nothing to keep from them
-        elif not asked_about or mind.people.resolve(asked_about) != who:
+        elif not asked_about or r == "unknown" or mind.people.resolve(asked_about) != who:
+            # (someone it can't recognize is never the person they ask about)
             return {"kind": "whereabouts", "role": r, "asked": _asked(m), "note": (
                 "%s asked where people are, or when they're away. Never tell someone who doesn't "
                 "live here where the household is, or when the house is empty. Say kindly that "

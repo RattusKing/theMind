@@ -644,7 +644,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.23.0, format 0.20.** The on-disk format — what a mind is, at rest — is
+**v1.23.1, format 0.20.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -655,7 +655,7 @@ the science of consciousness, scored honestly, gaps and all — is published in
 python3 -m themind.bench   # the continuity test: five simulated weeks, 30 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 993 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 995 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body and what it wants to do with it, the ROS 2
 bridge, its perception adapters and its voice, a robot without ROS,
@@ -761,7 +761,8 @@ reading faces and voices, checking in, timing, where to look, and the lines
 it never crosses (v1.21), and a household: caring that notices, the family,
 what its body can't do, and raising what is wrong (v1.22), and days and
 nights: routines that come round again, who it takes requests from, quiet
-hours and sleep, how to say it, and the family's pets (v1.23).
+hours and sleep, how to say it, and the family's pets (v1.23), with someone
+it doesn't recognize never taken for the household (v1.23.1).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud
