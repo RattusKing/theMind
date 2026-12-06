@@ -151,6 +151,27 @@ def is_guest(mind, key):
     return days_seen(mind, key) < GUEST_DAYS and int(entry.get("exchanges") or 0) < 20
 
 
+_LIVES_WITH = {"wife", "husband", "partner", "fiance", "fiancee", "fiancé", "fiancée"} | _PARENT_OF
+
+
+def lives_here(mind, key, _seen=None):
+    """Does this person live here, for what only the household may ask (1.23.1)?
+    The person it has always known; anyone the host marks `household`; and
+    the partner or child of someone who lives here. Not a friend, a
+    neighbour, a carer, or someone who has simply been around a lot: the
+    host says so for them."""
+    if key is None:
+        return True
+    entry = mind.people.entry(key)
+    if entry.get("household") is not None:
+        return bool(entry["household"])
+    rel = entry.get("relation")
+    seen = (_seen or set()) | {key}
+    if isinstance(rel, dict) and rel.get("as") in _LIVES_WITH and rel.get("of") not in seen:
+        return lives_here(mind, rel.get("of"), seen)
+    return False
+
+
 def describe(mind, key):
     """'Alice is Sam's daughter (8, a child)', or None."""
     entry = mind.people.entry(key)

@@ -399,7 +399,8 @@ a smoke alarm), on Jazzy and Humble, on every change.
   `reminder`) each time, and they come round again whether it got to say
   them or not. "Stop reminding me to take my pills" lets one go.
 - **Who it takes requests from.** Unlocking or opening a door, the alarm, a
-  code: only the grown-ups who live here. Where the family is, or when the
+  code: only the grown-ups who live here (the person it has always known,
+  their partner and children, and anyone the host marks as household). Where the family is, or when the
   house is empty: never to a guest or someone it doesn't recognize. The
   stove, a knife, going outside: never for a child, and the grown-up who
   looks after them hears that they asked. The reply is told what it won't

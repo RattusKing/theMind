@@ -678,7 +678,7 @@ class Mind:
             return None
 
     # ── learning ─────────────────────────────────────────────────────────────
-    def observe(self, user_text, assistant_text, who=None, present=None):
+    def observe(self, user_text, assistant_text, who=None, present=None, stranger=False):
         """Learn from one exchange. Extraction plus at most one due deep pass —
         on a background thread by default so the host's turn never waits.
         `who` names the speaker (omitted = the primary person; the first name
@@ -690,7 +690,9 @@ class Mind:
         that", "forget what I said about my job", "off the record", "you can
         remember again". While it is off the record, nothing is learned. A
         request to be reminded of something, or to have something done at a
-        time, is kept as a commitment."""
+        time, is kept as a commitment, unless `stranger` says the speaker
+        was someone it didn't recognize (1.23.1): what they ask is never kept
+        as the household's, and who they say people are is not learned."""
         if self.readonly:
             return
         from . import conduct, privacy
@@ -729,15 +731,18 @@ class Mind:
             heard_by = (self.company(who, present) or {}).get("others") or None
         except Exception:
             heard_by = None
+        unrecognized = bool(stranger) and who is None   # not the person it has always known
         try:
             from . import commit
-            commit.detect(self, user_text, key, heard_by)
+            if not unrecognized:
+                commit.detect(self, user_text, key, heard_by)
         except Exception:
             pass
         try:
             from . import household, pets
-            household.learn(self, user_text, key)   # "this is my daughter Alice"
-            pets.learn(self, user_text)              # "our dog Rex"
+            if not unrecognized:
+                household.learn(self, user_text, key)   # "this is my daughter Alice"
+                pets.learn(self, user_text)              # "our dog Rex"
         except Exception:
             pass
         try:

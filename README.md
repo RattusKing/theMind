@@ -233,7 +233,9 @@ give it.
   each time, and they come round again whether it got to say them or not.
   "Stop reminding me to take my pills" lets one go.
 - **Who it takes requests from.** Most things anyone may ask. Unlocking the
-  door, the alarm, a code: only the grown-ups who live here. Where the family
+  door, the alarm, a code: only the grown-ups who live here (you, your
+  partner and children, and anyone you mark as household; not a friend or a
+  regular visitor). Where the family
   is, or when the house is empty: never to a guest or someone it doesn't
   recognize. The stove, a knife, going outside: never for a child, and the
   child's parent hears they asked. It never promises any of it for later.
@@ -610,7 +612,10 @@ python3 -m themind.bench                       # the continuity test: five simul
 - **Who may ask is only as good as who it recognizes.** It reads who is asking
   from face and speaker recognition and the household it was told about, and
   the request from its words, in English; someone it can't recognize is
-  treated as a stranger, and a request worded far from "unlock the door" gets
+  treated as a stranger (so is an unnamed voice while a stranger is in the
+  room, so without speaker recognition, introduce family once they're
+  recognized, or tell it with `set_person`), and a request worded far from
+  "unlock the door" gets
   through to your model, which still has its own judgment. It never locks or
   unlocks anything: your robot does what it does. Quiet hours and routines
   are on the household's clock, so set `timezone`.
@@ -644,7 +649,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.23.0, format 0.20.** The on-disk format — what a mind is, at rest — is
+**v1.23.1, format 0.20.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -655,7 +660,7 @@ the science of consciousness, scored honestly, gaps and all — is published in
 python3 -m themind.bench   # the continuity test: five simulated weeks, 30 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 993 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 997 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body and what it wants to do with it, the ROS 2
 bridge, its perception adapters and its voice, a robot without ROS,
@@ -761,7 +766,8 @@ reading faces and voices, checking in, timing, where to look, and the lines
 it never crosses (v1.21), and a household: caring that notices, the family,
 what its body can't do, and raising what is wrong (v1.22), and days and
 nights: routines that come round again, who it takes requests from, quiet
-hours and sleep, how to say it, and the family's pets (v1.23).
+hours and sleep, how to say it, and the family's pets (v1.23), with someone
+it doesn't recognize never taken for the household (v1.23.1).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud
