@@ -40,7 +40,7 @@ from .retrieval import _words
 STORES = ("facts", "self_memory", "beliefs", "tensions", "aches", "desires",
           "person_model", "own_desires", "expectations", "reflections", "practice",
           "apprehensions", "interests", "observations", "needs", "reachouts",
-          "experiences", "intentions", "commitments")
+          "experiences", "intentions", "commitments", "lessons", "days")
 
 # Passes a stronger model is worth spending on, when the host offers one.
 CORTEX_PURPOSES = ("story", "self", "challenge", "tune", "consolidate", "apprehend",
@@ -86,6 +86,7 @@ class Mind:
         self.cortex = cortex
         self._busy = threading.Lock()
         self._served = {}  # who -> fact texts served by the last context(), for the recall signal
+        self._last_reply = {}  # who -> what it last said to them, for what a correction corrects
 
         self.stores = {
             name: Jsonl(self._p("stores", name + ".jsonl"),
@@ -297,6 +298,9 @@ class Mind:
             if str(reach_id or "").startswith("cr_"):
                 from . import feelings
                 return feelings.cared(self, reach_id, text)
+            if str(reach_id or "").startswith("qs_"):
+                from . import curiosity
+                return curiosity.asked(self, reach_id, text)
             from .cognition import reach
             return reach.delivered(self, reach_id, text)
         except Exception:
@@ -428,6 +432,66 @@ class Mind:
                                  messages)
         except Exception:
             return None
+
+    def curious(self, present, strangers=False, messages=None):
+        """Something it doesn't know about the household, to ask the one
+        person here: `{"id", "text", "kind": "question", "who", "topic",
+        "messages"}`, or None. Ask it if you choose, then `reached(id, text)`."""
+        try:
+            from . import curiosity
+            names = [n for n in (present or []) if isinstance(n, str) and n.strip()]
+            return curiosity.ask(self, [self.people.resolve(n) for n in names], strangers,
+                                 messages)
+        except Exception:
+            return None
+
+    # ── growing (1.24) ───────────────────────────────────────────────────────
+    def lessons(self, who=None):
+        """What it has learned: from doing (know-how, its own) and from
+        `who` (corrections, and what they've asked it not to do), newest
+        first: [{"id", "kind", "text", "times"}]."""
+        try:
+            from .people import of
+            key = self.people.resolve(who)
+            recs = [r for r in self.live("lessons")
+                    if r.get("own") or r in of(self.live("lessons"), key)]
+            return [{"id": r["id"], "kind": r.get("kind"), "text": r.get("text"),
+                     "times": int(r.get("times") or 1)}
+                    for r in sorted(recs, key=lambda r: r.get("last_t") or r.get("t") or "",
+                                    reverse=True)]
+        except Exception:
+            return []
+
+    def sleep(self):
+        """Sleep on the day now, if it's due (the household asleep in its
+        quiet hours, or a day over and not yet slept on): what mattered is
+        strengthened, what didn't fades, and the day is reviewed. Returns
+        the day's record, or None. The heartbeat (`step`) does this itself."""
+        try:
+            from . import days
+            return days.sleep(self)
+        except Exception:
+            return None
+
+    def days(self, n=7):
+        """Its last `n` days, slept on, newest first: [{"date", "review":
+        {"well", "wrong", "tomorrow"}, "counts", "sorted"}]."""
+        try:
+            from . import days
+            return [{"date": r.get("date"), "review": r.get("review"), "counts": r.get("counts"),
+                     "sorted": r.get("sorted")} for r in days.recent(self, n)]
+        except Exception:
+            return []
+
+    def skills(self):
+        """What it's good at and what it struggles with, over the last month:
+        {"good": [...], "struggles": [...]}."""
+        try:
+            from . import days
+            s = days.skills(self)
+            return {"good": s["good"], "struggles": s["struggles"]}
+        except Exception:
+            return {"good": [], "struggles": []}
 
     def hush(self, minutes=10.0):
         """Told to stop: it offers nothing (speaking first, reminders, wants,
@@ -639,6 +703,13 @@ class Mind:
                      "need": r.get("need"), "expires": r.get("expires")}
                 if r.get("urgent"):
                     w.update(urgent=True, what=r.get("what"), where=r.get("where"))
+                try:
+                    from . import lessons
+                    learned = lessons.for_want(self, r)
+                    if learned:
+                        w["lessons"] = learned   # what it learned the last time (1.24)
+                except Exception:
+                    pass
                 out.append(w)
             return out
         except Exception:
@@ -690,17 +761,23 @@ class Mind:
         that", "forget what I said about my job", "off the record", "you can
         remember again". While it is off the record, nothing is learned. A
         request to be reminded of something, or to have something done at a
-        time, is kept as a commitment, unless `stranger` says the speaker
-        was someone it didn't recognize (1.23.1): what they ask is never kept
-        as the household's, and who they say people are is not learned."""
+        time, is kept as a commitment.
+
+        `stranger=True` says the speaker was someone it didn't recognize
+        (1.23.1): nothing they say is learned as the household's, and of
+        their words about its memory only "off the record" is honored
+        (1.24): a stranger can't make it forget someone else's words."""
         if self.readonly:
             return
         from . import conduct, privacy
+        unrecognized = bool(stranger) and who is None   # not the person it has always known
         if conduct.is_stop(user_text):
             conduct.hush(self)   # "stop" is a command, not a conversation to learn from
             return {"conduct": "stop"}
         conduct.unhush(self)     # spoken to again: the stop is over
         req = privacy.request(user_text)
+        if req and unrecognized and req[0] != "off":
+            req = None   # not theirs to forget, or to turn back on
         if req and req[0] != "on":
             from . import household
             if household.is_child(self, self.people.resolve(who)):
@@ -714,10 +791,13 @@ class Mind:
             return None
         self.manifest.bump("exchanges")
         try:
-            key = self.people.resolve(who, bind=True)
-            self.people.note_exchange(key, who)
+            key = self.people.resolve(who, bind=not unrecognized)
+            if not unrecognized:   # a stranger's words are not the primary's conversation
+                self.people.note_exchange(key, who)
         except Exception:
             key = None
+        if unrecognized:
+            return None   # someone it doesn't recognize: nothing of theirs is the household's
         try:
             self._recall_signal(key, assistant_text)
         except Exception:
@@ -731,18 +811,15 @@ class Mind:
             heard_by = (self.company(who, present) or {}).get("others") or None
         except Exception:
             heard_by = None
-        unrecognized = bool(stranger) and who is None   # not the person it has always known
         try:
             from . import commit
-            if not unrecognized:
-                commit.detect(self, user_text, key, heard_by)
+            commit.detect(self, user_text, key, heard_by)
         except Exception:
             pass
         try:
             from . import household, pets
-            if not unrecognized:
-                household.learn(self, user_text, key)   # "this is my daughter Alice"
-                pets.learn(self, user_text)              # "our dog Rex"
+            household.learn(self, user_text, key)   # "this is my daughter Alice"
+            pets.learn(self, user_text)              # "our dog Rex"
         except Exception:
             pass
         try:
@@ -750,6 +827,19 @@ class Mind:
             refused = permissions.check(self, user_text, key)
             if refused and refused["kind"] == "unsafe" and refused["role"] == "child":
                 permissions.flag(self, key, refused["asked"])   # their grown-ups will hear
+        except Exception:
+            pass
+        try:
+            from . import lessons, curiosity
+            lessons.heard(self, user_text, key, heard_by,   # "no, Rex eats at 5, not 6"
+                          was=self._last_reply.get(key))
+            curiosity.answered(self, user_text, key)       # "he's my brother"
+            self._last_reply[key] = assistant_text
+        except Exception:
+            pass
+        try:
+            from . import days
+            days.sleep(self)   # a day over and not yet slept on (cheap when it isn't)
         except Exception:
             pass
         if self.llm is None:
@@ -793,13 +883,22 @@ class Mind:
     def step(self):
         """Run one due cognition pass NOW. The direct door: a host scheduler —
         or an agent trusted to run its own cognition — calls this. Returns the
-        pass name, or None if nothing is owed."""
+        pass name, or None if nothing is owed. First, with or without a
+        model, it sleeps on the day if that is due (1.24); with nothing else
+        to think about, that returns "sleep"."""
+        slept = None
+        if not self.readonly:
+            try:
+                from . import days
+                slept = "sleep" if days.sleep(self) else None
+            except Exception:
+                slept = None
         if self.llm is None:
-            return None
+            return slept
         with self._busy:
             due = cognition.due_passes(self)
             if not due:
-                return None
+                return slept
             name, fn = due[0]
             try:
                 fn(self)

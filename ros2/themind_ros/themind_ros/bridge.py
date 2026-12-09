@@ -199,7 +199,7 @@ class Bridge(Node):
             self.create_timer(float(p["urgent_seconds"]), self._on_urgent)
         if float(p["attention_seconds"]) > 0:
             self.create_timer(float(p["attention_seconds"]), self._on_attention)
-        if float(p["think_seconds"]) > 0 and llm is not None:
+        if float(p["think_seconds"]) > 0:   # with no model, the heartbeat still sleeps on the day
             self.create_timer(float(p["think_seconds"]), self._on_think)
         if float(p["reach_seconds"]) > 0:
             self.create_timer(float(p["reach_seconds"]), self._on_reach)

@@ -171,6 +171,48 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
     except Exception:
         pass
     try:
+        from . import lessons as lessons_
+        corr, prefs, know = lessons_.lines(mind, who, incoming_text, audible)
+        if prefs:
+            blocks.append((_block("WHAT THEY'VE ASKED YOU NOT TO DO (always honor it):", prefs),
+                           True))
+        if corr:
+            blocks.append((_block("WHAT THEY'VE CORRECTED YOU ON (in their own words; this "
+                                  "comes before anything else you hold about it):", corr), True))
+        if know:
+            blocks.append((_block("WHAT YOU LEARNED FROM DOING IT:", know), False))
+    except Exception:
+        pass
+    try:
+        from . import days as days_
+        shaky = days_.unsure(mind, incoming_text) if incoming_text else None
+        if shaky:
+            blocks.append((_block("YOU'VE STRUGGLED WITH THIS:", [shaky]), True))
+        meant = days_.today_meant(mind)
+        if meant:
+            blocks.append((_block("WHAT YOU MEANT TO DO BETTER TODAY (from sleeping on "
+                                  "yesterday):", ["- %s" % meant[0].upper() + meant[1:] + "."]),
+                           False))
+        if incoming_text and days_.asked_how(incoming_text):
+            last = days_.latest(mind)
+            sk = days_.skills(mind)
+            how = []
+            if last:
+                rv = last.get("review") or {}
+                if rv.get("well"):
+                    how.append("- Went well (%s): %s." % (last.get("date"), ", ".join(rv["well"])))
+                if rv.get("wrong"):
+                    how.append("- Got wrong (%s): %s." % (last.get("date"), ", ".join(rv["wrong"])))
+            if sk["good"]:
+                how.append("- Good at: %s." % "; ".join(sk["good"]))
+            if sk["struggles"]:
+                how.append("- Struggling with: %s." % "; ".join(sk["struggles"]))
+            if how:
+                blocks.append((_block("HOW YOU'VE BEEN DOING (your own review; if they ask, say "
+                                      "it simply and honestly, the good and the bad):", how), True))
+    except Exception:
+        pass
+    try:
         from . import abilities
         cant = abilities.note(mind, incoming_text) if incoming_text else None
         if cant:

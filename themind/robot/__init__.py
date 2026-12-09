@@ -104,7 +104,7 @@ class RobotMind:
         self.pending = []   # events that happened between ticks
         self.last_style = None
         self.every = {"reach": float(reach_every), "intend": float(intend_every),
-                      "mood": float(mood_every)}
+                      "mood": float(mood_every), "sleep": 60.0}
         self._last = {}
 
     def _t(self, t):
@@ -319,6 +319,8 @@ class RobotMind:
         alarm = self.senses.urgent()
         if alarm:
             events.insert(0, dict(alarm, type="urgent"))   # before anything else
+        if self._due("sleep", t):
+            self.mind.sleep()   # sleeps on the day when it's due: no model needed (1.24)
         return events
 
     def _due(self, what, t):

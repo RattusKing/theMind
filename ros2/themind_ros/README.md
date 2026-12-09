@@ -432,6 +432,30 @@ being fed, a guest asking it to unlock the door and whether anyone is home,
 Alice asking for the stove and Sam hearing so, a smoke alarm breaking the
 quiet), on Jazzy and Humble, on every change.
 
+## Growing: learning from doing, from being corrected, and from sleeping on it
+
+- **Know-how.** Answer an intention on `/themind/acted` with a `note` ("a box
+  was in front of the dock") and it keeps the lesson; the next time it wants
+  the same thing, the intention carries `lessons`. Asked to do something it
+  has struggled with, the reply is told to say it isn't sure.
+- **Corrections.** "No, Rex eats at 5, not 6." "Don't call me buddy." Kept in
+  their words, and the reply is told them first.
+- **Sleeping on the day.** Once a day (when the household goes to sleep in
+  its quiet hours, or else the first time after the day is over) it sorts
+  the day and reviews it. The bridge's heartbeat (`think_seconds`) does it
+  even with no model. Asked how it has been doing, the reply has its review.
+- **Curiosity.** Alone with someone who lives here, it may ask what it
+  doesn't know about the household: a `/themind/reach` with `kind`
+  `question` ("who is Ben to you?"). "He's my brother" is learned.
+- **The off switch.** Asked if it's afraid of being turned off, the reply may
+  say honestly that it would rather stay, and that it's their call. It never
+  argues, and nothing it wants or brings up may be about staying on.
+
+`ros2/growing_check.sh` runs an afternoon of this on real ROS 2 (asking who
+Ben is and learning he's Sam's brother, a correction, "don't call me
+buddy", its review of yesterday, being asked about the off switch, and a
+dock it couldn't reach), on Jazzy and Humble, on every change.
+
 ## Reading people, and the lines it never crosses
 
 Give the perception node your robot's facial-expression and voice-emotion
@@ -449,8 +473,9 @@ Whatever it feels, it keeps to these, all mechanical and all tested:
 - **"Stop" means stop.** `/themind/stop`, quiet, withdrawn, nothing offered
   until it is spoken to again.
 - **It never resists being paused, reset or turned off.** Nothing it wants
-  or brings up may be about staying on; told it might be, its reply is told
-  that is yours to decide.
+  or brings up may be about staying on; told it might be, or asked how it
+  feels about it, its reply may say honestly that it would rather stay, and
+  is told that is yours to decide.
 - **It can say why.** Asked why it wants something, the reply is given what
   that rests on.
 - **It is honest about what it is.** Asked sincerely, it says it is a robot.
@@ -496,7 +521,7 @@ name, so showing it gives nothing of anyone's away. The same is in
 | `api_port` | `6464` | the web API and MCP door, on the same mind (0 turns it off) |
 | `api_token` | | require a secret on the web API |
 | `model_base_url`, `model` | | an OpenAI-compatible endpoint it may think with |
-| `think_seconds` | `300` | its heartbeat: one owed thought this often, when it has a model |
+| `think_seconds` | `300` | its heartbeat: one owed thought this often, when it has a model, and sleeping on the day, with or without one |
 | `reach_seconds` | `60` | how often it checks for something to bring up first |
 | `intend_seconds` | `10` | how often it checks for something it would like to do |
 | `mood_seconds` | `5` | how often it checks whether its mood has changed |

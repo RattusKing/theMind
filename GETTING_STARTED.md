@@ -483,8 +483,9 @@ for event in robot.tick():
 It notices that Sam looks sad and lets that make it gentler, and alone with
 someone who has seemed upset for a while, it checks in. In company it only
 answers when it is spoken to. "Stop" stops it: quiet, and nothing offered
-until it is spoken to again. It never asks to stay switched on, can always
-say why it wants something, and says it is a robot when asked.
+until it is spoken to again. It never asks to stay switched on (asked, it
+may say honestly that it would rather stay, and that it's your call), can
+always say why it wants something, and says it is a robot when asked.
 
 **A household.** Tell it what its body can't do and who to call, and feed it
 an activity recognizer:
@@ -529,6 +530,20 @@ learns where the family is; a child asking for the stove is told no, and
 their parent hears that they asked. A detected dog is Rex, never a person.
 On ROS 2 that is `quiet_hours:=22:00-07:00`, `pets:="Rex:dog"`, and
 `/themind/voice_style` from the talk node.
+
+**Growing.** Tell it how things went, and it learns:
+
+```python
+robot.acted(want["id"], "failed", note="a box was in front of the dock")
+```
+
+The next time it wants to charge, the want carries what it learned. "No, Rex
+eats at 5, not 6" and "don't call me buddy" are kept in their words and come
+first. Once a day it sleeps on the day: what mattered is kept closer, what
+didn't fades, and it reviews how it did, and what to do better tomorrow
+(`robot.mind.days()`, `robot.mind.skills()`). Alone with someone who lives
+there, it may ask about what it doesn't know ("who is Ben to you?"), as a
+`say` event like anything else it brings up; the answer is learned.
 
 ---
 

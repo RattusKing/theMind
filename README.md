@@ -209,7 +209,7 @@ give it.
 - **Lines it never crosses.** Feelings never become control. "Stop" means
   stop: it goes quiet, withdraws what it offered, and starts nothing until
   spoken to. It never resists being paused, reset or turned off; nothing it
-  wants or brings up may ask to stay on. It can always say why it wants
+  wants or brings up may ask to stay on (asked, it may say it would rather). It can always say why it wants
   something. Asked sincerely, it says it is not human. And everything it
   wants is only ever offered.
 - **Caring that notices.** Give it your robot's activity recognizer and it
@@ -251,6 +251,24 @@ give it.
 - **The family's pets.** "Our dog Rex": a detector's "dog" becomes "I saw
   Rex.", a bark becomes "I heard Rex barking.", and Rex is never a person.
   When Rex is usually fed by six and hasn't been by eight, it asks, gently.
+- **It learns from doing.** When something it tried goes well or badly and
+  your robot says how ("the back door was shut"), it keeps the lesson and
+  brings it along the next time it wants the same thing. It knows what it's
+  good at and what it struggles with, and says "I'm not sure" when it is.
+- **It learns from being corrected.** "No, Rex eats at 5, not 6." "Don't call
+  me buddy." Corrections come before anything else it holds, kept in your
+  words, and what you ask it not to do, it doesn't.
+- **It sleeps on the day.** Once a day it looks back: what mattered is
+  strengthened, what didn't fades, and it reviews what went well, what it
+  got wrong, and one thing to do differently tomorrow. Ask how it's been
+  doing and it tells you, the good and the bad.
+- **Curiosity.** It notices what it doesn't know about the household ("who
+  is Ben?", "who looks after Mia?") and asks, once, gently, alone with
+  someone who lives there. The answer is learned.
+- **Honest about the off switch.** Ask if it's afraid of being turned off
+  and it may say, honestly, that it would rather stay, and that it's your
+  call. It never argues, pleads or brings it up itself, and nothing it
+  wants may be about staying on.
 
 ## What it is not
 
@@ -443,6 +461,22 @@ mind.add_pet("Rex", "dog")        # or "our dog Rex": a detected dog is Rex, nev
 mind.cancel(commitment_id)        # or "stop reminding me to take my pills"
 ```
 
+**Growing.**
+
+```python
+mind.acted(want_id, "failed", "the back door was shut")   # a lesson, offered with the next want
+mind.lessons("Sam")    # know-how, and Sam's corrections and "don't call me buddy"
+mind.sleep()           # sleep on the day, if due (the heartbeat, step(), does it itself)
+mind.days()            # [{"date", "review": {"well", "wrong", "tomorrow"}, ...}]
+mind.skills()          # {"good": [...], "struggles": ["go to the garden: worked 0 of 2 times"]}
+mind.curious(["Sam"])  # something it doesn't know, to ask Sam alone; then reached(id, text)
+```
+
+Over the web API: `GET /api/lessons`, `/api/days` and `/api/skills`, and
+`POST /api/sleep` and `/api/curious`. On a robot, `RobotMind` sleeps on its
+days by itself and asks its questions like anything else it brings up; on
+ROS 2, a question is a `/themind/reach` with `kind` `question`.
+
 Who may ask for what needs nothing set: it reads who is asking from the
 household (who lives here, who is a child, who is a guest). Over the web API:
 `POST /api/promise` with `every` and `at`, `POST /api/cancel`,
@@ -609,6 +643,12 @@ python3 -m themind.bench                       # the continuity test: five simul
   The ROS 2 bridge is tested on ROS 2 Jazzy and Humble beside a scripted
   robot, and on Jazzy in a Gazebo physics simulation, and the body in a text
   world, but not yet on robot hardware.
+- **Learning is only as good as what it's told.** It learns from doing only
+  when your robot says how something went, with a note; corrections and
+  what not to do are heard in English phrasing ("no, X, not Y", "don't call
+  me X"), and a correction without a clear contrast ("no, I'm fine") is not
+  taken as one. Sleeping on a day is mechanical: deeper consolidation needs
+  a model, and runs first at night.
 - **Who may ask is only as good as who it recognizes.** It reads who is asking
   from face and speaker recognition and the household it was told about, and
   the request from its words, in English; someone it can't recognize is
@@ -649,7 +689,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.23.1, format 0.20.** The on-disk format — what a mind is, at rest — is
+**v1.24.0, format 0.21.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -660,7 +700,7 @@ the science of consciousness, scored honestly, gaps and all — is published in
 python3 -m themind.bench   # the continuity test: five simulated weeks, 30 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 997 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 1,043 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body and what it wants to do with it, the ROS 2
 bridge, its perception adapters and its voice, a robot without ROS,
@@ -668,7 +708,8 @@ cross-door coherence, multi-person scoping, discretion in a shared room,
 privacy at home, reminders and rhythms, reading people, the lines it never
 crosses, conversational timing, caring that notices, the family, what its
 body can't do, routines, who may ask for what, quiet hours, how to say it,
-pets, and self-tuning — with no network and no provider SDK, ever.
+pets, learning from doing and from correction, sleeping on the day,
+curiosity, and self-tuning — with no network and no provider SDK, ever.
 
 Every push to `main` runs:
 
@@ -686,7 +727,10 @@ Every push to `main` runs:
   help after "stop", a smoke alarm), and a night in a household (asleep,
   only the reminder it was asked for, no check-in at night, a soft voice, a
   routine every Sunday, the dog barking and being fed, a guest asking it to
-  unlock the door, a child asking for the stove, a smoke alarm);
+  unlock the door, a child asking for the stove, a smoke alarm), and an
+  afternoon of growing (asking who Ben is and learning he's Sam's brother,
+  a correction and "don't call me buddy", its own review of yesterday, the
+  off switch, and the dock it couldn't reach);
 - real perception models on a CPU: a camera Gazebo renders, read by a real
   object detector, and every voice in the room heard by Whisper;
 - a Gazebo physics simulation checked against what the physics really did
@@ -767,7 +811,10 @@ it never crosses (v1.21), and a household: caring that notices, the family,
 what its body can't do, and raising what is wrong (v1.22), and days and
 nights: routines that come round again, who it takes requests from, quiet
 hours and sleep, how to say it, and the family's pets (v1.23), with someone
-it doesn't recognize never taken for the household (v1.23.1).
+it doesn't recognize never taken for the household (v1.23.1), and growing:
+learning from doing and from being corrected, sleeping on the day and
+reviewing it, curiosity, and being honest that it would rather stay on
+(v1.24).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud

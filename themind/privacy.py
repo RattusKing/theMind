@@ -23,7 +23,7 @@ from .envelope import now, now_iso, norm_key
 
 # Every store where something learned about a person can live.
 PERSON_STORES = ("facts", "person_model", "aches", "desires", "expectations", "tensions",
-                 "self_memory", "reachouts", "commitments")
+                 "self_memory", "reachouts", "commitments", "lessons")
 OFF_HOURS = 2.0
 
 _FORGET_LAST = re.compile(
@@ -132,7 +132,7 @@ def forget_last(mind, who=None):
         if name not in mind.stores:
             continue
         for r in _everything(mind, name):
-            if owner(r) == key and (r.get("t") or "") >= since:
+            if owner(r) == key and (r.get("t") or "") >= since and not r.get("own"):
                 ids.add(r["id"])
     return purge(mind, ids)
 
@@ -160,7 +160,7 @@ def forget_about(mind, topic, who=None):
         if name not in mind.stores:
             continue
         for r in _everything(mind, name):
-            if owner(r) == key and matches(r):
+            if owner(r) == key and matches(r) and not r.get("own"):
                 ids.add(r["id"])
     for r in _everything(mind, "experiences"):
         if key in (r.get("with") or []) and matches(r):
