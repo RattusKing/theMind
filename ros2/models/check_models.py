@@ -35,6 +35,10 @@ def close(a, b):
 
 
 print("what the detector saw:", report["seen"])
+frames = report.get("frames") or []
+if len(frames) > 1:
+    print("detector frames: %d over %.0f s (%.1f a second)" % (
+        len(frames), frames[-1] - frames[0], (len(frames) - 1) / max(0.01, frames[-1] - frames[0])))
 print("what Whisper heard:", report["speech_text"])
 print("what reached the mind as someone speaking:", report["heard"])
 print("what the robot said:", report["robot_said"])

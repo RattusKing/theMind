@@ -7001,6 +7001,13 @@ ok(slept["slept"] is True and slept["date"] == "2026-12-07"
    and apiG.curious({"present": ["Sam"]}, "")["question"] is None,
    "…and its days, what it's good at, sleeping on a day, and what it's curious about")
 env_X.set_clock(None)
+FakeNode_R2.PARAMS = {"zones": ""}
+ok(perception_P.Perception().sightings.window == 2.0, "the perception node's sighting window "
+   "is two seconds by default")
+FakeNode_R2.PARAMS = {"zones": "", "seen_window_seconds": 6.0}
+ok(perception_P.Perception().sightings.window == 6.0,
+   "and a slower detector can be given longer")
+FakeNode_R2.PARAMS = {}
 for d in (dG, dS, dN, dC, dR):
     shutil.rmtree(d, ignore_errors=True)
 

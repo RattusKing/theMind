@@ -16,6 +16,7 @@ import json
 import subprocess
 import sys
 import threading
+import time
 
 import rclpy
 from rclpy.executors import ExternalShutdownException
@@ -54,7 +55,8 @@ class Day(Node):
                      "touch": self.create_publisher(String, "/themind/touch", 10)}
         self.mic = self.create_publisher(UInt8MultiArray, "/audio/utterance", 10)
         self.got = {"spoken": [], "robot_said": [], "speech_text": [], "heard": [],
-                    "introduced": [], "place": [], "seen": [], "context": []}
+                    "introduced": [], "place": [], "seen": [], "context": [],
+                    "frames": []}
         for topic, key in (("/speech/text", "speech_text"), ("/themind/heard", "heard"),
                            ("/themind/introduced", "introduced"), ("/themind/place", "place"),
                            ("/themind/context", "context")):
@@ -71,6 +73,7 @@ class Day(Node):
         return fn
 
     def _on_detections(self, msg):
+        self.got["frames"].append(round(time.monotonic(), 2))   # how fast the detector keeps up
         names = sorted({d.results[0].hypothesis.class_id for d in msg.detections if d.results})
         if names and names not in self.got["seen"]:
             self.got["seen"].append(names)

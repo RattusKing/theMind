@@ -73,7 +73,8 @@ from .adapters import (Zones, Sightings, Presence, Speech, Sounds, Expressions, 
 PARAMS = (
     ("zones", ""), ("pose_topic", "/odom"), ("pose_type", "odometry"), ("settle_seconds", 1.0),
     ("detections_topic", "/detections"), ("detections_type", "2d"), ("min_score", 0.5),
-    ("min_frames", 3), ("seen_cooldown_seconds", 1800.0), ("ignore_labels", ""),
+    ("min_frames", 3), ("seen_window_seconds", 2.0), ("seen_cooldown_seconds", 1800.0),
+    ("ignore_labels", ""),
     ("faces_topic", "/themind/faces"), ("faces_type", "names"), ("present_seconds", 1.0),
     ("gone_seconds", 15.0),
     ("speech_topic", "/speech/text"), ("speaker_topic", "/speech/speaker"),
@@ -130,7 +131,8 @@ class Perception(Node):
             self.wired.append("places from %s (%d zones)" % (p["pose_topic"], len(self.zones.zones)))
 
         ignore = [x for x in str(p["ignore_labels"] or "").split(",") if x.strip()]
-        self.sightings = Sightings(float(p["min_score"]), int(p["min_frames"]), 2.0,
+        self.sightings = Sightings(float(p["min_score"]), int(p["min_frames"]),
+                                   float(p["seen_window_seconds"]),
                                    float(p["seen_cooldown_seconds"]), ignore)
         if p["detections_topic"]:
             det = self._detection_type(p["detections_type"])
