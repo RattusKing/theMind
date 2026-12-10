@@ -6765,6 +6765,23 @@ ok("YOU'VE STRUGGLED WITH THIS" in ctxG2 and "worked 0 of 2 times" in ctxG2
    and "not sure it will work" in ctxG2
    and "YOU'VE STRUGGLED" not in mG.context("can you get me a cup?", who="Sam"),
    "asked to do what it has struggled with, it says it'll try but isn't sure")
+gardenG = {"id": "in_g", "kind": "go", "target": "garden", "target_kind": "place",
+           "text": "I'd like to go to the garden."}
+mG.off_record(True)
+offG = les_G.from_outcome(mG, gardenG, "failed", "the lights were off")
+mG.off_record(False)
+ok(offG is None and not any("lights were off" in l["text"] for l in mG.lessons()),
+   "off the record, it keeps nothing, not even what it learned trying")
+mG.set_private("garden")
+privG = les_G.from_outcome(mG, gardenG, "done", "the hedge needs trimming")
+mG.set_private("garden", False)
+mG.set_private("kitchen")   # where it is now
+privG2 = les_G.from_outcome(mG, {"id": "in_k", "kind": "look", "target": "kettle",
+                                 "text": "x"}, "done", "it whistles")
+mG.set_private("kitchen", False)
+ok(privG is None and privG2 is None
+   and not any("hedge" in l["text"] or "whistles" in l["text"] for l in mG.lessons()),
+   "nor about a private room, or while it is in one")
 mG.observe("forget that", "Done.", who="Sam")
 ok(not [l for l in mG.lessons("Sam") if l["kind"] == "correction" and "Tuesday" in l["text"]]
    and len([l for l in mG.lessons() if l["kind"] == "know-how"]) == 2,
@@ -6924,6 +6941,24 @@ snC.people(["Sam"])
 offC = snC.reach()
 ok(offC and offC["kind"] == "question" and offC["topic"] == "pet:rex" and offC["style"],
    "on a robot, a question is offered like anything else it brings up")
+roC = Mind(dC, readonly=True)
+gapsC0 = cur_G.gaps
+cur_G.gaps = lambda mind, key: [("who:anne marie", "who Anne Marie is to them", "a cue")]
+try:
+    mC.people.update(None, asked_t="2026-01-01T00:00:00Z")   # it could ask Sam now
+    askedBefore = mC.people.entry(None).get("asked_t")
+    ok(roC.curious(["Sam"]) is None and mC.people.entry(None).get("asked_t") == askedBefore,
+       "a mind opened only to look never marks a question asked")
+    mC.manifest.state.setdefault("asked", {})["who:anne-marie"] = "2026-01-01T00:00:00Z"
+    mC.people.update(None, asked_t="2026-01-01T00:00:00Z")
+    qAM = cur_G.ask(mC, [None])
+    cur_G.asked(mC, qAM["id"], "Who's Anne Marie?")
+    ok(mC.manifest.state["pending_q"][""]["topic"] == "who:anne marie",
+       "a question's id names its topic exactly, even when two names look alike")
+finally:
+    cur_G.gaps = gapsC0
+mC.manifest.state["pending_q"].pop("", None)
+mC.manifest.save()
 ok(mC.curious(["Sam"]) is None and cur_G.gaps(mC, None) == [] and
    "pet:rex" in (mC.manifest.state.get("asked") or {}),
    "each thing, once")

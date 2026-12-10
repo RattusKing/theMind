@@ -86,8 +86,13 @@ def ask(mind, present_keys, strangers=False, messages=None):
     if not found:
         return None
     topic, about, cue = found[0]
+    tag = os.urandom(3).hex()
     st = mind.manifest.state
     st.setdefault("asked", {})[topic] = now_iso()   # offered: not again, said or not
+    ids = st.setdefault("asked_ids", {})
+    ids[tag] = topic   # the question's id names its topic exactly, whatever the names are
+    for old in list(ids)[:-50]:
+        ids.pop(old, None)
     mind.manifest.save()
     mind.people.update(key, asked_t=now_iso())
     name = mind.people.display(key) if key or mind.people.primary_name else "them"
@@ -107,7 +112,7 @@ def ask(mind, present_keys, strangers=False, messages=None):
     else:
         msgs = [{"role": "system", "content": extra}] + msgs
     msgs.append({"role": "user", "content": "(You're curious.)"})
-    rid = "qs_%s_%s_%s" % (os.urandom(3).hex(), re.sub(r"[^a-z0-9]", "-", topic.lower()), key or "")
+    rid = "qs_%s_%s_%s" % (tag, re.sub(r"[^a-z0-9]", "-", topic.lower()), key or "")
     return {"id": rid, "text": "Ask %s %s." % (name, about), "kind": "question", "who": name,
             "topic": topic, "messages": msgs}
 
@@ -120,8 +125,9 @@ def asked(mind, rec_id, text):
     if len(parts) < 4 or parts[0] != "qs" or not text:
         return False
     key = parts[3] or None
-    topic = next((t for t in (mind.manifest.state.get("asked") or {})
-                  if re.sub(r"[^a-z0-9]", "-", t.lower()) == parts[2]), None)
+    topic = (mind.manifest.state.get("asked_ids") or {}).get(parts[1]) or next(
+        (t for t in (mind.manifest.state.get("asked") or {})
+         if re.sub(r"[^a-z0-9]", "-", t.lower()) == parts[2]), None)
     name = mind.people.display(key) if key or mind.people.primary_name else None
     about = {"who": "who %s is", "guardians": "who looks after %s",
              "pet": "when %s eats"}.get((topic or ":").split(":")[0], "about %s")

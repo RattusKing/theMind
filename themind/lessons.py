@@ -170,6 +170,12 @@ def from_outcome(mind, rec, outcome, note):
     note = " ".join(str(note or "").split())[:200]
     if outcome not in ("done", "failed") or not note:
         return None
+    from . import privacy
+    from .body import here
+    spot = here(mind)
+    if privacy.off_record(mind) or privacy.is_private(mind, spot["name"] if spot else None) \
+            or privacy.is_private(mind, rec.get("target")):
+        return None   # off the record, or in a private room: nothing is kept, not even this
     about = _about(rec)
     how = "it worked" if outcome == "done" else "it didn't work"
     text = "When I tried to %s, %s: %s" % (about, how, note.rstrip(".") + ".")

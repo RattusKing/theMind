@@ -3,8 +3,8 @@
 **Version 0.21 — growing: `lessons.jsonl` (what it learned from doing,
 from being corrected, and what someone asked it not to do) and `days.jsonl`
 (each day slept on: sorted, and reviewed); `asked_t` in `people.json`, and
-`asked`, `pending_q`, `slept_t` and `sleep_checked` in the manifest's
-state, for curiosity and sleep. Being told it might be turned off, it may say it would rather
+`asked`, `asked_ids`, `pending_q`, `slept_t` and `sleep_checked` in the
+manifest's state, for curiosity and sleep. Being told it might be turned off, it may say it would rather
 stay; it still may never ask, argue or act on it (see **Conduct**). Minor,
 additive.
 0.20 added days and nights: a commitment may carry `repeat` (it

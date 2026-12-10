@@ -437,6 +437,8 @@ class Mind:
         """Something it doesn't know about the household, to ask the one
         person here: `{"id", "text", "kind": "question", "who", "topic",
         "messages"}`, or None. Ask it if you choose, then `reached(id, text)`."""
+        if self.readonly:
+            return None   # offering a question marks it asked: a read-only mind only looks
         try:
             from . import curiosity
             names = [n for n in (present or []) if isinstance(n, str) and n.strip()]
