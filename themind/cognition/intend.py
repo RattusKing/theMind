@@ -385,6 +385,11 @@ def acted(mind, rec_id, outcome, note=None):
         except Exception:
             pass
     note = " ".join(str(note or "").split())[:200]
+    try:
+        from ..lessons import from_outcome
+        from_outcome(mind, rec, outcome, note)   # know-how: what it learned trying (1.24)
+    except Exception:
+        pass
     what = re.sub(r"^I(?:'d| would)? (?:like|want|love|need) to |^I want to |^I need to ", "",
                   rec.get("text", "")).rstrip(".")
     what = re.split(r";| — | - | because | since |, as |, so ", what)[0].strip().rstrip(",.")

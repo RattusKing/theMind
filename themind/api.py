@@ -292,6 +292,28 @@ class MindAPI:
         present = [p for p in (body.get("present") or []) if isinstance(p, str)][:20]
         return {"care": self.mind.care(present, bool(body.get("strangers")))}
 
+    def curious(self, body, base_url):
+        present = [p for p in (body.get("present") or []) if isinstance(p, str)][:20]
+        return {"question": self.mind.curious(present, bool(body.get("strangers")))}
+
+    def lessons(self, body, base_url):
+        return {"lessons": self.mind.lessons(_text(body, "who", 80) or None)}
+
+    def days(self, body, base_url):
+        try:
+            n = max(1, min(60, int(body.get("n") or 7)))
+        except (TypeError, ValueError):
+            n = 7
+        return {"days": self.mind.days(n)}
+
+    def skills(self, body, base_url):
+        return {"skills": self.mind.skills()}
+
+    def sleep(self, body, base_url):
+        rec = self.mind.sleep()
+        return {"slept": bool(rec), "date": rec.get("date") if rec else None,
+                "review": rec.get("review") if rec else None}
+
     def hush(self, body, base_url):
         if body.get("stop", True) is False:
             from . import conduct
@@ -458,6 +480,11 @@ ROUTES = {
     ("GET", "/commitments"): MindAPI.commitments,
     ("POST", "/promise"): MindAPI.promise,
     ("POST", "/cancel"): MindAPI.cancel,
+    ("POST", "/curious"): MindAPI.curious,
+    ("GET", "/lessons"): MindAPI.lessons,
+    ("GET", "/days"): MindAPI.days,
+    ("GET", "/skills"): MindAPI.skills,
+    ("POST", "/sleep"): MindAPI.sleep,
     ("POST", "/seems"): MindAPI.seems,
     ("POST", "/care"): MindAPI.care,
     ("POST", "/hush"): MindAPI.hush,
@@ -605,6 +632,20 @@ def spec(base_url=""):
             "for a little while, or null",
             _obj({"present": {"type": "array", "items": _S}, "strangers": {"type": "boolean"}},
                  ["present"]))},
+        "/api/curious": {"post": _op(
+            "curious", "Something it doesn't know about the household, to ask the one person "
+            "present who lives here, or null",
+            _obj({"present": {"type": "array", "items": _S}, "strangers": {"type": "boolean"}},
+                 ["present"]))},
+        "/api/lessons": {"get": _op("getLessons", "What it has learned: know-how from doing, "
+                                    "and corrections and preferences from who", method="get")},
+        "/api/days": {"get": _op("getDays", "Its last days, slept on and reviewed: what went "
+                                 "well, what it got wrong, one thing for tomorrow",
+                                 method="get")},
+        "/api/skills": {"get": _op("getSkills", "What it is good at and what it struggles "
+                                   "with, over the last month", method="get")},
+        "/api/sleep": {"post": _op("sleep", "Sleep on the day now if it is due: sort it, review "
+                                   "it, keep it", _obj({}))},
         "/api/hush": {"post": _op(
             "hush", "Told to stop: it offers nothing (speaking first, reminders, wants, "
             "check-ins) until spoken to again or the minutes pass; stop: false lifts it",

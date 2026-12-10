@@ -479,6 +479,10 @@ class Senses:
         if care:
             self.offered = care["id"]
             return dict(care, style=self.mind.style(care.get("who"), self.present))
+        q = self.mind.curious(self.present, self.strangers)   # something it doesn't know (1.24)
+        if q:
+            self.offered = q["id"]
+            return dict(q, style=self.mind.style(q.get("who"), self.present))
         who = self.present[0]
         r = self.mind.reach(None, who=who)
         if not r or r["id"] == self.offered:

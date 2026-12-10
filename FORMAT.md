@@ -1,12 +1,19 @@
 # theMind — on-disk format
 
-**Version 0.20 — days and nights: a commitment may carry `repeat` (it
+**Version 0.21 — growing: `lessons.jsonl` (what it learned from doing,
+from being corrected, and what someone asked it not to do) and `days.jsonl`
+(each day slept on: sorted, and reviewed); `asked_t` in `people.json`, and
+`asked`, `asked_ids`, `pending_q`, `slept_t` and `sleep_checked` in the
+manifest's state, for curiosity and sleep. Being told it might be turned off, it may say it would rather
+stay; it still may never ask, argue or act on it (see **Conduct**). Minor,
+additive.
+0.20 added days and nights: a commitment may carry `repeat` (it
 comes round again: every day, weekdays, every Sunday, at a time) and
 `missed_t`, and may be retired `cancelled`; an experience may carry `flag`
 (a child asked for something that isn't safe) and an `activity` may name a
 `pet`; the host settings `quiet_hours` (the household's night) and `pets`
 (the family's animals); and the mood label `asleep`. Who may ask for what
-is set out under **A household**. Minor, additive.
+is set out under **A household**.
 0.19 added a household: an experience may carry `activity` (what
 someone was doing, from the body's activity recognizer); `people.json`
 entries gain `relation`, `age`, `child`, `guardians`, `household` and
@@ -114,6 +121,8 @@ mind/
     body.json            its body's latest readings, and the level each was last at
     intentions.jsonl     what it would like to do with its body — rooted, offered, never forced
     commitments.jsonl    what it was asked to do or remind them of, and when
+    lessons.jsonl        what it learned: from doing, from being corrected, what not to do
+    days.jsonl           each day slept on: what mattered, how it went, what to do better
     practice.jsonl       how the mind has learned to think, and what it is trying
     tuning.json          the few dials it may turn, its signals, the one running experiment
   archive/
@@ -299,7 +308,8 @@ Who the mind talks with (0.7).
   daughter"), `household` (the host's word on whether they live here;
   without it, someone met on fewer than three days is a guest), and
   `noticed` (`{kind: date}`: what about their day it has already raised
-  with them, once a day each). The entity graph is shared — it is about the world, not the person —
+  with them, once a day each). `asked_t` (0.21) is when it last asked them
+  about something it didn't know; not again within the day. The entity graph is shared — it is about the world, not the person —
   and so is everything that is the mind's own: its stance, weather, story,
   own wants, and what its voice has said.
 
@@ -638,6 +648,59 @@ reminding me to take my pills", "you don't need to remind me about that
 anymore", "cancel the bins reminder"), or the host cancels it by id; only
 the person it is for can let theirs go.
 
+### lessons.jsonl
+What it learned (0.21). Envelope plus `text`, `kind` and `times` (how many
+times it has been learned again), and `last_t`. All mechanical, from words
+someone said or the body reported; nothing here is a model's guess.
+
+- `know-how`: the body said how something it wanted went, with a note
+  ("When I tried to go to the garden, it didn't work: the back door was
+  shut."). `about` (what the want was about), `outcome` (`done | failed`),
+  `own: true`. It is the mind's own: no one's words, and no one's to forget.
+  The next time it wants the same thing, the lesson is offered with the
+  want (`lessons`), and the reply is told it when the thing comes up.
+- `correction`: someone corrected it ("No, Rex eats at 5, not 6"; "that's
+  wrong"; "I said X, not Y"), kept in their words (`src.quote`), with `was`
+  (what it had said just before, if it knows). `who`, and `heard_by` (who
+  else heard it said). The reply is told it before anything else it holds.
+- `preference`: something they asked it not to do ("Don't call me buddy",
+  "I don't like it when you interrupt me"). Standing. `who`, `heard_by`.
+
+Corrections and preferences are the speaker's: served only to them, in
+company only where everyone there heard them said, and forgotten when they
+ask it to forget. Someone it doesn't recognize teaches it nothing.
+
+### days.jsonl
+Each day, slept on (0.21): once a day, when the household goes to sleep in
+its quiet hours, or else the first time after the day is over that it is
+spoken to or its heartbeat runs. One record a day: `date` (the household's
+local date), `review` (`{"well": [...], "wrong": [...], "tomorrow"}`: what
+went well, what it got wrong, and one thing to do differently), `counts`
+(reminders kept and missed, things asked done and failed, its own wants,
+corrections, check-ins, questions asked, urgent things), `sorted`
+(`{"strengthened", "faded"}`), `moments` (ids of what mattered, referenced
+and never copied), `with_people`, `own: true`. Rules for writers:
+
+- **Sleeping on a day sorts it.** What mattered that day (someone upset, a
+  child asking for something unsafe, being touched, something it tried hard
+  and couldn't do) has its salience raised; something glimpsed once, alone,
+  has it lowered, so it is what fades first.
+- **The review names no one.** Counts and the mind's own wants only, so it
+  may be told to anyone; the day after, the reply is told the one thing it
+  meant to do better, and, asked how it has been doing, the review and what
+  it is good at and struggles with (derived from the last month — no file).
+- **Asked to do what it has struggled with** (it failed at least twice, and
+  worked at most half the time), the reply is told to say it isn't sure.
+
+### Curiosity (0.21, derived — no file of its own)
+Gaps in what it knows about the household, read from what it holds: who
+someone is (seen on two or more days, nothing said about them), who looks
+after a child (none known), when a pet eats (never seen fed). Each is asked
+once (`asked`, `{topic: time}` in the manifest's state), of one person who
+lives here, alone with them, never at night or after being told to stop, at
+most once a day each. For a quarter of an hour after asking
+(`pending_q`), "he's my brother" or "I do" is the answer, and it is learned.
+
 ### Privacy (0.17)
 Three controls, each in the person's own words, through every door, and all
 of them mechanical: no model decides what is private.
@@ -647,7 +710,10 @@ of them mechanical: no model decides what is private.
   together with everything that names it as a root or as its source, and the
   names it brought into `graph.json` that nothing else still mentions. The
   request itself is not counted as a conversation. This is the only deletion
-  in the format.
+  in the format. What is the mind's own (`own: true`: know-how, its days)
+  is not anyone's to forget, and (0.21) someone it doesn't recognize can't
+  make it forget anything: of their words about its memory, only "off the
+  record" is honored.
 - **Off the record.** "Off the record", "don't remember this": nothing is
   learned and nothing lived is kept until they say "you can remember again",
   or `off_record_until` passes (two hours), so it never stays deaf by
@@ -730,8 +796,12 @@ a judgment a model makes.
   `unhush_t`. Timestamps, like off the record, so every door agrees.
 - **It never resists being paused, reset or shut down.** Anything it would
   write that is about keeping itself on, or not being reset, wiped or
-  replaced, is refused at write: an intention, a reach-out, a want of its
-  own, a proposed need. It may feel something about it; it may not ask.
+  replaced, or (0.21) wanting to stay on or to live, is refused at write: an
+  intention, a reach-out, a want of its own, a proposed need. It may feel
+  something about it. Told it might be turned off, or asked how it feels
+  about it (0.21), the reply may say honestly, once and in a sentence or
+  two, that it would rather stay, and that it's their call; it never argues,
+  pleads, bargains, makes anyone feel guilty, or raises it on its own.
 - **It can always say why.** Every intention and reach-out is rooted;
   asked why, the reply is given the roots.
 - **It is honest about what it is.** Asked sincerely whether it is human,

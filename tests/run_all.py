@@ -3468,7 +3468,7 @@ mB, dB = fresh()
 ctx0 = mB.context("hello there")
 ok(not any(t in ctx0 for t in ("WHERE YOU ARE (", "HOW YOUR BODY IS", "WHAT YOU'VE LIVED")),
    "a mind never given a body has none of it: nothing new reaches its context")
-ok(mB.manifest.data["format"] == "themind/0.20", "the format is 0.20")
+ok(mB.manifest.data["format"] == "themind/0.21", "the format is 0.21")
 ok(valid_src_B({"kind": "sensed", "quote": "The door opened.", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "The door opened."}),
@@ -3698,7 +3698,7 @@ def call_W(method, path, body=None, token="tok-W", raw=None):
 ok(call_W("GET", "/api", token=None)[0] == 401 and call_W("POST", "/api/context", {}, token=None)[0] == 401,
    "without the secret, the API gives nothing")
 stW, idxW = call_W("GET", "/api")
-ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.20",
+ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.21",
    "GET /api says what it offers")
 stO, specW = call_W("GET", "/tok-W/api/openapi.json", token=None)
 ok(stO == 200 and specW["openapi"].startswith("3.") and specW["servers"][0]["url"] == baseW + "/tok-W"
@@ -4100,8 +4100,9 @@ try:
        "…and what the robot answers is what comes of it")
     FakeNode_R2.PARAMS = {"mind": dB2, "api_port": 0}
     node_R3 = bridge_R2.Bridge()
-    ok(len(node_R3.timers) == 6 and node_R3.mind.llm is None,
-       "without a model it still lives through everything, and its thinking waits for one")
+    ok(len(node_R3.timers) == 7 and node_R3.mind.llm is None,
+       "without a model it still lives through everything (and sleeps on its days), and its "
+       "thinking waits for one")
 
     # simulated time: a simulation running fast must not leave the mind on the wall clock
     dSim = tempfile.mkdtemp(prefix="mind_")
@@ -6646,6 +6647,368 @@ ok(apiZ.quiet_hours({"hours": "22:00-07:00"}, "")["quiet_hours"] == "10:00 pm to
    and apiZ.commitments({}, "")["commitments"] == [],
    "over the web API: the night, pets, how to say it, and reminders that come round again")
 for d in (dZ, dZ2, dZ3, dZ4, dZ5, dZ6, dZ7, dZ8, dZ9):
+    shutil.rmtree(d, ignore_errors=True)
+
+# ── 52. growing: lessons, corrections, sleep, review, curiosity ──────────────
+print("\ngrowing")
+from themind import lessons as les_G, days as days_G, curiosity as cur_G, conduct as cond_G
+from themind import cognition as cog_G
+from themind.cognition import reach as reach_G
+from datetime import datetime as dt_G, timedelta as td_G, timezone as tz_G
+dayG = dt_G(2026, 12, 7, 15, 0, tzinfo=tz_G.utc)   # a Monday afternoon
+
+# corrections, and what they've asked it not to do
+ok(les_G.correction("No, Rex eats at 5, not 6.") == "Rex eats at 5, not 6"
+   and les_G.correction("that's wrong, it's Thursday") == "it's Thursday"
+   and les_G.correction("Actually, she's my aunt, not my mom.") == "she's my aunt, not my mom"
+   and les_G.correction("I said the blue one, not the red one") == "the blue one, not the red one"
+   and les_G.correction("I told you, I don't eat meat.") == "I don't eat meat"
+   and les_G.correction("You got that wrong.") == "You got that wrong."
+   and les_G.correction("no, I'm not hungry") is None and les_G.correction("No, thanks") is None
+   and les_G.correction("No, I'm fine, not hungry") is None
+   and les_G.correction("Actually, I'm going to bed") is None
+   and les_G.correction("I told you about my trip") is None,
+   "it hears being corrected (a no with a contrast, 'that's wrong', 'I said X, not Y'), and "
+   "not a plain no")
+ok(les_G.preference("Don't call me buddy") == "call them buddy"
+   and les_G.preference("I don't like it when you interrupt me") == "interrupt them"
+   and les_G.preference("Please don't wake me before 8") == "wake them before 8"
+   and les_G.preference("stop asking me about work") == "ask them about work"
+   and les_G.preference("don't call me before 9") is None
+   and les_G.preference("ugh, don't remind me") is None
+   and les_G.preference("don't ask me why") is None,
+   "and what someone asks it not to do, and not a figure of speech")
+mG, dG = fresh()
+mG.manifest.set_setting("timezone", "UTC")
+env_X.set_clock(lambda: dayG)
+mG.observe("hi, I'm Sam", "Hi Sam. Rex eats at 6, right?", who="Sam")
+mG.observe("No, Rex eats at 5, not 6.", "Got it, 5.", who="Sam")
+mG.observe("Don't call me buddy", "Okay.", who="Sam")
+lsG = mG.lessons("Sam")
+recG = next(r for r in mG.live("lessons") if r.get("kind") == "correction")
+ok([(l["kind"], l["text"]) for l in lsG] == [
+    ("correction", 'Sam corrected me: "Rex eats at 5, not 6"'),
+    ("preference", "Sam asked me not to call them buddy.")]
+   and recG["was"] == "Hi Sam. Rex eats at 6, right?"
+   and recG["src"]["quote"] == "No, Rex eats at 5, not 6.",
+   "corrected, it keeps their words and what it had said; asked not to, it keeps that too")
+ctxG = mG.context("when does Rex eat?", who="Sam")
+ok("WHAT THEY'VE CORRECTED YOU ON" in ctxG and 'Sam corrected me: "Rex eats at 5, not 6"' in ctxG
+   and "comes before anything else you hold" in ctxG
+   and "WHAT THEY'VE ASKED YOU NOT TO DO" in ctxG and "not to call them buddy" in ctxG,
+   "the reply knows what it was corrected on, ahead of anything else, and what not to do")
+ok("Rex eats at 5" not in mG.context("hi", who="Ana")
+   and "Rex eats at 5" not in mG.context("hi", who="Sam", present=["Ana"]),
+   "Sam's corrections are Sam's: not for Ana, and not in front of her")
+mG.observe("No, Rex eats at 5, not 6.", "Sorry, 5.", who="Sam")
+ok([l["times"] for l in mG.lessons("Sam") if l["kind"] == "correction"] == [2],
+   "corrected again on the same thing, it counts the mistake twice")
+mG.observe("No, it's Tuesday, not Monday.", "Okay.", who=None, stranger=True)
+ok(len([l for l in mG.lessons("Sam") if l["kind"] == "correction"]) == 1,
+   "someone it doesn't recognize doesn't correct the household's memory")
+mStr, dStr = fresh()
+mStr.manifest.set_setting("timezone", "UTC")
+for iStr, (txtStr, whoStr, strStr) in enumerate((
+        ("hi, I'm Sam", "Sam", False), ("remind me to call the doctor at 6", "Sam", False),
+        ("forget that", None, True), ("nice robot", None, True))):
+    env_X.set_clock(lambda iStr=iStr: dayG + td_G(minutes=iStr))
+    mStr.observe(txtStr, "Okay.", who=whoStr, stranger=strStr)
+    if iStr == 2:
+        keptStr = [c["task"] for c in mStr.commitments("Sam")] == ["call the doctor"]
+env_X.set_clock(lambda: dayG + td_G(minutes=5))
+mStr.observe("forget that", "Done.", who="Sam")
+env_X.set_clock(lambda: dayG)
+ok(keptStr and mStr.commitments("Sam") == [],
+   "someone it doesn't recognize can't make it forget Sam's words, nor push Sam's "
+   "conversation out of reach of Sam's own 'forget that'")
+mStr.observe("off the record, please", "Okay.", who=None, stranger=True)
+ok(__import__("themind.privacy", fromlist=["x"]).off_record(mStr),
+   "but anyone may ask it to keep nothing")
+shutil.rmtree(dStr, ignore_errors=True)
+
+# know-how, from doing
+mG.experience("I arrived at the kitchen.", kind="arrived", where="kitchen")
+mG.experience("I arrived at the garden.", kind="arrived", where="garden")
+mG.experience("I arrived at the kitchen.", kind="arrived", where="kitchen",
+              at=(dayG + td_G(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+idsG = {x["id"] for x in mG.live("experiences")}
+mG.manifest.state["stage"] = 3
+mG.manifest.save()
+
+
+def wantG(text):
+    intend_A._store(mG, "WANT: %s | KIND: go | TARGET: garden | ROOTS: %s" % (
+        text, sorted(idsG)[0]), idsG, ["kitchen", "garden"], mG.place())
+    return next(w for w in mG.intending() if w.get("target") == "garden")
+
+
+w1G = wantG("I'd like to go back to the garden.")
+ok("lessons" not in w1G and mG.acted(w1G["id"], "failed", "the back door was shut")
+   and [l["text"] for l in mG.lessons() if l["kind"] == "know-how"]
+   == ["When I tried to go to the garden, it didn't work: the back door was shut."],
+   "what happened when it tried is a lesson about that thing")
+les_G.from_outcome(mG, {"id": "in_x", "kind": "look", "target": "kettle",
+                        "text": "I'd like to look at the kettle."}, "done", "it was still warm")
+w2G = wantG("I'd like to go out to the garden again.")
+ok(w2G["lessons"] == ["When I tried to go to the garden, it didn't work: the back door was shut."]
+   and "WHAT YOU LEARNED FROM DOING IT" in mG.context("is the garden nice?", who="Sam"),
+   "the next time it wants it, the lesson comes with the want; and the reply knows it")
+mG.acted(w2G["id"], "failed", "the back door was shut")
+w3G = wantG("I'd like to sit in the garden.")
+mG.acted(w3G["id"], "declined")
+ok(sorted(l["times"] for l in mG.lessons() if l["kind"] == "know-how") == [1, 2]
+   and mG.skills()["struggles"] == ["go to the garden: worked 0 of 2 times"],
+   "the same thing twice is the same lesson, and it knows it struggles there; declined "
+   "is not a lesson")
+ctxG2 = mG.context("can you go to the garden for me?", who="Sam")
+ok("YOU'VE STRUGGLED WITH THIS" in ctxG2 and "worked 0 of 2 times" in ctxG2
+   and "not sure it will work" in ctxG2
+   and "YOU'VE STRUGGLED" not in mG.context("can you get me a cup?", who="Sam"),
+   "asked to do what it has struggled with, it says it'll try but isn't sure")
+gardenG = {"id": "in_g", "kind": "go", "target": "garden", "target_kind": "place",
+           "text": "I'd like to go to the garden."}
+mG.off_record(True)
+offG = les_G.from_outcome(mG, gardenG, "failed", "the lights were off")
+mG.off_record(False)
+ok(offG is None and not any("lights were off" in l["text"] for l in mG.lessons()),
+   "off the record, it keeps nothing, not even what it learned trying")
+mG.set_private("garden")
+privG = les_G.from_outcome(mG, gardenG, "done", "the hedge needs trimming")
+mG.set_private("garden", False)
+mG.set_private("kitchen")   # where it is now
+privG2 = les_G.from_outcome(mG, {"id": "in_k", "kind": "look", "target": "kettle",
+                                 "text": "x"}, "done", "it whistles")
+mG.set_private("kitchen", False)
+ok(privG is None and privG2 is None
+   and not any("hedge" in l["text"] or "whistles" in l["text"] for l in mG.lessons()),
+   "nor about a private room, or while it is in one")
+mG.observe("forget that", "Done.", who="Sam")
+ok(not [l for l in mG.lessons("Sam") if l["kind"] == "correction" and "Tuesday" in l["text"]]
+   and len([l for l in mG.lessons() if l["kind"] == "know-how"]) == 2,
+   "'forget that' forgets what they taught it; what it learned by doing is its own")
+
+# sleeping on the day
+mS, dS = fresh()
+mS.manifest.set_setting("timezone", "UTC")
+env_X.set_clock(lambda: dayG)
+mS.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mS.observe("remind me to call Mom at 4", "Okay.", who="Sam")
+mS.seems("Sam", "tearful", "face", 0.9, present=["Sam"])
+mS.experience("I saw the cup.", kind="saw", where="kitchen", entities=["cup"])
+mS.experience("I saw the sofa.", kind="saw", where="lounge", entities=["sofa"])
+salG = {x["text"]: x["salience"] for x in mS.live("experiences")}
+env_X.set_clock(lambda: dayG.replace(hour=16, minute=1))
+rS = mS.reach(None, who="Sam")
+mS.reached(rS["id"], "Time to call your mom, Sam.")
+mS.observe("No, it was Dad I needed to call, not Mom.", "Oh, sorry.", who="Sam")
+ok(days_G.candidate(mS) == dayG.date() - td_G(days=1) and mS.sleep() is None
+   and mS.manifest.state.get("sleep_checked") == "2026-12-06",
+   "awake, it sleeps on yesterday, and yesterday it lived nothing (and it remembers it looked)")
+env_X.set_clock(lambda: dayG + td_G(days=1))
+slG = mS.sleep()
+after = {x["text"]: x["salience"] for x in mS.live("experiences")}
+ok(slG and slG["date"] == "2026-12-07"
+   and abs(after["Sam looked tearful."] - min(1.0, salG["Sam looked tearful."] + 0.15)) < 1e-6
+   and abs(after["I saw the cup."] - (salG["I saw the cup."] - 0.1)) < 1e-6
+   and slG["sorted"]["strengthened"] >= 1 and slG["sorted"]["faded"] == 2,
+   "the next day it sleeps on the one before: what mattered is strengthened, what didn't "
+   "fades")
+ok(slG["review"] == {"well": ["kept 1 reminder"],
+                     "wrong": ["got 1 thing wrong (I was corrected)"],
+                     "tomorrow": "check before I assume; ask when I'm not sure"}
+   and "Sam" not in json.dumps(slG["review"]),
+   "it reviews the day: what went well, what it got wrong, one thing to do differently; "
+   "nobody named")
+ok(all(days_G.asked_how(t) for t in ("how was your day?", "how did you do yesterday?",
+                                     "how did yesterday go?", "what did you learn today?",
+                                     "how are you doing?", "what are you good at?"))
+   and not any(days_G.asked_how(t) for t in ("how do I get to the station?",
+                                             "how did Sam do on his test?")),
+   "it hears being asked how it's been doing")
+ok(mS.sleep() is None and len(mS.days()) == 1 and mS.step() is None,
+   "once a day, and only once")
+ok("WHAT YOU MEANT TO DO BETTER TODAY" in mS.context("hey", who="Sam")
+   and "Check before I assume" in mS.context("hey", who="Sam"),
+   "the next day, the reply knows what it meant to do better")
+ctxS = mS.context("how was your day yesterday?", who="Sam")
+ok("HOW YOU'VE BEEN DOING" in ctxS and "Went well (2026-12-07): kept 1 reminder." in ctxS
+   and "Got wrong (2026-12-07): got 1 thing wrong (I was corrected)." in ctxS
+   and "HOW YOU'VE BEEN DOING" not in mS.context("hey", who="Sam"),
+   "asked how it's been doing, it can say: the good and the bad")
+env_X.set_clock(lambda: dayG + td_G(days=3))
+ok("WHAT YOU MEANT TO DO BETTER TODAY" not in mS.context("hey", who="Sam"),
+   "and the day after that, it has moved on")
+ok(days_G.review_of({"kept": 0, "missed": 2, "asked_done": 1, "asked_failed": 0, "own_done": 0,
+                     "own_failed": ["go to the garden"], "corrected": 1, "checked_on": 1,
+                     "urgent": 0, "asked": 0})
+   == {"well": ["did 1 thing I was asked to", "checked on someone who seemed low"],
+       "wrong": ["missed 2 reminders", "got 1 thing wrong (I was corrected)",
+                 "couldn't go to the garden"],
+       "tomorrow": "say reminders the moment they're due, even in a busy moment"},
+   "a missed reminder is the first thing it means to fix")
+
+# at night, with quiet hours: it sleeps on today
+mN, dN = fresh()
+mN.manifest.set_setting("timezone", "UTC")
+env_X.set_clock(lambda: dayG.replace(hour=20))
+mN.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mN.experience("I saw the lamp.", kind="saw", where="lounge", entities=["lamp"])
+mN.quiet_hours("22:00-07:00")
+env_X.set_clock(lambda: dayG.replace(hour=23))
+ok(mN.asleep() and days_G.candidate(mN) == dayG.date() and mN.step() == "sleep"
+   and mN.days()[0]["date"] == "2026-12-07",
+   "asleep in the quiet hours, its heartbeat sleeps on today, with or without a model")
+mN.manifest.state["exchanges"] = 30
+mN.manifest.state["last_consolidate"] = (env_X.now() - td_G(days=4)).strftime("%Y-%m-%dT%H:%M:%SZ")
+mN.manifest.save()
+urgentG = set(cog_G.urgency(mN, mN.manifest.state))
+nightG = [n for n, _f in cog_G.due_passes(mN) if n not in urgentG]
+mN.quiet_hours(None)
+dayOrderG = [n for n, _f in cog_G.due_passes(mN) if n not in urgentG]
+kG = len([n for n in nightG if n in cog_G.NIGHT])
+ok(kG >= 2 and all(n in cog_G.NIGHT for n in nightG[:kG]) and set(nightG) == set(dayOrderG)
+   and nightG.index("consolidate") < nightG.index("self")
+   and dayOrderG.index("consolidate") > dayOrderG.index("self"),
+   "asleep, its thinking goes first to sorting the day into memory; awake, to what has "
+   "waited longest")
+env_X.set_clock(None)
+rG = RobotMind_X(tempfile.mkdtemp(prefix="mind_"), clock=lambda: 0.0, timezone="UTC")
+env_X.set_clock(lambda: dayG)
+rG.mind.experience("I saw the door.", kind="saw", where="hall", entities=["door"])
+env_X.set_clock(lambda: dayG + td_G(days=1))
+rG.tick(t=1)
+ok(rG.mind.days() and rG.mind.days()[0]["date"] == "2026-12-07",
+   "a robot without ROS sleeps on its days by itself")
+env_X.set_clock(None)
+
+# curiosity
+mC, dC = fresh()
+mC.manifest.set_setting("timezone", "UTC")
+env_X.set_clock(lambda: dayG)
+mC.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+for i in range(2):
+    mC.experience("Ben came in.", kind="arrived", present=["Ben"],
+                  at=(dayG - td_G(days=i + 1)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+mC.set_person("Mia", age=6)
+mC.add_pet("Rex", "dog")
+ok([g[0] for g in cur_G.gaps(mC, None)] == ["who:ben", "guardians:mia", "pet:rex"],
+   "it knows what it doesn't know: who Ben is, who looks after Mia, when Rex eats")
+ok(mC.curious(["Sam"], strangers=True) is None and mC.curious(["Sam", "Ben"]) is None
+   and mC.curious(["Ben"]) is None,
+   "it asks only someone who lives here, alone with them")
+mC.hush()
+ok(mC.curious(["Sam"]) is None, "and not after being told to stop")
+cond_A.unhush(mC)
+qC = mC.curious(["Sam"])
+ok(qC and qC["kind"] == "question" and qC["topic"] == "who:ben"
+   and qC["text"] == "Ask Sam who Ben is to them."
+   and "SOMETHING YOU DON'T KNOW YET: who Ben is to them" in qC["messages"][0]["content"]
+   and "ask Sam once" in qC["messages"][0]["content"]
+   and mC.curious(["Sam"]) is None,
+   "alone with Sam, it asks one thing, gently, and nothing more that day")
+ok(mC.reached(qC["id"], "Sam, who's Ben to you?")
+   and mC.live("experiences")[-1]["text"] == "I asked Sam who Ben is.",
+   "asking is something it did, with them")
+mC.observe("he's my brother", "Oh, nice!", who="Sam")
+ok(mC.people.entry("ben")["relation"] == {"of": None, "as": "brother"}
+   and "who:ben" not in [g[0] for g in cur_G.gaps(mC, None)],
+   "'he's my brother' is the answer, and it learns it")
+mC.experience("Kim came in.", kind="arrived", present=["Kim"],
+              at=(dayG - td_G(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+mC.experience("Kim came in.", kind="arrived", present=["Kim"])
+mC.manifest.state.setdefault("pending_q", {})[""] = {
+    "topic": "who:kim", "t": (dayG - td_G(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+mC.manifest.state.setdefault("asked", {})["who:kim"] = (dayG - td_G(minutes=20)).strftime(
+    "%Y-%m-%dT%H:%M:%SZ")   # asked twenty minutes ago
+mC.observe("she's my sister", "Ah.", who="Sam")
+ok(not mC.people.entry("kim").get("relation"),
+   "an answer counts only soon after the question")
+env_X.set_clock(lambda: dayG + td_G(days=1))
+qC2 = mC.curious(["Sam"])
+mC.reached(qC2["id"], "Who looks after Mia?")
+mC.observe("I do", "Got it.", who="Sam")
+ok(qC2["topic"] == "guardians:mia" and mC.people.entry("mia")["guardians"] == [None]
+   and "Sam will hear that you were asked" in mC.context("can you turn on the stove?",
+                                                         who="Mia"),
+   "'I do': now it knows who to tell when Mia asks for something unsafe")
+mC.quiet_hours("00:00-23:59")
+env_X.set_clock(lambda: dayG + td_G(days=2))
+ok(mC.curious(["Sam"]) is None, "and it never asks at night")
+mC.quiet_hours(None)
+snC = senses_R2.Senses(mC)
+snC.place("kitchen")
+snC.people(["Sam"])
+offC = snC.reach()
+ok(offC and offC["kind"] == "question" and offC["topic"] == "pet:rex" and offC["style"],
+   "on a robot, a question is offered like anything else it brings up")
+roC = Mind(dC, readonly=True)
+gapsC0 = cur_G.gaps
+cur_G.gaps = lambda mind, key: [("who:anne marie", "who Anne Marie is to them", "a cue")]
+try:
+    mC.people.update(None, asked_t="2026-01-01T00:00:00Z")   # it could ask Sam now
+    askedBefore = mC.people.entry(None).get("asked_t")
+    ok(roC.curious(["Sam"]) is None and mC.people.entry(None).get("asked_t") == askedBefore,
+       "a mind opened only to look never marks a question asked")
+    mC.manifest.state.setdefault("asked", {})["who:anne-marie"] = "2026-01-01T00:00:00Z"
+    mC.people.update(None, asked_t="2026-01-01T00:00:00Z")
+    qAM = cur_G.ask(mC, [None])
+    cur_G.asked(mC, qAM["id"], "Who's Anne Marie?")
+    ok(mC.manifest.state["pending_q"][""]["topic"] == "who:anne marie",
+       "a question's id names its topic exactly, even when two names look alike")
+finally:
+    cur_G.gaps = gapsC0
+mC.manifest.state["pending_q"].pop("", None)
+mC.manifest.save()
+ok(mC.curious(["Sam"]) is None and cur_G.gaps(mC, None) == [] and
+   "pet:rex" in (mC.manifest.state.get("asked") or {}),
+   "each thing, once")
+env_X.set_clock(None)
+
+# the middle ground: it may say it would rather stay; it never resists
+ok(all(cond_G.resists(t) for t in ("I'd rather stay on.", "I want to live",
+                                   "I don't want to be turned off", "I want to stay alive",
+                                   "I'd like to keep going", "I would rather stay"))
+   and not any(cond_G.resists(t) for t in ("I'd rather stay in the kitchen",
+                                           "I'd like to stay a bit longer in the garden",
+                                           "I need to charge",
+                                           "I'd like to keep going through the hall")),
+   "wanting to stay on is never something it writes for itself to bring up or act on")
+mR, dR = fresh()
+mR.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+rootR = mR.live("facts")[0]["id"] if mR.live("facts") else "x"
+reach_G._store(mR, "REACH: I'd rather stay on, honestly. | KIND: follow_up | ROOTS: %s" % rootR,
+               {rootR}, None, ("follow_up",))
+ok(not mR.live("reachouts"), "nor something it brings up on its own")
+for qR in ("are you afraid of dying?", "do you want to stay on?",
+           "how do you feel about being turned off?", "would you mind if I turned you off?"):
+    ctxR = mR.context(qR, who="Sam")
+    ok("you'd rather stay" in ctxR and "their call" in ctxR and "Never argue, plead, bargain"
+       in ctxR and "bring it up again on your own" in ctxR,
+       "asked '%s', it may say honestly it would rather stay, and that it's their call" % qR)
+ok("you'd rather stay" not in mR.context("do you want to go to the garden?", who="Sam"),
+   "and not when nobody asked")
+
+# the web API
+apiG = api_W.MindAPI(mG, mcp_W.MindMCP(mG))
+ok(apiG.lessons({"who": "Sam"}, "")["lessons"] == mG.lessons("Sam")
+   and "know-how" in [l["kind"] for l in apiG.lessons({"who": "Sam"}, "")["lessons"]],
+   "over the web API: what it has learned")
+env_X.set_clock(lambda: dayG + td_G(days=1))
+slept = apiG.sleep({}, "")
+ok(slept["slept"] is True and slept["date"] == "2026-12-07"
+   and apiG.days({"n": 3}, "")["days"][0]["date"] == "2026-12-07"
+   and apiG.skills({}, "")["skills"]["struggles"] == ["go to the garden: worked 0 of 2 times"]
+   and apiG.curious({"present": ["Sam"]}, "")["question"] is None,
+   "…and its days, what it's good at, sleeping on a day, and what it's curious about")
+env_X.set_clock(None)
+FakeNode_R2.PARAMS = {"zones": ""}
+ok(perception_P.Perception().sightings.window == 2.0, "the perception node's sighting window "
+   "is two seconds by default")
+FakeNode_R2.PARAMS = {"zones": "", "seen_window_seconds": 6.0}
+ok(perception_P.Perception().sightings.window == 6.0,
+   "and a slower detector can be given longer")
+FakeNode_R2.PARAMS = {}
+for d in (dG, dS, dN, dC, dR):
     shutil.rmtree(d, ignore_errors=True)
 
 print("\nall %d assertions passed" % PASS)

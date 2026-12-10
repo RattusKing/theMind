@@ -57,9 +57,11 @@ PIDS+=($!)
 $PY "$HERE/examples/hear_with_whisper.py" --ros-args -p model:=base.en \
     -p model_dir:="$CACHE/whisper" > "$WS/hear.log" 2>&1 &
 PIDS+=($!)
+# Three real models share a two-CPU runner here, and the detector can fall
+# below the 1.5 frames a second that 3 frames in 2 seconds needs: give it 6.
 $PY "$BIN/perception" --ros-args -p zones:="$HERE/models/zones.json" \
     -p pose_topic:=/model/robot/odometry -p "sounds_topic:=''" -p gone_seconds:=6.0 \
-    -p speaker_window_seconds:=10.0 > "$WS/perception.log" 2>&1 &
+    -p speaker_window_seconds:=10.0 -p seen_window_seconds:=6.0 > "$WS/perception.log" 2>&1 &
 PIDS+=($!)
 $PY "$BIN/bridge" --ros-args -p mind:="$WS/mind" -p api_port:=0 -p model_base_url:="$URL" \
     -p model:=stand-in -p think_seconds:=0.0 -p reach_seconds:=1.0 -p intend_seconds:=0.0 \

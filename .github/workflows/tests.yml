@@ -73,6 +73,9 @@ jobs:
       - name: a night in a household - quiet hours, a routine, who may ask, how to say it, the dog
         shell: bash
         run: ros2/night_check.sh
+      - name: an afternoon of growing - curiosity, corrections, know-how, sleeping on yesterday, the off switch
+        shell: bash
+        run: ros2/growing_check.sh
 
   ros2-humble:
     # The same on ROS 2 Humble (Ubuntu 22.04, Python 3.10), the long-term
@@ -111,6 +114,9 @@ jobs:
       - name: a night in a household - quiet hours, a routine, who may ask, how to say it, the dog
         shell: bash
         run: ros2/night_check.sh
+      - name: an afternoon of growing - curiosity, corrections, know-how, sleeping on yesterday, the off switch
+        shell: bash
+        run: ros2/growing_check.sh
 
   physics:
     # Gazebo, headless and faster than real time: a robot drives from the

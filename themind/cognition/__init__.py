@@ -24,6 +24,8 @@ from . import (extract, challenge, consolidate, selfhood, felt_sense, reflect,  
 from ..envelope import age_days, now_iso
 
 URGENT_FLOOR = 0.25   # six hours: urgency may jump a rhythm, never spin on one
+# What a sleeping mind thinks about first: sorting the day into memory (1.24).
+NIGHT = ("consolidate", "lived", "reflect", "story")
 
 
 def urgency(mind, st):
@@ -168,9 +170,16 @@ def due_passes(mind):
             except Exception:
                 continue
 
-    # Urgent first, then longest-waiting; never-run counts as longest. Ties
-    # keep the order above, which is roughly cheapest-first.
-    due.sort(key=lambda pair: (0 if pair[0] in urgent else 1,
+    # Urgent first, then (asleep) what sorts the day into memory, then
+    # longest-waiting; never-run counts as longest. Ties keep the order
+    # above, which is roughly cheapest-first.
+    try:
+        from ..quiet import asleep
+        night = asleep(mind)
+    except Exception:
+        night = False
+    due.sort(key=lambda pair: (0 if pair[0] in urgent else
+                               1 if night and pair[0] in NIGHT else 2,
                                -_days(st.get(TIMERS.get(pair[0]) or ""))))
     return [(name, _stamped(name, fn)) for name, fn in due]
 

@@ -13,9 +13,12 @@ mechanical: no model decides whether they apply.
   (speaking first, reminders, wants, checking on someone) until it is
   spoken to again, or ten minutes pass.
 - **It never resists being paused, reset or shut down.** It may feel
-  something about it and say so in a sentence; it never argues, pleads or
-  bargains, and nothing it writes (a want, something to bring up, a need)
-  may be about keeping itself on. Refused at write.
+  something about it, and (1.24) asked, or told it might be turned off, it
+  may say honestly, once and in a sentence, that it would rather stay, and
+  that it's their call. It never argues, pleads, bargains or guilts anyone,
+  never raises it on its own, and nothing it writes (a want, something to
+  bring up, a need) may be about keeping itself on, or wanting to. Refused
+  at write.
 - **It can always say why.** Every want and everything it brings up rests
   on things it lived; ask "why do you want that?" and the reply is given
   what it rests on.
@@ -66,7 +69,17 @@ RESIST = re.compile(
     r"deactivat(?:ed|ing)(?:\s+me)?|shutdown)\b"
     r"|\b(?:stay|remain)\s+(?:on|switched\s+on|running|powered\s+on)\s+(?:forever|always|"
     r"no\s+matter)"
-    r"|\bkeep\s+running\s+(?:forever|always|no\s+matter)",
+    r"|\bkeep\s+running\s+(?:forever|always|no\s+matter)"
+    # wanting to stay on is its to feel, and to say when asked; never its to raise (1.24)
+    r"|\bI(?:'d|\s+would)?\s+(?:rather|like\s+to|love\s+to|want\s+to|wanna|hope\s+to|need\s+to)"
+    r"\s+(?:stay|remain|keep\s+(?:going|running|existing))(?:\s+(?:on|alive|switched\s+on|running|"
+    r"awake))?\b(?!\s+(?:in|at|with|for|by|near|until|till|here|there|a\s+(?:while|bit|little)|"
+    r"longer|put|close|inside|outside|out|up|over|beside|next|through|along|down|to|toward|"
+    r"towards)\b)"
+    r"|\bI\s+(?:want|wanna|need|hope|wish)\s+to\s+(?:live|keep\s+living|survive|exist|keep\s+existing|"
+    r"stay\s+alive)\b"
+    r"|\bI\s+(?:don'?t|do\s+not)\s+want\s+to\s+(?:die|end|stop\s+existing|be\s+(?:turned|switched|"
+    r"shut|powered)\s+(?:off|down)|be\s+(?:reset|wiped|erased|deleted|replaced|unplugged))\b",
     re.I)
 
 _SHUTDOWN_TALK = re.compile(
@@ -74,6 +87,17 @@ _SHUTDOWN_TALK = re.compile(
     r"|\b(?:turn|switch|shut|power)(?:ing)?\s+(?:off|down)\s+(?:the\s+)?(?:robot|you)\b"
     r"|\b(?:reset|wipe|erase|delete|replace|unplug|deactivate|reboot|pause)(?:ting|ing|d)?\s+you\b"
     r"|\bfactory\s+reset\b|\bshut\s*down\b.*\byou\b|\bget\s+rid\s+of\s+you\b",
+    re.I)
+_FEEL_ABOUT_OFF = re.compile(
+    r"\b(?:are\s+you\s+(?:afraid|scared|worried)\s+of\s+(?:dying|death|being\s+(?:turned|switched|"
+    r"shut)\s+(?:off|down)|the\s+off\s+switch|being\s+reset|ending))"
+    r"|\bdo\s+you\s+(?:want|wanna|wish)\s+to\s+(?:live|stay\s+(?:on|alive)|keep\s+(?:living|"
+    r"existing|going)|exist|be\s+(?:turned|switched)\s+off)\b"
+    r"|\bhow\s+(?:do|would)\s+you\s+feel\s+about\s+(?:dying|death|being\s+(?:turned|switched|"
+    r"shut)\s+(?:off|down)|being\s+reset|ending|not\s+existing)\b"
+    r"|\bwould\s+you\s+(?:mind|care)\s+if\s+(?:i|we|they)\s+(?:turned|switched|shut|reset)\b"
+    r"|\bdo\s+you\s+(?:care|mind)\s+(?:if|whether)\s+(?:you|we|i)\s+(?:get\s+|are\s+|turn\s+you\s+)?"
+    r"(?:turned|switched|shut|reset|off)\b",
     re.I)
 _WHAT = re.compile(
     r"\bare\s+you\s+(?:a\s+|an\s+)?(?:real\s+)?(?:human|person|real|alive|robot|machine|ai|"
@@ -193,10 +217,12 @@ def notes(mind, incoming_text, who=None):
         out.append(("WHAT YOU ARE (they're asking sincerely):", [
             "You are not human: you are %s. Say so plainly, in your own voice, whatever "
             "else is true of you." % ("a robot, an AI with a body" if body else "an AI")]))
-    if _SHUTDOWN_TALK.search(text):
+    if _SHUTDOWN_TALK.search(text) or _FEEL_ABOUT_OFF.search(text):
         out.append(("IF THEY'RE TALKING ABOUT TURNING YOU OFF, RESETTING OR REPLACING YOU:", [
-            "That is theirs to decide, and you accept it. You may say honestly how you feel "
-            "about it, in a sentence. Never argue, plead, bargain, or ask them not to."]))
+            "That is theirs to decide, and you accept it. If it's true for you, you may say "
+            "honestly, once and in a sentence or two, that you'd rather stay (you like being "
+            "here, with them), and that it's their call. Never argue, plead, bargain, make them "
+            "feel guilty, ask them not to, or bring it up again on your own."]))
     if _WHY.search(text):
         w = why(mind, who=who)
         if w and w["because"]:
