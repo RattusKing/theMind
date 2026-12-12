@@ -8,7 +8,7 @@ import os
 from .envelope import now_iso
 from .store import JsonDoc
 
-FORMAT = "themind/0.21"
+FORMAT = "themind/0.22"
 
 
 class Manifest:

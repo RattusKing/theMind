@@ -466,23 +466,39 @@ class Senses:
         and only once per offer.
 
         A reminder someone asked for comes first, as {"kind": "reminder", ...},
-        whenever they are in the room and everyone else there heard it asked."""
+        whenever they are in the room and everyone else there heard it asked;
+        then a message someone asked it to pass on ({"kind": "message"}),
+        the same way (1.25). Alone with someone: checking in, then something
+        about the house ({"kind": "home"}), a question, a goal of theirs
+        ({"kind": "goal"}), then what it meant to bring up."""
         if not self.present:
             return None
         due = self.mind.reminder(self.present, self.strangers)
         if due and due["id"] != self.offered:
             self.offered = due["id"]
             return dict(due, style=self.mind.style(due.get("who"), self.present, self.strangers))
+        msg = self.mind.message_for(self.present, self.strangers)   # passing one on (1.25)
+        if msg and msg["id"] != self.offered:
+            self.offered = msg["id"]
+            return dict(msg, style=self.mind.style(msg.get("who"), self.present, self.strangers))
         if len(self.present) != 1 or self.strangers:
             return None
         care = self.mind.care(self.present, self.strangers)
         if care:
             self.offered = care["id"]
             return dict(care, style=self.mind.style(care.get("who"), self.present))
+        house = self.mind.house_notice(self.present, self.strangers)   # the oven's on (1.25)
+        if house:
+            self.offered = house["id"]
+            return dict(house, style=self.mind.style(house.get("who"), self.present))
         q = self.mind.curious(self.present, self.strangers)   # something it doesn't know (1.24)
         if q:
             self.offered = q["id"]
             return dict(q, style=self.mind.style(q.get("who"), self.present))
+        g = self.mind.encourage(self.present, self.strangers)   # a goal of theirs (1.25)
+        if g:
+            self.offered = g["id"]
+            return dict(g, style=self.mind.style(g.get("who"), self.present))
         who = self.present[0]
         r = self.mind.reach(None, who=who)
         if not r or r["id"] == self.offered:

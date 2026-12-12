@@ -299,6 +299,54 @@ class MindAPI:
     def lessons(self, body, base_url):
         return {"lessons": self.mind.lessons(_text(body, "who", 80) or None)}
 
+    def teach(self, body, base_url):
+        task = _text(body, "task", 80)
+        steps = [" ".join(x.split())[:160] for x in (body.get("steps") or [])
+                 if isinstance(x, str) and x.strip()][:10]
+        if not task or not steps:
+            raise APIError(400, "task and steps (a list of strings) are required")
+        return {"id": self.mind.teach(task, steps, _text(body, "who", 80) or None)}
+
+    def procedures(self, body, base_url):
+        return {"procedures": self.mind.procedures()}
+
+    def thing(self, body, base_url):
+        name, state = _text(body, "thing", 60), _text(body, "state", 20)
+        if not name or not state:
+            raise APIError(400, "thing and state are required (state: on, off, open, closed, "
+                                "locked or unlocked)")
+        return {"kept": self.mind.thing(name, state, _text(body, "where", 60) or None)}
+
+    def home(self, body, base_url):
+        return self.mind.home()
+
+    def house_notice(self, body, base_url):
+        present = [p for p in (body.get("present") or []) if isinstance(p, str)][:20]
+        return {"notice": self.mind.house_notice(present, bool(body.get("strangers")))}
+
+    def goals(self, body, base_url):
+        return {"goals": self.mind.goals(_text(body, "who", 80) or None)}
+
+    def goal(self, body, base_url):
+        g = _text(body, "goal", 100)
+        if not g:
+            raise APIError(400, "goal is required")
+        return {"id": self.mind.set_goal(g, _text(body, "who", 80) or None)}
+
+    def encourage(self, body, base_url):
+        present = [p for p in (body.get("present") or []) if isinstance(p, str)][:20]
+        return {"encourage": self.mind.encourage(present, bool(body.get("strangers")))}
+
+    def message_for(self, body, base_url):
+        present = [p for p in (body.get("present") or []) if isinstance(p, str)][:20]
+        return {"message": self.mind.message_for(present, bool(body.get("strangers")))}
+
+    def messages(self, body, base_url):
+        return {"messages": self.mind.messages()}
+
+    def likes(self, body, base_url):
+        return {"likes": self.mind.likes(_text(body, "who", 80) or None)}
+
     def days(self, body, base_url):
         try:
             n = max(1, min(60, int(body.get("n") or 7)))
@@ -485,6 +533,17 @@ ROUTES = {
     ("GET", "/days"): MindAPI.days,
     ("GET", "/skills"): MindAPI.skills,
     ("POST", "/sleep"): MindAPI.sleep,
+    ("POST", "/teach"): MindAPI.teach,
+    ("GET", "/procedures"): MindAPI.procedures,
+    ("POST", "/thing"): MindAPI.thing,
+    ("GET", "/home"): MindAPI.home,
+    ("POST", "/house_notice"): MindAPI.house_notice,
+    ("GET", "/goals"): MindAPI.goals,
+    ("POST", "/goal"): MindAPI.goal,
+    ("POST", "/encourage"): MindAPI.encourage,
+    ("POST", "/message_for"): MindAPI.message_for,
+    ("GET", "/messages"): MindAPI.messages,
+    ("GET", "/likes"): MindAPI.likes,
     ("POST", "/seems"): MindAPI.seems,
     ("POST", "/care"): MindAPI.care,
     ("POST", "/hush"): MindAPI.hush,
@@ -646,6 +705,45 @@ def spec(base_url=""):
                                    "with, over the last month", method="get")},
         "/api/sleep": {"post": _op("sleep", "Sleep on the day now if it is due: sort it, review "
                                    "it, keep it", _obj({}))},
+        "/api/teach": {"post": _op(
+            "teach", "Keep how a task is done in this house, as someone showed it; a newer "
+            "way replaces the old",
+            _obj({"task": _S, "steps": {"type": "array", "items": _S}, "who": _WHO},
+                 ["task", "steps"]))},
+        "/api/procedures": {"get": _op("getProcedures", "How things are done here, newest "
+                                       "first", method="get")},
+        "/api/thing": {"post": _op(
+            "thing", "Something in the house is now on, off, open, closed, locked or unlocked "
+            "(a smart-home sensor, or the body)",
+            _obj({"thing": _S, "state": {"type": "string", "enum": [
+                "on", "off", "open", "closed", "locked", "unlocked"]}, "where": _S},
+                ["thing", "state"]))},
+        "/api/home": {"get": _op("getHome", "The house as it last knew it: what is on, open or "
+                                 "running, for how long, and what's worth saying",
+                                 method="get")},
+        "/api/house_notice": {"post": _op(
+            "houseNotice", "Something about the house worth saying once to the one person "
+            "present who lives here, or null",
+            _obj({"present": {"type": "array", "items": _S}, "strangers": {"type": "boolean"}},
+                 ["present"]))},
+        "/api/goals": {"get": _op("getGoals", "What who is working on, and how it's going",
+                                  method="get")},
+        "/api/goal": {"post": _op("setGoal", "Keep a goal of theirs by hand",
+                                  _obj({"goal": _S, "who": _WHO}, ["goal"]))},
+        "/api/encourage": {"post": _op(
+            "encourage", "A light word about a goal, for its owner alone with it, at most "
+            "every other day, or null",
+            _obj({"present": {"type": "array", "items": _S}, "strangers": {"type": "boolean"}},
+                 ["present"]))},
+        "/api/message_for": {"post": _op(
+            "messageFor", "A message someone asked it to pass on, for someone present, where "
+            "it can be said, or null",
+            _obj({"present": {"type": "array", "items": _S}, "strangers": {"type": "boolean"}},
+                 ["present"]))},
+        "/api/messages": {"get": _op("getMessages", "Messages waiting to be passed on",
+                                     method="get")},
+        "/api/likes": {"get": _op("getLikes", "How who has asked to be talked to: length, "
+                                  "pace, volume", method="get")},
         "/api/hush": {"post": _op(
             "hush", "Told to stop: it offers nothing (speaking first, reminders, wants, "
             "check-ins) until spoken to again or the minutes pass; stop: false lifts it",

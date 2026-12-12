@@ -262,6 +262,12 @@ def _record(mind, text, quote, kind, where, present, source, intensity, entities
         labels.append(place_name(mind, place))
     if labels:
         mind.graph.touch(labels, src_ref=rec["id"])
+    if kind in ("saw", "heard", "did", "happened", "touched"):
+        try:
+            from . import home
+            home.sensed(mind, text, where)   # "The kettle is on." (1.25)
+        except Exception:
+            pass
     _fade(mind, store)
     return rec["id"]
 
@@ -344,7 +350,45 @@ def where_is(mind, thing, who=None, visible=None):
         return None
     name, x = best
     return {"thing": name, "where": place_name(mind, x["where"]) if x.get("where") else None,
-            "t": x.get("last_t") or x.get("t"), "text": x.get("text")}
+            "t": x.get("last_t") or x.get("t"), "text": x.get("text"),
+            "usually": usual_place(mind, name, who, visible)}
+
+
+USUAL_DAYS = 30
+USUAL_MIN = 3   # sightings on this many days (or visits) before it knows where it usually is
+
+
+def usual_place(mind, thing, who=None, visible=None):
+    """Where `thing` usually is: the place it has been seen on the most
+    days in the last month, once it's been seen on three or more, and
+    there at least half of them. None otherwise (1.25)."""
+    from .envelope import to_local
+    want = _words_of(thing)
+    if not want:
+        return None
+    seen = set()
+    for x in lived(mind, who):
+        if not x.get("where") or (visible and not visible(x)) or age_days(x.get("t")) > USUAL_DAYS:
+            continue
+        names = list(x.get("entities") or [])
+        m = _SAW.match(x.get("text", ""))
+        if m:
+            names.append(m.group(1))
+        if any(_words_of(n) == want for n in names):
+            try:
+                day = to_local(x.get("t"), mind).strftime("%Y-%m-%d")
+            except Exception:
+                day = str(x.get("t", ""))[:10]
+            seen.add((day, x["where"]))
+    if len(seen) < USUAL_MIN:
+        return None
+    count = {}
+    for _day, where in seen:
+        count[where] = count.get(where, 0) + 1
+    top = max(sorted(count), key=lambda w: count[w])
+    if count[top] * 2 < len(seen):
+        return None
+    return place_name(mind, top)
 
 
 def mentioned(mind, text, who=None, visible=None):

@@ -23,7 +23,8 @@ from .envelope import now, now_iso, norm_key
 
 # Every store where something learned about a person can live.
 PERSON_STORES = ("facts", "person_model", "aches", "desires", "expectations", "tensions",
-                 "self_memory", "reachouts", "commitments", "lessons")
+                 "self_memory", "reachouts", "commitments", "lessons", "procedures", "goals",
+                 "messages")
 OFF_HOURS = 2.0
 
 _FORGET_LAST = re.compile(

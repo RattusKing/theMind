@@ -3468,7 +3468,7 @@ mB, dB = fresh()
 ctx0 = mB.context("hello there")
 ok(not any(t in ctx0 for t in ("WHERE YOU ARE (", "HOW YOUR BODY IS", "WHAT YOU'VE LIVED")),
    "a mind never given a body has none of it: nothing new reaches its context")
-ok(mB.manifest.data["format"] == "themind/0.21", "the format is 0.21")
+ok(mB.manifest.data["format"] == "themind/0.22", "the format is 0.22")
 ok(valid_src_B({"kind": "sensed", "quote": "The door opened.", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "The door opened."}),
@@ -3698,7 +3698,7 @@ def call_W(method, path, body=None, token="tok-W", raw=None):
 ok(call_W("GET", "/api", token=None)[0] == 401 and call_W("POST", "/api/context", {}, token=None)[0] == 401,
    "without the secret, the API gives nothing")
 stW, idxW = call_W("GET", "/api")
-ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.21",
+ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.22",
    "GET /api says what it offers")
 stO, specW = call_W("GET", "/tok-W/api/openapi.json", token=None)
 ok(stO == 200 and specW["openapi"].startswith("3.") and specW["servers"][0]["url"] == baseW + "/tok-W"
@@ -7009,6 +7009,416 @@ ok(perception_P.Perception().sightings.window == 6.0,
    "and a slower detector can be given longer")
 FakeNode_R2.PARAMS = {}
 for d in (dG, dS, dN, dC, dR):
+    shutil.rmtree(d, ignore_errors=True)
+
+# ── 53. knowing the house: procedures, the home, goals, likes, who knows what ─
+print("\nknowing the house")
+from themind import procedures as proc_H, home as home_H, goals as goals_H, news as news_H
+from themind import style as style_H
+from themind.robot.senses import Senses as Senses_H
+dayH = dt_G(2026, 12, 9, 15, 0, tzinfo=tz_G.utc)   # a Wednesday afternoon
+
+
+def atH(minutes=0, days=0, hours=0):
+    t = dayH + td_G(minutes=minutes, days=days, hours=hours)
+    env_X.set_clock(lambda t=t: t)
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+# how it's done here
+ok(proc_H.parse("Here's how to feed Rex: one scoop of the dry food, then fill his water bowl, "
+                "then put it by the back door.") == (
+       "feed Rex", ["one scoop of the dry food", "fill his water bowl", "put it by the back door"])
+   and proc_H.parse("This is how you make my coffee - grind the beans, use the French press, "
+                    "and add a little milk.") == (
+       "make their coffee", ["grind the beans", "use the French press", "add a little milk"])
+   and proc_H.parse("To take out the recycling, rinse the cans first, then put them in the blue "
+                    "bin, and finally wheel it to the curb.") == (
+       "take out the recycling", ["rinse the cans first", "put them in the blue bin",
+                                  "wheel it to the curb"])
+   and proc_H.parse("The way to open the back door is: lift the handle, then push hard.") == (
+       "open the back door", ["lift the handle", "push hard"])
+   and proc_H.parse("If you need to reset the router, unplug it for ten seconds; plug it back "
+                    "in.") == ("reset the router", ["unplug it for ten seconds", "plug it back in"]),
+   "it hears being shown how something is done here, step by step, in their words")
+ok(proc_H.parse("To be honest, I was tired, then I slept.") is None
+   and proc_H.parse("When you get a chance, call me.") is None
+   and proc_H.parse("Here is how I feel: sad, then angry.") is None
+   and proc_H.parse("How do I feed Rex?") is None
+   and proc_H.parse("Here's how to feed Rex: just feed him.") is None
+   and proc_H.parse("To get there, we went left, then right.") is None
+   and proc_H.parse("To fix the sink, I tried tape, then I called a plumber.") is None
+   and proc_H.parse("When you get home, call me, then feed Rex.") is None
+   and proc_H.parse("To start, open the box, then lift the lid.") is None
+   and proc_H.parse("Whenever you water the plants, start with the ferns, then the basil.") == (
+       "water the plants", ["start with the ferns", "the basil"]),
+   "and not a story, a favor, a feeling, a question, or a single step")
+mH, dH = fresh()
+mH.manifest.set_setting("timezone", "UTC")
+atH(0)
+mH.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mH.observe("This is my wife Alice.", "Hi Alice.", who="Sam")
+mH.observe("hi, I'm Ana", "Hi Ana.", who="Ana")
+atH(1)
+mH.observe("Here's how to feed Rex: one scoop of the dry food, then fill his water bowl, then "
+           "put it by the back door.", "Got it.", who="Sam")
+ok([(p["task"], p["steps"], p["who"]) for p in mH.procedures()] == [
+    ("feed Rex", ["one scoop of the dry food", "fill his water bowl", "put it by the back door"],
+     "Sam")],
+   "shown how to feed Rex, it keeps the steps, and who showed it")
+ctxH = mH.context("can you feed Rex?", who="Sam")
+ok("HOW IT'S DONE HERE" in ctxH and "- To feed Rex (as Sam showed you): one scoop of the dry "
+   "food; then fill his water bowl; then put it by the back door." in ctxH,
+   "asked to do it, the reply knows how it's done here")
+ok("HOW IT'S DONE HERE" not in mH.context("how do you feed Rex?", who="Ana")
+   and "HOW IT'S DONE HERE" not in mH.context("can you feed Rex?", who="Sam", present=["Ana"])
+   and "HOW IT'S DONE HERE" in mH.context("can you feed Rex?", who="Sam", present=["Alice"])
+   and "HOW IT'S DONE HERE" not in mH.context("can you feed Rex?", who="Sam", strangers=True),
+   "how the house works is the household's: not for a guest, nor in front of one, nor a "
+   "stranger; in front of family, yes")
+atH(2)
+mH.observe("Here's how to open the back door: lift the handle, then push hard.", "Okay.",
+           who="Ana")
+mH.observe("Here's how to open the back door: turn the key twice, then pull.", "Okay.",
+           who=None, stranger=True)
+ok([p["task"] for p in mH.procedures()] == ["feed Rex"],
+   "a guest, or someone it doesn't recognize, doesn't teach it how the house works")
+atH(3)
+mH.observe("Here's how to feed Rex: two scoops now, then fresh water.", "Okay.", who="Alice")
+ok([(p["task"], p["steps"], p["who"]) for p in mH.procedures()] == [
+    ("feed Rex", ["two scoops now", "fresh water"], "Alice")]
+   and mH.how_to("feeding Rex")["steps"] == ["two scoops now", "fresh water"],
+   "shown again, the newest way is the way")
+atH(4)
+mH.promise("feed Rex", due=atH(4), who="Sam", kind="do")
+wH = next((w for w in mH.intending() if "feed Rex" in w["text"]), None)
+ok(wH is not None and wH.get("steps") == ["two scoops now", "fresh water"]
+   and wH.get("shown_by") == "Alice",
+   "when it wants to do it, the steps come with the want, for the body to use")
+ok(mH.teach("water the ferns", ["a cup each", "not the cactus"], who="Sam")
+   and mH.how_to("water the ferns")["who"] == "Sam",
+   "and the host can teach it by hand")
+
+# likes: how they like to be talked to
+ok(les_G.how("Keep it short please") == [("length", "short")]
+   and les_G.how("Slow down, I can't follow") == [("pace", "slow")]
+   and les_G.how("Speak up, I can't hear you") == [("volume", "loud")]
+   and les_G.how("You're too loud") == [("volume", "soft")]
+   and les_G.how("I like more detail") == [("length", "long")]
+   and les_G.how("you can talk faster") == [("pace", "normal")]
+   and les_G.how("can you hear me?") == [] and les_G.how("it's too loud in here") == []
+   and les_G.how("that wait is too long") == [],
+   "it hears how someone likes to be talked to, and not the room being loud")
+atH(10)
+mH.observe("Speak up, I can't hear you", "Sorry! Is this better?", who="Sam")
+sH = mH.style("Sam")
+ok(mH.likes("Sam") == {"volume": "loud"} and sH["volume"] == "loud"
+   and "Sam asked you to speak up" in sH["why"]
+   and "loudly and clearly" in style_H.words(sH)
+   and mH.style("Alice")["volume"] == "normal",
+   "asked to speak up, it speaks up, to them")
+atH(11)
+mH.observe("Slow down a little", "Okay.", who="Sam")
+mH.observe("Keep it short", "Okay.", who="Sam")
+ctxH = mH.context("what's up?", who="Sam")
+ok(mH.likes("Sam") == {"volume": "loud", "pace": "slow", "length": "short"}
+   and mH.style("Sam")["pace"] == "slow"
+   and "HOW SAM LIKES TO BE TALKED TO" in ctxH and "- Short answers." in ctxH
+   and "- Speak up." in ctxH and "- Speak more slowly." in ctxH,
+   "slower and shorter too; the reply knows all of it")
+atH(12)
+mH.observe("You're too loud", "Sorry.", who="Sam")
+ok(mH.likes("Sam")["volume"] == "soft" and mH.style("Sam")["volume"] == "soft"
+   and len([l for l in mH.lessons("Sam") if l["kind"] == "like"]) == 3,
+   "the newest word on how loud is the one")
+atH(13)
+mH.observe("forget that", "Okay.", who="Sam")
+ok("volume" not in mH.likes("Sam"), "and 'forget that' forgets it")
+mH.quiet_hours("22:00-07:00")
+atH(hours=8)   # 23:00
+mH.observe("Speak up", "Okay.", who="Sam")
+ok(mH.style("Sam")["volume"] == "soft", "but at night, even asked to speak up, it stays soft")
+mH.quiet_hours(None)
+atH(14)
+mH.observe("You're too loud", "Sorry.", who="Alice")
+mH.urgent("Grandpa fell.", where="hall")
+ok(mH.style("Alice")["volume"] == "normal", "and when something is wrong, it's clear, "
+   "however softly they'd like it")
+for r in mH.live("intentions"):
+    if r.get("urgent"):
+        mH.stores["intentions"].retire(r["id"], "done")
+
+# the home: what's on, open or running
+ok(home_H.parse("I left the oven on") == [("oven", "on")]
+   and home_H.parse("I turned off the stove.") == [("stove", "off")]
+   and home_H.parse("The back door is open.") == [("back door", "open")]
+   and home_H.parse("the oven's still on") == [("oven", "on")]
+   and home_H.parse("I locked the front door before bed") == [("front door", "locked")]
+   and home_H.parse("I forgot to turn off the iron") == [("iron", "on")]
+   and home_H.parse("The kettle is on.") == [("kettle", "on")]
+   and home_H.parse("is the oven on?") == [] and home_H.parse("I didn't turn off the oven") == []
+   and home_H.parse("the game is on") == [] and home_H.parse("I turned on the charm") == []
+   and home_H.parse("can you turn off the light") == []
+   and home_H.parse("I never left the oven on") == []
+   and home_H.parse("if the back door is open, close it") == [],
+   "it hears what's on, off, open or locked in the house, and nothing that isn't a "
+   "household thing, a question or a request")
+atH(20)
+mH.observe("I left the oven on", "Okay.", who="Sam")
+ok([(t["thing"], t["state"], t["by"]) for t in mH.home()["things"]] == [("oven", "on", "Sam")],
+   "told the oven's on, it knows, and who said so")
+ok("- The oven: on, since just now; Sam said so." in mH.context("is the oven on?", who="Alice")
+   and "AROUND THE HOUSE" not in mH.context("is the oven on?", who="Ana")
+   and "AROUND THE HOUSE" not in mH.context("is the oven on?", who="Sam", present=["Ana"]),
+   "asked, the household hears it; a guest doesn't")
+mH.observe("I left the back door open", "Okay.", who="Ana")
+ok([t["thing"] for t in mH.home()["things"]] == ["oven"],
+   "a guest's word doesn't change its picture of the house")
+atH(90)
+nH = mH.home()["notices"]
+ok(nH == [{"thing": "oven", "text": "The oven has been on for 70 minutes.", "level": "safety"}]
+   and "The oven has been on for 70 minutes." in mH.context("hi", who="Sam"),
+   "something hot left on an hour is worth a word")
+ok(mH.house_notice(["Ana"]) is None and mH.house_notice(["Sam", "Alice"]) is None
+   and mH.house_notice(["Sam"], strangers=True) is None,
+   "said only to someone who lives here, alone with them")
+offH = mH.house_notice(["Sam"])
+ok(offH and offH["kind"] == "home" and offH["text"] == "Tell Sam: The oven has been on for 70 "
+   "minutes." and offH["level"] == "safety" and "SOMETHING ABOUT THE HOUSE" in
+   offH["messages"][0]["content"] and mH.house_notice(["Sam"]) is None
+   and mH.house_notice(["Alice"]) is None,
+   "offered once, ready for its persona to say")
+ok(mH.reached(offH["id"], "The oven's been on over an hour, by the way.")
+   and any(x["text"] == "I told Sam: the oven has been on for 70 minutes." for x in
+           mH.live("experiences")),
+   "and said, it remembers saying it")
+atH(95)
+mH.observe("I turned off the oven.", "Good.", who="Sam")
+ok(mH.home()["notices"] == [] and home_H._doc(mH)["durations"]["oven"] == [75.0],
+   "turned off, it's settled, and it learns how long it was on")
+for startH, lenH in ((100, 3), (110, 4), (120, 3)):
+    atH(startH)
+    mH.thing("kettle", "on", where="kitchen")
+    atH(startH + lenH)
+    mH.experience("The kettle switched off.", kind="saw", where="kitchen")
+    mH.thing("kettle", "off")
+atH(130)
+mH.experience("The kettle is on.", kind="saw", where="kitchen")
+atH(131)
+ok(home_H.state_of(mH, "kettle")["expect"] == "should be done in about 2 minutes"
+   and "should be done in about 2 minutes" in mH.context("is the kettle done?", who="Sam"),
+   "it learns how long the kettle takes, and knows when it'll be done")
+atH(145)
+ok([n["text"] for n in mH.home()["notices"]] == [
+    "The kettle has been on for 15 minutes; usually it's about 3 minutes."],
+   "and notices when something has been on much longer than it usually is")
+mH.thing("kettle", "off")
+mH.set_private("bathroom")
+mH.experience("The bath tap is running.", kind="heard", where="bathroom")
+ok(mH.thing("bath tap", "on", where="bathroom") is False,
+   "a sensor in a private room keeps nothing either")
+mH.off_record(True)
+mH.thing("back door", "open")
+mH.off_record(False)
+ok([t["thing"] for t in mH.home()["things"]] == ["kettle", "oven"],
+   "in a private room, or off the record, nothing about the house is kept")
+mH.quiet_hours("22:00-07:00")
+atH(hours=7, minutes=30)   # 22:30
+mH.observe("The back door is open", "Okay.", who="Alice")
+ok([n["text"] for n in mH.home()["notices"]] == ["The back door is still open, and it's night."]
+   and mH.house_notice(["Alice"])["kind"] == "home",
+   "a door left open at night is worth a word, even in quiet hours")
+mH.quiet_hours(None)
+for iH, whereH in enumerate(("hall", "hall", "hall", "kitchen")):
+    atH(days=iH - 4)
+    mH.experience("I saw the keys.", kind="saw", where=whereH, entities=["keys"])
+atH(200)
+for iH, whereH in enumerate(("hall", "kitchen", "den", "garden")):
+    atH(days=iH - 4, minutes=5)
+    mH.experience("I saw the remote.", kind="saw", where=whereH, entities=["remote"])
+atH(200)
+ok(mH.where_is("keys")["where"] == "kitchen" and mH.where_is("keys")["usually"] == "hall"
+   and mH.where_is("remote")["usually"] is None
+   and "- the keys: in the kitchen, " in mH.context("where are my keys?", who="Sam")
+   and "(usually in the hall)" in mH.context("where are my keys?", who="Sam"),
+   "it knows where the keys usually are, as well as where it last saw them")
+
+# goals
+ok(goals_H.parse("Help me drink more water, please.") == "drink more water"
+   and goals_H.parse("My goal is to walk every day") == "walk every day"
+   and goals_H.parse("I'm trying to read more") == "read more"
+   and goals_H.parse("I'd like to eat less sugar") == "eat less sugar"
+   and goals_H.parse("help me quit smoking") == "quit smoking"
+   and goals_H.parse("Can you help me keep the plants alive?") == "keep the plants alive"
+   and goals_H.parse("I want to learn Spanish") == "learn Spanish"
+   and goals_H.parse("help me find my keys") is None
+   and goals_H.parse("help me stop the music") is None
+   and goals_H.parse("I'm trying to get the door open") is None
+   and goals_H.parse("I need to get more milk") is None
+   and goals_H.parse("I want to get more sleep") == "get more sleep",
+   "it hears a goal, and not a favor")
+atH(300)
+mH.observe("Help me drink more water, please.", "I will!", who="Sam")
+gH = mH.goals("Sam")
+ok([(g["goal"], g["progress"]) for g in gH] == [("drink more water", "on 0 of the last 1 day")],
+   "asked to help with a goal, it keeps it")
+atH(days=1)
+mH.activity("Sam", "drinking", where="kitchen")
+atH(days=2)
+mH.observe("I drank three glasses of water today", "Nice!", who="Sam")
+mH.observe("I drank three glasses of water today", "Nice!", who="Sam")
+gH = mH.goals("Sam")
+ok(gH[0]["progress"] == "on 2 of the last 3 days" and len(gH[0]["days"]) == 2,
+   "seen doing it, and told they did, each day counts once")
+ctxH = mH.context("hi", who="Sam")
+ok("WHAT SAM IS WORKING ON" in ctxH and "- Drink more water (set 2 days ago): on 2 of the last "
+   "3 days." in ctxH and "WORKING ON" not in mH.context("hi", who="Alice")
+   and "WORKING ON" not in mH.context("hi", who="Sam", present=["Alice"]),
+   "the reply knows; Alice doesn't, nor in front of her")
+ok("Helping them: Drink more water" in mH.context("how have you been doing?", who="Sam"),
+   "and it's part of how it's been doing")
+atH(days=3, hours=-1)   # 14:00, nothing yet today
+eH = mH.encourage(["Sam"])
+ok(eH and eH["kind"] == "goal" and eH["goal"] == "drink more water"
+   and "never nag" in eH["messages"][0]["content"].lower(),
+   "a day without it, alone with them, a light word of encouragement")
+ok(mH.encourage(["Sam"]) is None and mH.encourage(["Alice"]) is None,
+   "once, and only for them")
+ok(mH.reached(eH["id"], "How's the water going?")
+   and any(x["text"] == "I encouraged Sam about their goal: drink more water." for x in
+           mH.live("experiences")), "said, it remembers")
+mH.observe("help me quit smoking", "I'm here for it.", who="Alice")
+atH(days=4)
+mH.observe("I didn't smoke today!", "That's great.", who="Alice")
+ok([g["progress"] for g in mH.goals("Alice")] == ["on 1 of the last 2 days"]
+   and mH.encourage(["Alice"]) is None,
+   "a goal of doing less counts their word; and a day it's done, there's nothing to say")
+atH(days=5, hours=8)   # 23:00, and nothing yet that day
+ok(mH.encourage(["Alice"]) is None, "never at night")
+atH(days=5)
+mH.observe("You can stop helping me with the water", "Okay.", who="Sam")
+ok(mH.goals("Sam") == [], "asked to stop, it lets the goal go")
+mH.observe("My goal is to walk every day", "Love that.", who="Sam")
+mH.observe("I reached my goal of walking every day!", "Amazing!", who="Sam")
+ok(mH.goals("Sam") == [] and any(x["text"] == "Sam reached their goal: walk every day." for x in
+                                 mH.live("experiences")),
+   "a goal reached is a moment it lived with them")
+
+# who knows what
+ok(news_H.parse("Tell Alice I'll be late.") == ("tell", "Alice", "I'll be late")
+   and news_H.parse("Can you let Dad know the plumber is coming?") == (
+       "let", "Dad", "the plumber is coming")
+   and news_H.parse("Remind Ben to feed Rex") == ("remind", "Ben", "to feed Rex")
+   and news_H.parse("Ask Alice if she wants pizza") == ("ask", "Alice", "if she wants pizza")
+   and news_H.parse("Oh, and tell Sam dinner's ready") == ("tell", "Sam", "dinner's ready")
+   and news_H.parse("Did you tell Alice?") is None
+   and news_H.parse("I'll tell Alice later") is None
+   and news_H.parse("tell me a story") is None and news_H.parse("Let me know") is None
+   and news_H.parse("Tell her I said hi") is None
+   and news_H.parse("remind me to tell Alice about the party") is None,
+   "it hears being asked to pass something on, and not anything else")
+mN2, dN2 = fresh()
+mN2.manifest.set_setting("timezone", "UTC")
+atH(0)
+mN2.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mN2.observe("This is my wife Alice.", "Hi!", who="Sam")
+mN2.observe("This is my 7 year old son Ben.", "Hi Ben!", who="Sam")
+mN2.observe("hi, I'm Ana", "Hi Ana.", who="Ana")
+atH(1)
+mN2.observe("Can you tell Alice I'll be late tonight?", "I will.", who="Sam")
+ok([(m["from"], m["to"], m["msg"]) for m in mN2.messages()] == [
+    ("Sam", "Alice", "I'll be late tonight")] and mN2.commitments("Sam") == [],
+   "asked to pass something on, it keeps it, from whom, to whom")
+ok(mN2.message_for(["Ana"]) is None and mN2.message_for(["Alice", "Ana"]) is None
+   and mN2.message_for(["Alice"], strangers=True) is None,
+   "not for anyone else, not in front of someone who didn't hear it asked, nor a stranger")
+mfH = mN2.message_for(["Alice"])
+ok(mfH and mfH["kind"] == "message" and mfH["who"] == "Alice" and mfH["from"] == "Sam"
+   and mfH["text"] == "Tell Alice, from Sam: I'll be late tonight"
+   and "A MESSAGE TO PASS ON: Sam asked you to tell Alice" in mfH["messages"][0]["content"]
+   and mN2.message_for(["Alice", "Sam"])["id"] == mfH["id"],
+   "to Alice, it's ready to pass on, alone or with Sam there")
+ctxN = mN2.context("hi", who="Alice")
+ok("A MESSAGE FOR ALICE" in ctxN and "- From Sam (to tell you): \"I'll be late tonight\"" in ctxN
+   and "A MESSAGE FOR" not in mN2.context("hi", who="Alice", present=["Ana"])
+   and "A MESSAGE FOR" not in mN2.context("hi", who="Alice", strangers=True),
+   "and the reply to Alice knows it, where it can be said")
+ok("WHAT THEY ASKED YOU TO PASS ON" in mN2.context("did you tell Alice?", who="Sam")
+   and "To Alice: \"I'll be late tonight\" (not passed on yet)" in
+   mN2.context("did you tell Alice?", who="Sam"),
+   "Sam asking, it knows it hasn't passed it on yet")
+ok(mN2.reached(mfH["id"], "Sam says he'll be late tonight.") and mN2.messages() == []
+   and any(x["text"] == "I passed on Sam's message to Alice." for x in mN2.live("experiences")),
+   "passed on, it's done, and it remembers doing it")
+atH(2)
+mN2.observe("Let Alice know the plumber is coming.", "Will do.", who="Sam")
+mN2.context("hi", who="Alice")
+mN2.observe("hi", "Hi Alice! The plumber's van is outside, by the way.", who="Alice")
+keptN = len(mN2.messages()) == 1
+mN2.context("hi", who="Alice", present=["Ana"])
+mN2.observe("hi", "Hi Alice! Sam wanted you to know the plumber is coming.", who="Alice",
+            present=["Ana"])
+keptN = keptN and len(mN2.messages()) == 1
+mN2.context("hi", who="Alice")
+mN2.observe("hi", "Hi Alice! Sam wanted you to know the plumber is coming.", who="Alice")
+ok(keptN and mN2.messages() == [],
+   "said in a reply that was given it to pass on, it's passed on; a word in passing, or a "
+   "reply in front of someone who didn't hear it asked, isn't that")
+mN2.observe("Tell Ben to come outside and play.", "Hmm.", who="Ana")
+mN2.observe("Tell Ben dinner's ready.", "Okay.", who="Sam")
+ok([(m["from"], m["to"]) for m in mN2.messages()] == [("Sam", "Ben")],
+   "a message for a child comes only from someone who lives here")
+atH(days=4)
+ok(mN2.messages() == [], "unsaid after three days, it lets it go")
+atH(days=4, hours=1)
+mN2.experience("Sam left.", kind="left", where="hall", present=["Sam"])
+mN2.experience("Someone I didn't recognize came in.", kind="arrived", where="hall")
+atH(days=4, hours=2)
+ctxN = mN2.context("hi", who="Alice")
+ok("WHAT ALICE MAY NOT KNOW YET" in ctxN and "- Sam left (1 hour ago)." in ctxN
+   and "- Someone I didn't recognize came in (1 hour ago)." in ctxN,
+   "coming back, Alice may not know Sam went out, or that someone came in")
+ok("MAY NOT KNOW YET" not in mN2.context("hi", who="Ana")
+   and "MAY NOT KNOW YET" not in mN2.context("hi", who="Alice", present=["Ben"])
+   and "- Sam left (" not in mN2.context("hi", who="Sam"),
+   "not for a guest, not in company, and not news to the one who did it")
+mN2.experience("Ben left.", kind="left", where="hall", present=["Ben", "Alice"])
+ok("- Ben left (" not in mN2.context("hi", who="Alice"), "nor what they were there for")
+
+# the robot's offers, in order
+snH = Senses_H(mN2)
+atH(days=5)
+mN2.observe("Tell Ben dinner's ready.", "Okay.", who="Sam")
+snH.present, snH.strangers = ["Ben", "Sam"], False
+rH = snH.reach()
+ok(rH and rH["kind"] == "message" and rH["who"] == "Ben" and "style" in rH,
+   "the robot passes a message on, in front of people who heard it asked")
+mN2.reached(rH["id"], "Ben, dinner's ready!")
+mN2.thing("stove", "on")
+atH(days=5, hours=2)
+snH.present = ["Sam"]
+rH = snH.reach()
+ok(rH and rH["kind"] == "home" and rH["thing"] == "stove",
+   "alone with someone who lives here, the stove left on comes before a question")
+
+# the web API
+apiH = api_W.MindAPI(mH, mcp_W.MindMCP(mH))
+ok(apiH.procedures({}, "")["procedures"] == mH.procedures()
+   and apiH.teach({"task": "dust the shelves", "steps": ["top first", "then the bottom"],
+                   "who": "Sam"}, "")["id"]
+   and apiH.thing({"thing": "garage door", "state": "open"}, "")["kept"] is True
+   and "garage door" in [t["thing"] for t in apiH.home({}, "")["things"]]
+   and apiH.goal({"goal": "read more", "who": "Alice"}, "")["id"]
+   and [g["goal"] for g in apiH.goals({"who": "Alice"}, "")["goals"]] == ["quit smoking",
+                                                                           "read more"]
+   and apiH.likes({"who": "Sam"}, "")["likes"] == mH.likes("Sam")
+   and apiH.messages({}, "")["messages"] == mH.messages()
+   and set(apiH.house_notice({"present": ["Ana"]}, "")) == {"notice"}
+   and set(apiH.encourage({"present": ["Ana"]}, "")) == {"encourage"}
+   and set(apiH.message_for({"present": ["Ana"]}, "")) == {"message"},
+   "over the web API: procedures, the house, goals, likes and messages")
+env_X.set_clock(None)
+for d in (dH, dN2):
     shutil.rmtree(d, ignore_errors=True)
 
 print("\nall %d assertions passed" % PASS)

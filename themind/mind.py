@@ -40,7 +40,8 @@ from .retrieval import _words
 STORES = ("facts", "self_memory", "beliefs", "tensions", "aches", "desires",
           "person_model", "own_desires", "expectations", "reflections", "practice",
           "apprehensions", "interests", "observations", "needs", "reachouts",
-          "experiences", "intentions", "commitments", "lessons", "days")
+          "experiences", "intentions", "commitments", "lessons", "days", "procedures", "goals",
+          "messages")
 
 # Passes a stronger model is worth spending on, when the host offers one.
 CORTEX_PURPOSES = ("story", "self", "challenge", "tune", "consolidate", "apprehend",
@@ -86,6 +87,7 @@ class Mind:
         self.cortex = cortex
         self._busy = threading.Lock()
         self._served = {}  # who -> fact texts served by the last context(), for the recall signal
+        self._msg_served = {}  # who -> message ids the last context() told the reply to pass on
         self._last_reply = {}  # who -> what it last said to them, for what a correction corrects
 
         self.stores = {
@@ -104,6 +106,7 @@ class Mind:
         self.tuning = Tuning(JsonDoc(self._p("stores", "tuning.json")))
         self.places_doc = JsonDoc(self._p("stores", "places.json"))
         self.body_doc = JsonDoc(self._p("stores", "body.json"))
+        self.home_doc = JsonDoc(self._p("stores", "home.json"))
         if defaults is not None and not self.readonly:
             self.manifest.set_setting("defaults", bool(defaults))
         if shadow is not None and not self.readonly:
@@ -301,6 +304,15 @@ class Mind:
             if str(reach_id or "").startswith("qs_"):
                 from . import curiosity
                 return curiosity.asked(self, reach_id, text)
+            if str(reach_id or "").startswith("ms_"):
+                from . import news
+                return news.delivered(self, reach_id, text)
+            if str(reach_id or "").startswith("hm_"):
+                from . import home
+                return home.told(self, reach_id, text)
+            if str(reach_id or "").startswith("gl_"):
+                from . import goals
+                return goals.encouraged(self, reach_id, text)
             from .cognition import reach
             return reach.delivered(self, reach_id, text)
         except Exception:
@@ -495,6 +507,143 @@ class Mind:
         except Exception:
             return {"good": [], "struggles": []}
 
+    # ── knowing the house (1.25) ─────────────────────────────────────────────
+    def teach(self, task, steps, who=None):
+        """Keep how `task` is done here, as `who` showed it (a list of
+        steps); a newer way replaces the old. Returns its id."""
+        if self.readonly:
+            return None
+        try:
+            from . import procedures
+            return procedures.teach(self, task, list(steps or []), self.people.resolve(who))
+        except Exception:
+            return None
+
+    def procedures(self):
+        """How things are done here: [{"id", "task", "steps", "who"}], newest first."""
+        try:
+            return [{"id": r["id"], "task": r.get("task"), "steps": list(r.get("steps") or []),
+                     "who": self.people.display(r.get("who")) if r.get("who") or
+                     self.people.primary_name else None}
+                    for r in reversed(self.live("procedures"))]
+        except Exception:
+            return []
+
+    def how_to(self, text):
+        """The procedure `text` is about: {"task", "steps", "who"}, or None."""
+        try:
+            from . import procedures
+            r = procedures.find(self, text)
+            if not r:
+                return None
+            return {"task": r.get("task"), "steps": list(r.get("steps") or []),
+                    "who": self.people.display(r.get("who")) if r.get("who") or
+                    self.people.primary_name else None}
+        except Exception:
+            return None
+
+    def thing(self, name, state, where=None):
+        """Something in the house is now on, off, open, closed, locked or
+        unlocked (from a smart-home sensor, or the body). Returns True if kept."""
+        if self.readonly:
+            return False
+        try:
+            from . import home
+            return home.set_state(self, name, state, where=where) is not None
+        except Exception:
+            return False
+
+    def home(self):
+        """The house as it last knew it: {"things": [{"thing", "state",
+        "since", "minutes", "where", "by", "usually", "expect"}], "notices":
+        [{"thing", "text", "level"}]}."""
+        try:
+            from . import home
+            return {"things": home.everything(self),
+                    "notices": [{k: n[k] for k in ("thing", "text", "level")}
+                                for n in home.notices(self)]}
+        except Exception:
+            return {"things": [], "notices": []}
+
+    def house_notice(self, present, strangers=False, messages=None):
+        """Something about the house worth saying to the one person here who
+        lives here, once: `{"id", "text", "kind": "home", "who", "thing",
+        "level", "messages"}`, or None. Say it if you choose, then
+        `reached(id, text)`."""
+        if self.readonly:
+            return None
+        try:
+            from . import home
+            names = [n for n in (present or []) if isinstance(n, str) and n.strip()]
+            return home.offer(self, [self.people.resolve(n) for n in names], strangers, messages)
+        except Exception:
+            return None
+
+    def goals(self, who=None):
+        """What `who` is working on, with how it's going: [{"id", "goal",
+        "since", "progress", "days"}]."""
+        try:
+            from . import goals
+            return goals.active(self, self.people.resolve(who))
+        except Exception:
+            return []
+
+    def set_goal(self, goal, who=None):
+        """Keep a goal of theirs by hand ("walk every day"). Returns its id."""
+        if self.readonly:
+            return None
+        try:
+            from . import goals
+            return goals.set_goal(self, goal, self.people.resolve(who))
+        except Exception:
+            return None
+
+    def encourage(self, present, strangers=False, messages=None):
+        """A light word about a goal, for its owner alone with it, at most
+        every other day: `{"id", "text", "kind": "goal", "who", "goal",
+        "messages"}`, or None. Say it if you choose, then `reached(id, text)`."""
+        if self.readonly:
+            return None
+        try:
+            from . import goals
+            names = [n for n in (present or []) if isinstance(n, str) and n.strip()]
+            return goals.nudge(self, [self.people.resolve(n) for n in names], strangers, messages)
+        except Exception:
+            return None
+
+    def message_for(self, present, strangers=False, messages=None):
+        """A message someone asked it to pass on, for someone in the room, where
+        it can be said: `{"id", "text", "kind": "message", "who", "from",
+        "messages"}`, or None. Say it, then `reached(id, text)`."""
+        if self.readonly:
+            return None
+        try:
+            from . import news
+            names = [n for n in (present or []) if isinstance(n, str) and n.strip()]
+            return news.offer(self, [self.people.resolve(n) for n in names], strangers, messages)
+        except Exception:
+            return None
+
+    def messages(self):
+        """Messages waiting to be passed on: [{"id", "from", "to", "verb", "msg"}]."""
+        try:
+            from . import news
+            return [{"id": r["id"], "from": self.people.display(r.get("who")) if r.get("who")
+                     or self.people.primary_name else None,
+                     "to": self.people.display(r.get("to") or None), "verb": r.get("verb"),
+                     "msg": r.get("msg")} for r in news._pending(self)]
+        except Exception:
+            return []
+
+    def likes(self, who=None):
+        """How `who` has asked to be talked to: {"length", "pace", "volume"}
+        (each present only once they've said)."""
+        try:
+            from .lessons import likes
+            return {k: v["value"] for k, v in likes(self, self.people.resolve(who)).items()}
+        except Exception:
+            return {}
+
     def hush(self, minutes=10.0):
         """Told to stop: it offers nothing (speaking first, reminders, wants,
         checking in) until spoken to again, or `minutes` pass."""
@@ -628,7 +777,7 @@ class Mind:
             if hit:
                 from .envelope import ago
                 hit = {"thing": hit["thing"], "where": hit["where"], "when": ago(hit["t"]),
-                       "text": hit["text"]}
+                       "text": hit["text"], "usually": hit.get("usually")}
             return hit
         except Exception:
             return None
@@ -710,6 +859,14 @@ class Mind:
                     learned = lessons.for_want(self, r)
                     if learned:
                         w["lessons"] = learned   # what it learned the last time (1.24)
+                except Exception:
+                    pass
+                try:
+                    from . import procedures
+                    shown = procedures.for_want(self, r)
+                    if shown:
+                        w["steps"] = shown["steps"]   # how it was shown to do it here (1.25)
+                        w["shown_by"] = shown["from"]
                 except Exception:
                     pass
                 out.append(w)
@@ -813,9 +970,16 @@ class Mind:
             heard_by = (self.company(who, present) or {}).get("others") or None
         except Exception:
             heard_by = None
+        passing_on = None
+        try:
+            from . import news
+            passing_on = news.heard(self, user_text, key, heard_by)   # "tell Alice I'll be late"
+        except Exception:
+            passing_on = None
         try:
             from . import commit
-            commit.detect(self, user_text, key, heard_by)
+            if not passing_on:
+                commit.detect(self, user_text, key, heard_by)
         except Exception:
             pass
         try:
@@ -829,6 +993,14 @@ class Mind:
             refused = permissions.check(self, user_text, key)
             if refused and refused["kind"] == "unsafe" and refused["role"] == "child":
                 permissions.flag(self, key, refused["asked"])   # their grown-ups will hear
+        except Exception:
+            pass
+        try:
+            from . import procedures, home, goals, news
+            procedures.heard(self, user_text, key, heard_by)   # "here's how to feed Rex: ..."
+            home.heard(self, user_text, key)                    # "I left the oven on"
+            goals.heard(self, user_text, key, heard_by)         # "help me drink more water"
+            news.in_reply(self, key, assistant_text)            # a message, passed on in the reply
         except Exception:
             pass
         try:
@@ -945,7 +1117,7 @@ class Mind:
                           ("growth", self.growth_doc), ("inner_state", self.inner_doc),
                           ("story", self.story_doc), ("people", self.people.doc),
                           ("tuning", self.tuning.doc), ("places", self.places_doc),
-                          ("body", self.body_doc)):
+                          ("body", self.body_doc), ("home", self.home_doc)):
             data["stores"][name] = doc.load(default={})
         data["stores"]["ledger"] = self.ledger.load()
         for name in STORES:
@@ -1125,7 +1297,7 @@ class Mind:
             Jsonl(os.path.join(dest_dir, "stores", name + ".jsonl"),
                   validate=False).rewrite(stores.get(name) or [])
         for name in ("graph", "self", "felt_sense", "growth", "inner_state", "story", "people",
-                     "tuning", "places", "body"):
+                     "tuning", "places", "body", "home"):
             if stores.get(name):
                 JsonDoc(os.path.join(dest_dir, "stores", name + ".json")).save(stores[name])
         if stores.get("ledger"):

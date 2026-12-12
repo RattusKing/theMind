@@ -1,6 +1,13 @@
 # theMind — on-disk format
 
-**Version 0.21 — growing: `lessons.jsonl` (what it learned from doing,
+**Version 0.22 — knowing the house: `procedures.jsonl` (how things are
+done here, in the household's own words), `home.json` (what is on, open or
+running, how long things usually take, and what has been said about it),
+`goals.jsonl` (long-running goals it helps with) and `messages.jsonl`
+(things to pass on, from whom, to whom); a `like` kind in `lessons.jsonl`
+(how someone likes to be talked to), and `loud` as a voice volume;
+`goal_nudged` in the manifest's state. Minor, additive.
+0.21 added growing: `lessons.jsonl` (what it learned from doing,
 from being corrected, and what someone asked it not to do) and `days.jsonl`
 (each day slept on: sorted, and reviewed); `asked_t` in `people.json`, and
 `asked`, `asked_ids`, `pending_q`, `slept_t` and `sleep_checked` in the
@@ -123,6 +130,10 @@ mind/
     commitments.jsonl    what it was asked to do or remind them of, and when
     lessons.jsonl        what it learned: from doing, from being corrected, what not to do
     days.jsonl           each day slept on: what mattered, how it went, what to do better
+    procedures.jsonl     how things are done here: steps, in the household's words
+    home.json            what is on, open or running, and how long things usually take
+    goals.jsonl          long-running goals it helps someone with, and how they're going
+    messages.jsonl       things someone asked it to pass on, until they are passed on
     practice.jsonl       how the mind has learned to think, and what it is trying
     tuning.json          the few dials it may turn, its signals, the one running experiment
   archive/
@@ -665,6 +676,13 @@ someone said or the body reported; nothing here is a model's guess.
   else heard it said). The reply is told it before anything else it holds.
 - `preference`: something they asked it not to do ("Don't call me buddy",
   "I don't like it when you interrupt me"). Standing. `who`, `heard_by`.
+- `like` (0.22): how they like to be talked to. `dim` (`length | pace |
+  volume`) and `value` (`short | long`, `slow | normal`, `loud | soft`),
+  from their words ("keep it short", "slow down", "speak up, I can't hear
+  you", "you're too loud"). One live record per person and `dim`: a newer
+  word retires the older (`changed`). The voice hint follows it (see
+  **How to say it**): louder except at night, softer except when something
+  is wrong, slower always. `who`, `heard_by`.
 
 Corrections and preferences are the speaker's: served only to them, in
 company only where everyone there heard them said, and forgotten when they
@@ -691,6 +709,102 @@ and never copied), `with_people`, `own: true`. Rules for writers:
   it is good at and struggles with (derived from the last month — no file).
 - **Asked to do what it has struggled with** (it failed at least twice, and
   worked at most half the time), the reply is told to say it isn't sure.
+
+### procedures.jsonl
+How things are done here (0.22). Envelope plus `text`, `task` (a few
+words: "feed Rex") and `steps` (a list, in the order given), `who` (who
+showed it), `heard_by`. Rules for writers:
+
+- **In their words, from someone who lives here.** "Here's how to X: ...",
+  "This is how you X - ...", "The way to X is ...", "To X, first ...,
+  then ...". At least two steps, said as instructions (not what happened:
+  "I was tired, then I slept" is not a procedure); a question is not one.
+  A guest, or someone it doesn't recognize, teaches it nothing about how
+  the house works.
+- **The newest way is the way.** Taught again (the same task words), the
+  older record is retired `replaced`.
+- **Offered with the want, told to the household.** A want about the task
+  carries `steps` and `shown_by`; the reply is told the steps when the
+  message is about the task, only to someone who lives here, and in
+  company only when everyone there does, never with a stranger present.
+- Forgotten like anything else of theirs ("forget that").
+
+### home.json
+The house as it last knew it (0.22). `things`: `{name: {"state", "since",
+"where", "by", "checked_t"}}`, where `name` is a household thing ("oven",
+"back door", "kitchen light": the last word is one of a fixed list of
+appliances, taps, doors, windows and the like), `state` is `on | off | open
+| closed | locked | unlocked`, and `by` is who said so (`""` for the
+primary; absent when the body or a sensor reported it). `durations`:
+`{name: [minutes, ...]}`, the newest ten times it went from on (or open)
+to off (or closed). `told` (`{key: time}`) and `ids` record what it has
+already said about. Rules for writers:
+
+- **From words, the body, or a sensor.** "I left the oven on", "I turned
+  off the stove", "the back door is open", "I locked the front door", "I
+  forgot to turn off the iron"; never from a question, a request, a
+  negation or a hedge ("is the oven on?", "I didn't", "if"). Only from
+  someone who lives here. The body's report ("The kettle is on.") and the
+  host's `thing(name, state)` are kept the same way. Off the record, or in
+  a private place, nothing is kept.
+- **It may have changed.** It is what it last knew, and is said that way.
+- **How long things take** is the middle of `durations` once there are
+  two; with it, "should be done in about 2 minutes".
+- **What is worth saying** (derived): something hot on for an hour or more,
+  water running half an hour, the fridge open ten minutes, a door or
+  window open or unlocked at night (quiet hours, or else 10 pm to 6 am),
+  or anything on more than twice as long as usual (and ten minutes longer).
+  Offered once each (`told`), to one person who lives here and is not a
+  child, alone with it, even at night.
+- **Told only to the household**: the reply hears it only when the speaker
+  lives here and everyone else present does too, with no stranger.
+
+### goals.jsonl
+Long-running goals it helps with (0.22). Envelope plus `text`, `goal`
+(their words: "drink more water"), `keywords` (what counts as progress),
+`less` (a goal of doing less: "quit smoking"), `said_days` (local dates
+they told it they did it), `who`, `heard_by`. Rules for writers:
+
+- **A goal, not a favor.** "My goal is to ...", or "help me", "I'm trying
+  to", "I want to" followed by something that takes time ("learn", "quit",
+  "get better at", "keep the plants alive") or a habit with how often or
+  how much ("more", "every day", "earlier"). "Help me find my keys" is not
+  one.
+- **Progress is what happened**, on distinct local days in the last seven:
+  seen doing it (an experience with them, or their activity), done by the
+  mind itself (its own `did`), a commitment about it done, or their own
+  word ("I went for a walk today"). For a goal of doing less, only their
+  word ("I didn't smoke today").
+- **Encouragement, never nagging** (derived): at most every other day per
+  goal (`goal_nudged` in the manifest's state), alone with them, between
+  9 am and 8 pm, never in quiet hours or after being told to stop, never on
+  a day it's already done, and not the day it was set.
+- **Ended in their words**: "you can stop helping me with X", "I gave up on
+  X" retire it `ended`; "I reached my goal of X" retires it `reached`, and
+  that is a moment lived.
+- Theirs: served to them, in company only where everyone heard it set.
+
+### messages.jsonl
+Things to pass on (0.22). Envelope plus `text`, `verb` (`tell | let |
+remind | ask`), `to` (the recipient's key, `""` for the primary), `msg`
+(their words), `who` (who asked), `heard_by`, `expires` (three days on).
+Rules for writers:
+
+- **Asked, to someone it knows.** "Tell Alice I'll be late", "let Dad know
+  the plumber's coming", "remind Ben to feed Rex", "ask Alice if she wants
+  pizza", to someone by name; not "did you tell Alice?" or "I'll tell
+  Alice". A message is kept as one even when it names a time (it is not
+  also a commitment). A message for a child only from someone who lives
+  here.
+- **Said only where it can be.** The recipient is present, everyone else
+  present is the sender or heard it asked, no stranger, not in quiet hours.
+  Retired `delivered` when said (`reached`, or a reply to them that was
+  given it to pass on and carries most of its words), and that is something
+  it did for them; retired `expired` unsaid
+  after three days.
+- **What someone may not know yet** (derived, no file): comings and goings
+  in the last twelve hours, and anything urgent, that someone who lives
+  here was not there for, told to the reply when they are alone with it.
 
 ### Curiosity (0.21, derived — no file of its own)
 Gaps in what it knows about the household, read from what it holds: who
@@ -771,11 +885,14 @@ Mechanical, from the words people use and the host's settings.
   briefly. Once nobody has spoken to it for half an hour, its mood is
   `asleep` (derived — no file).
 - **How to say it** (0.20, derived — no file). With the words, a hint for the
-  voice: `{"volume": "soft" | "normal", "pace": "slow" | "normal", "tone":
-  "calm" | "gentle" | "warm" | "bright", "why"}`. Calm and clear when
+  voice: `{"volume": "soft" | "normal" | "loud", "pace": "slow" | "normal",
+  "tone": "calm" | "gentle" | "warm" | "bright", "why"}`. Calm and clear when
   something is wrong; soft and slow at night; gentle for someone who seems
   upset (in company, without saying who); slower with a child; bright for
-  someone just home; slower when its battery is low.
+  someone just home; slower when its battery is low. Then (0.22) how the
+  person speaking asked to be talked to (a `like` lesson): louder (`loud`,
+  0.22) except at night, softer except when something is wrong, slower
+  always, with `why` saying so.
 - **Pets** (0.20). The family's animals, from the host's `pets` setting or
   from how people talk ("our dog Rex", "Milo is my cat"). Never a person.
   When someone usually feeds or walks a pet by a time of day and hasn't by
@@ -813,7 +930,9 @@ a judgment a model makes.
 Where it last saw something: read at read time from the `saw` experiences
 that name it, the newest sighting with its place and when. Never stored, and
 served only from moments the speaker may hear about. It may have moved since,
-and the mind says so.
+and the mind says so. Where it usually is (0.22): the place it was seen on
+the most days in the last 30, once it has been seen on three or more and is
+there on at least half of them.
 
 ### rhythms (derived — no file)
 What usually happens, and when: "Sam usually comes in around 6:00 pm."
