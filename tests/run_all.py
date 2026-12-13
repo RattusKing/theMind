@@ -7238,6 +7238,17 @@ mH.observe("The back door is open", "Okay.", who="Alice")
 ok([n["text"] for n in mH.home()["notices"]] == ["The back door is still open, and it's night."]
    and mH.house_notice(["Alice"])["kind"] == "home",
    "a door left open at night is worth a word, even in quiet hours")
+atH(hours=7, minutes=31)
+mH.observe("I left the iron on", "Okay.", who="Alice")
+mH.observe("forget that", "Okay.", who="Alice")
+ok("iron" not in [t["thing"] for t in mH.home()["things"]]
+   and "back door" in [t["thing"] for t in mH.home()["things"]],
+   "'forget that' forgets what they just told it about the house, and only that")
+mH.observe("forget what I said about the back door", "Okay.", who="Alice")
+mH.observe("forget what I said about the kettle", "Okay.", who="Alice")
+ok("back door" not in [t["thing"] for t in mH.home()["things"]]
+   and "kettle" in [t["thing"] for t in mH.home()["things"]],
+   "and what they said about a thing, while what its body saw is no one's to forget")
 mH.quiet_hours(None)
 for iH, whereH in enumerate(("hall", "hall", "hall", "kitchen")):
     atH(days=iH - 4)

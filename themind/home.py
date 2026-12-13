@@ -156,6 +156,35 @@ def set_state(mind, thing, state, where=None, by=None, at=None):
     return dict(entry)
 
 
+def forget(mind, who=None, since=None, topic_words=None):
+    """What `who` told it about the house, forgotten when they ask: what
+    they said since `since` (their last conversation), or about a thing
+    whose name carries every one of `topic_words`. What the body or a sensor
+    reported is no one's to forget. Returns how many were removed."""
+    data = _doc(mind)
+    by = who or ""
+    gone = []
+    for name, e in list(data["things"].items()):
+        if e.get("by") != by:
+            continue
+        if since is not None and (e.get("since") or "") < since:
+            continue
+        if topic_words is not None:
+            have = name.split()
+            if not topic_words or not all(any(w == h or (len(w) >= 4 and len(h) >= 4
+                                                         and w[:4] == h[:4]) for h in have)
+                                          for w in topic_words):
+                continue
+        gone.append(name)
+    for name in gone:
+        data["things"].pop(name, None)
+        for k in [k for k in data["told"] if k.split("|", 1)[0] == name]:
+            data["told"].pop(k, None)
+    if gone:
+        mind.home_doc.save(data)
+    return len(gone)
+
+
 def heard(mind, text, who=None):
     """What someone who lives here said about the house. Returns [(thing, state)]."""
     from . import household

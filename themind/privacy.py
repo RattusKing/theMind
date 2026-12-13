@@ -135,7 +135,13 @@ def forget_last(mind, who=None):
         for r in _everything(mind, name):
             if owner(r) == key and (r.get("t") or "") >= since and not r.get("own"):
                 ids.add(r["id"])
-    return purge(mind, ids)
+    gone = 0
+    try:
+        from . import home
+        gone = home.forget(mind, key, since=since)   # "I left the oven on" (1.25)
+    except Exception:
+        pass
+    return purge(mind, ids) + gone
 
 
 def forget_about(mind, topic, who=None):
@@ -166,7 +172,13 @@ def forget_about(mind, topic, who=None):
     for r in _everything(mind, "experiences"):
         if key in (r.get("with") or []) and matches(r):
             ids.add(r["id"])
-    return purge(mind, ids)
+    gone = 0
+    try:
+        from . import home
+        gone = home.forget(mind, key, topic_words=want)   # what they said about the oven
+    except Exception:
+        pass
+    return purge(mind, ids) + gone
 
 
 def _everything(mind, name):

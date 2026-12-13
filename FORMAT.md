@@ -747,7 +747,10 @@ already said about. Rules for writers:
   negation or a hedge ("is the oven on?", "I didn't", "if"). Only from
   someone who lives here. The body's report ("The kettle is on.") and the
   host's `thing(name, state)` are kept the same way. Off the record, or in
-  a private place, nothing is kept.
+  a private place, nothing is kept. What someone said is theirs to forget:
+  "forget that" removes what they told it in their last conversation, and
+  "forget what I said about the oven" removes what they said about it;
+  what the body or a sensor reported is no one's to forget.
 - **It may have changed.** It is what it last knew, and is said that way.
 - **How long things take** is the middle of `durations` once there are
   two; with it, "should be done in about 2 minutes".
