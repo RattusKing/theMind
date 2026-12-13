@@ -545,6 +545,24 @@ didn't fades, and it reviews how it did, and what to do better tomorrow
 there, it may ask about what it doesn't know ("who is Ben to you?"), as a
 `say` event like anything else it brings up; the answer is learned.
 
+**Knowing the house.** Just talk to it:
+
+```python
+robot.heard("Here's how to feed Rex: one scoop, then fresh water.", who="Sam")
+robot.heard("I left the oven on", who="Sam")        # or robot.mind.thing("oven", "on")
+robot.heard("Help me drink more water", who="Sam")
+robot.heard("Speak up, I can't hear you", who="Sam")
+robot.heard("Tell Alice I'll be late", who="Sam")
+```
+
+The next time it means to feed Rex, the want carries the steps. An hour on,
+alone with Sam, it says the oven is still on (a `say` event, once). It
+counts the days Sam actually drank more water and, now and then in the
+daytime, encourages him, lightly. Everything it says to Sam comes louder.
+When Alice is home, it passes Sam's message on, and if she asks where Sam
+is, it knows he went out while she was away (`robot.mind.home()`,
+`robot.mind.goals("Sam")`, `robot.mind.messages()`).
+
 ---
 
 ## Bringing an identity that already exists

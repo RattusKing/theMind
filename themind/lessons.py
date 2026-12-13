@@ -18,6 +18,10 @@ the body actually reported:
   against itself (days.py).
 - **What they've asked it not to do.** "Don't call me buddy." "I don't like
   it when you interrupt me." Standing, until they forget it ("forget that").
+- **How they like to be talked to (1.25).** "Keep it short." "Slow down."
+  "Speak up, I can't hear you." "You're too loud." The newest word on each
+  (how long, how fast, how loud) is how it talks to them, and the voice
+  hint (style.py) follows it.
 
 Corrections and preferences are the speaker's: served only to them, and in
 company only where everyone there heard them said.
@@ -59,6 +63,35 @@ _PREFER = [
     re.compile(r"\b(?:please\s+)?(?:don'?t|do\s+not|stop)\s+(?:ever\s+)?(?P<x>ask(?:ing)?\s+me\s+"
                r"about\s+[^.!?]{2,60})", re.I),
 ]
+_HOW = [
+    ("length", "short", re.compile(
+        r"\b(?:keep\s+(?:it|them|your\s+answers?|things)\s+(?:short|brief)|(?:shorter|briefer)\s+"
+        r"(?:answers?|please)|you\s+talk\s+too\s+much|your\s+answers\s+are\s+(?:way\s+)?too\s+long|"
+        r"you'?re\s+(?:so\s+|too\s+)?long[-\s]winded|get\s+to\s+the\s+point|be\s+(?:more\s+)?brief|less\s+talking|just\s+the\s+short\s+"
+        r"version)\b", re.I)),
+    ("length", "long", re.compile(
+        r"\b(?:i\s+(?:like|love|prefer)\s+(?:it\s+when\s+you\s+(?:explain|go\s+into\s+detail)|"
+        r"(?:more\s+)?detail|long(?:er)?\s+answers)|you\s+can\s+(?:go\s+into\s+(?:more\s+)?detail|"
+        r"say\s+more)|don'?t\s+be\s+so\s+(?:short|brief)|(?:more\s+detailed|longer)\s+answers?)\b",
+        re.I)),
+    ("pace", "normal", re.compile(
+        r"\b(?:(?:you\s+can\s+)?(?:talk|speak)\s+(?:a\s+bit\s+|a\s+little\s+)?faster|"
+        r"(?:you'?re\s+)?(?:talk|talking|speak|speaking)\s+(?:too|so)\s+slow(?:ly)?)\b", re.I)),
+    ("pace", "slow", re.compile(
+        r"\b(?:slow\s+down|(?:you'?re\s+)?(?:talk|talking|speak|speaking)\s+(?:too|so)\s+fast|"
+        r"(?:talk|speak)\s+(?:a\s+bit\s+|a\s+little\s+)?(?:more\s+slowly|slower)|not\s+so\s+fast)\b",
+        re.I)),
+    ("volume", "loud", re.compile(
+        r"\b(?:speak\s+up|(?:talk|speak)\s+(?:a\s+bit\s+|a\s+little\s+)?louder|(?:can'?t|cannot|"
+        r"couldn'?t)\s+hear\s+you|louder,?\s+please|you'?re\s+(?:too|so)\s+quiet)\b", re.I)),
+    ("volume", "soft", re.compile(
+        r"\b(?:you'?re\s+(?:way\s+|being\s+)?(?:too|so)\s+loud|(?:talk|speak)\s+(?:a\s+bit\s+|"
+        r"a\s+little\s+)?(?:quieter|more\s+quietly|softer|more\s+softly)|keep\s+your\s+voice\s+down|"
+        r"lower\s+your\s+voice|not\s+so\s+loud|quieter,?\s+please)\b", re.I)),
+]
+HOW_WORDS = {("length", "short"): "short answers", ("length", "long"): "more detail",
+             ("pace", "slow"): "speak more slowly", ("pace", "normal"): "a normal pace",
+             ("volume", "loud"): "speak up", ("volume", "soft"): "speak more softly"}
 _BARE = {"waking": "wake", "interrupting": "interrupt", "bothering": "bother", "asking": "ask"}
 
 
@@ -96,6 +129,30 @@ def preference(text):
     return None
 
 
+def how(text):
+    """[(dim, value)] for how they like to be talked to, in what they said."""
+    text = " ".join(str(text or "").split())
+    out = []
+    for dim, value, pat in _HOW:
+        if pat.search(text) and dim not in [d for d, _v in out]:
+            out.append((dim, value))
+    return out
+
+
+def likes(mind, who=None, audible=None):
+    """How `who` likes to be talked to, the newest word on each:
+    {dim: {"value", "t", "quote", "id"}}. With `audible`, only what everyone
+    listening heard them say: asked one-on-one, it stays one-on-one."""
+    from .people import of
+    out = {}
+    recs = [r for r in of(mind.live("lessons"), who) if r.get("kind") == "like"
+            and (audible is None or audible(r))]
+    for r in sorted(recs, key=lambda r: r.get("last_t") or r.get("t") or ""):
+        out[r.get("dim")] = {"value": r.get("value"), "t": r.get("last_t") or r.get("t"),
+                             "quote": (r.get("src") or {}).get("quote"), "id": r["id"]}
+    return out
+
+
 def _same(mind, kind, who, key):
     for r in mind.live("lessons"):
         if r.get("kind") == kind and (r.get("who") or None) == (who or None) and \
@@ -113,6 +170,9 @@ def _keep(mind, kind, text, quote, who=None, heard_by=None, **extra):
             if r.get("id") == old["id"]:
                 r["times"] = int(r.get("times") or 1) + 1
                 r["last_t"] = now_iso()
+                if heard_by:   # said again in front of others: now they've heard it too
+                    had = list(r.get("heard_by") or [])
+                    r["heard_by"] = had + [k for k in heard_by if k not in had]
         mind.stores["lessons"].rewrite(recs)
         return old["id"]
     fields = {"text": text, "kind": kind, "times": 1}
@@ -140,6 +200,15 @@ def heard(mind, text, who=None, heard_by=None, was=None):
     p = preference(text)
     if p:
         rid = _keep(mind, "preference", "%s asked me not to %s." % (name, p), text, who, heard_by)
+        if rid:
+            got.append(rid)
+    for dim, value in how(text):
+        from .people import of
+        for r in of(mind.live("lessons"), who):
+            if r.get("kind") == "like" and r.get("dim") == dim and r.get("value") != value:
+                mind.stores["lessons"].retire(r["id"], "changed")   # the newest word is the one
+        rid = _keep(mind, "like", "%s likes it this way: %s." % (name, HOW_WORDS[(dim, value)]),
+                    text, who, heard_by, dim=dim, value=value)
         if rid:
             got.append(rid)
     return got

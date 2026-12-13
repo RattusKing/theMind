@@ -456,6 +456,36 @@ Ben is and learning he's Sam's brother, a correction, "don't call me
 buddy", its review of yesterday, being asked about the off switch, and a
 dock it couldn't reach), on Jazzy and Humble, on every change.
 
+## Knowing the house: how it's done here, what's on, goals, messages
+
+- **How it's done here.** "Here's how to feed Rex: one scoop, then fresh
+  water, then by the back door." Taught by someone who lives here, kept in
+  their words; a want about it carries `steps` and `shown_by` on
+  `/themind/intention`, and the reply to anyone in the household knows it.
+- **The house.** "I left the oven on", "the back door is open", or the
+  body's own report on `/themind/experience` ("The kettle is on.") keeps
+  what is on, open or running, and learns how long things usually take.
+  Alone with someone who lives here, it offers on `/themind/reach` (`kind`
+  `home`), once, when something hot has been on an hour, water's been
+  running, or a door is open at night. Where something usually is comes
+  with where it last saw it.
+- **Goals.** "Help me drink more water." Progress is what it saw, did, or
+  was told; now and then, in the daytime and alone with them, a light word
+  (`kind` `goal`).
+- **How they like it.** "Speak up", "slow down", "keep it short": the
+  style on every `/themind/reach` follows it (`volume` may be `loud`).
+- **Messages.** "Tell Alice I'll be late." When Alice is there, with nobody
+  but people who heard it asked, it is offered on `/themind/reach` (`kind`
+  `message`). And back home, someone who lives there is told, in the
+  reply, who went out or came in while they were gone.
+
+`ros2/house_check.sh` runs an afternoon of this on real ROS 2 (Sam shows it
+how to feed Rex and asks it to tell Alice he'll be late; it tells him,
+loudly as he asked, that the stove has been on over an hour; it knows the
+kettle is nearly done, that his keys usually live in the hall, and how his
+water goal is going; Sam goes out, Alice comes home, hears his message, and
+asks where he is and how to feed Rex), on Jazzy and Humble, on every change.
+
 ## Reading people, and the lines it never crosses
 
 Give the perception node your robot's facial-expression and voice-emotion

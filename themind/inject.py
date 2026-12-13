@@ -184,6 +184,69 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
     except Exception:
         pass
     try:
+        from .lessons import likes as likes_, HOW_WORDS
+        theirs = likes_(mind, who, audible)   # asked one-on-one, it stays one-on-one
+        if theirs:
+            name_ = mind.people.display(who) if who or mind.people.primary_name else "THEY"
+            blocks.append((_block("HOW %s LIKES TO BE TALKED TO (they asked; keep to it):"
+                                  % name_.upper(),
+                                  ["- %s." % HOW_WORDS[(d, v["value"])].capitalize()
+                                   for d, v in sorted(theirs.items())
+                                   if (d, v["value"]) in HOW_WORDS]), True))
+    except Exception:
+        pass
+    try:
+        from . import procedures as procedures_
+        shown = procedures_.lines(mind, who, incoming_text, company)
+        if shown:
+            blocks.append((_block("HOW IT'S DONE HERE (do it their way; if you can't, say so):",
+                                  shown), True))
+    except Exception:
+        pass
+    try:
+        from . import home as home_
+        house = home_.lines(mind, who, incoming_text, company)
+        if house:
+            blocks.append((_block("AROUND THE HOUSE (as you last knew it; it may have changed "
+                                  "since, so say it that way):", house), True))
+    except Exception:
+        pass
+    try:
+        from . import news as news_
+        waiting = news_.lines(mind, who, company)
+        if waiting:
+            blocks.append((_block("A MESSAGE FOR %s (pass it on now, in your own words, as from "
+                                  "them, keeping their meaning exactly):" % (
+                                      mind.people.display(who) if who or mind.people.primary_name
+                                      else "THEM").upper(), waiting), True))
+        import re as re_
+        if incoming_text and re_.search(r"\b(?:tell|told|message|pass(?:ed)?\s+(?:it\s+)?on|"
+                                       r"let\s+\w+\s+know)\b", incoming_text, re_.I):
+            sent = news_.waiting_from(mind, who)
+            if sent and company is None:
+                blocks.append((_block("WHAT THEY ASKED YOU TO PASS ON:", sent), True))
+        from . import household as household_
+        if company is None and household_.lives_here(mind, who):
+            missed = news_.unknown_to(mind, who)
+            if missed:
+                blocks.append((_block("WHAT %s MAY NOT KNOW YET (it happened while they weren't "
+                                      "there; say it only if it comes up, or they ask):" % (
+                                          mind.people.display(who) if who or
+                                          mind.people.primary_name else "THEY").upper(), missed),
+                               False))
+    except Exception:
+        pass
+    try:
+        from . import goals as goals_
+        working = goals_.lines(mind, who, audible)
+        if working:
+            blocks.append((_block("WHAT %s IS WORKING ON (they asked you to help: notice it, "
+                                  "encourage it, never nag or guilt):" % (
+                                      mind.people.display(who) if who or mind.people.primary_name
+                                      else "THEY").upper(), working), True))
+    except Exception:
+        pass
+    try:
         from . import days as days_
         shaky = days_.unsure(mind, incoming_text) if incoming_text else None
         if shaky:
@@ -207,6 +270,12 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
                 how.append("- Good at: %s." % "; ".join(sk["good"]))
             if sk["struggles"]:
                 how.append("- Struggling with: %s." % "; ".join(sk["struggles"]))
+            try:
+                from . import goals as goals_
+                for g in goals_.lines(mind, who, audible):
+                    how.append("- Helping them: %s" % g[2:])
+            except Exception:
+                pass
             if how:
                 blocks.append((_block("HOW YOU'VE BEEN DOING (your own review; if they ask, say "
                                       "it simply and honestly, the good and the bad):", how), True))
@@ -471,8 +540,10 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
         lines = []
         for hit in seen:
             when_ = ago(hit["t"]) or "a while ago"
-            lines.append("- the %s: %s" % (hit["thing"], "in the %s, %s" % (
-                hit["where"], when_) if hit["where"] else "%s (you don't know where)" % when_))
+            usual = hit.get("usually")
+            lines.append("- the %s: %s%s" % (hit["thing"], "in the %s, %s" % (
+                hit["where"], when_) if hit["where"] else "%s (you don't know where)" % when_,
+                " (usually in the %s)" % usual if usual and usual != hit["where"] else ""))
         blocks.append((_block("WHERE THINGS ARE (what you last saw, and where — tell them "
                               "plainly if they're looking for it; it may have moved since):",
                               lines), True))

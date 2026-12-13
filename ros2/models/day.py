@@ -5,7 +5,8 @@ by Gazebo and read by a real detector, and every voice in the room
 espeak-ng and heard by Whisper. Only face and speaker recognition are
 scripted, as names.
 
-The day: the robot is in the study, looking at the desk. Sam picks it up and
+The day: the robot is in the study, looking at the desk, until it has seen
+what is on it (a slow runner's detector can take a while). Sam picks it up and
 carries it to the living room. Someone it doesn't recognize comes in and
 says "Hi, I'm Ana", then leaves. Sam asks where the laptop is, then asks to
 be reminded to stretch in a minute.
@@ -56,10 +57,10 @@ class Day(Node):
         self.mic = self.create_publisher(UInt8MultiArray, "/audio/utterance", 10)
         self.got = {"spoken": [], "robot_said": [], "speech_text": [], "heard": [],
                     "introduced": [], "place": [], "seen": [], "context": [],
-                    "frames": []}
+                    "frames": [], "sightings": []}
         for topic, key in (("/speech/text", "speech_text"), ("/themind/heard", "heard"),
                            ("/themind/introduced", "introduced"), ("/themind/place", "place"),
-                           ("/themind/context", "context")):
+                           ("/themind/context", "context"), ("/themind/experience", "sightings")):
             self.create_subscription(String, topic, self._keep(key), 10)
         self.create_subscription(String, "/themind/say", self._on_say, 10)
         self.create_subscription(Detection2DArray, "/detections", self._on_detections, 10)
@@ -96,10 +97,14 @@ class Day(Node):
         self.pubs[key].publish(msg)
 
     def _ready(self):
-        """Everything is listening, and the robot already knows it is in the study."""
+        """Everything is listening, the robot already knows it is in the study,
+        and its camera has had a good enough look at the desk to have seen
+        the laptop and the keyboard (however slowly the detector keeps up)."""
+        saw = " ".join(self.got["sightings"])
         return (all(p.get_subscription_count() > 0 for p in self.pubs.values())
                 and self.mic.get_subscription_count() > 0
-                and "study" in self.got["place"] and self.got["seen"])
+                and "study" in self.got["place"] and self.got["seen"]
+                and "I saw the laptop." in saw and "I saw the keyboard." in saw)
 
     def _on_tick(self):
         self._publish("faces", self.faces)

@@ -1,11 +1,15 @@
 """How to say it, not only what (v1.23).
 
 Alongside the words, a hint for the voice and the face that says them:
-`{"volume": "soft"|"normal", "pace": "slow"|"normal", "tone": "calm"|
+`{"volume": "soft"|"normal"|"loud", "pace": "slow"|"normal", "tone": "calm"|
 "gentle"|"warm"|"bright", "why"}`. Softer and slower for someone upset, a
 hush at night, calm and clear when something is wrong, brighter for
 someone just home. Derived at read time from what the mind already holds;
 mechanical, and nothing is stored.
+
+On top of that, how the person speaking has asked to be talked to (1.25):
+"speak up" is louder (except at night), "you're too loud" is softer
+(except when something is wrong), "slow down" is slower, always.
 """
 from .envelope import age_days
 
@@ -14,6 +18,42 @@ DEFAULT = {"volume": "normal", "pace": "normal", "tone": "warm", "why": None}
 
 def style(mind, who=None, company=None):
     """How to say the next thing to `who`, with `company` listening."""
+    s = _base(mind, who, company)
+    try:
+        from .lessons import likes
+        theirs = likes(mind, who, heard_by_all(company))
+    except Exception:
+        theirs = {}
+    why = []
+    name = mind.people.display(who) if who or mind.people.primary_name else "they"
+    vol = (theirs.get("volume") or {}).get("value")
+    if vol == "loud" and s.get("why") != "it's night" and s["volume"] != "loud":
+        s["volume"] = "loud"
+        why.append("%s asked you to speak up" % name)
+    elif vol == "soft" and s["volume"] != "soft" and \
+            not str(s.get("why") or "").startswith("something may be wrong"):
+        s["volume"] = "soft"
+        why.append("%s asked you to speak more softly" % name)
+    if (theirs.get("pace") or {}).get("value") == "slow" and s["pace"] != "slow":
+        s["pace"] = "slow"
+        why.append("%s asked you to slow down" % name)
+    if why:
+        s["why"] = "; ".join(([s["why"]] if s.get("why") else []) + why)
+    return s
+
+
+def heard_by_all(company):
+    """For a record of theirs: could everyone listening have heard it said?
+    None when it is only the two of them."""
+    if company is None:
+        return None
+    if company.get("strangers"):
+        return lambda rec: False
+    others = list(company.get("others") or [])
+    return lambda rec: all(o in (rec.get("heard_by") or []) for o in others)
+
+
+def _base(mind, who=None, company=None):
     from . import feelings, household, quiet, wellbeing
     try:
         if wellbeing.urgent_now(mind):
@@ -59,6 +99,8 @@ def words(s):
     how = []
     if s["volume"] == "soft":
         how.append("softly")
+    elif s["volume"] == "loud":
+        how.append("loudly and clearly")
     if s["pace"] == "slow":
         how.append("slowly")
     how.append({"calm": "calmly", "gentle": "gently", "warm": "warmly", "bright": "brightly"}

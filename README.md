@@ -269,6 +269,27 @@ give it.
   and it may say, honestly, that it would rather stay, and that it's your
   call. It never argues, pleads or brings it up itself, and nothing it
   wants may be about staying on.
+- **How it's done here.** "Here's how to feed Rex: one scoop, then fresh
+  water, then by the back door." It keeps the steps in your words, offers
+  them with the want the next time it means to do it, and tells anyone who
+  lives there how it's done. Shown again, the newest way is the way. A guest
+  teaches it nothing about the house, and hears nothing about it.
+- **A picture of the house.** "I left the oven on." "The back door's
+  open." Your robot's camera, or a smart-home sensor, can say so too. It
+  learns how long things usually take ("the kettle should be done in a
+  minute"), and says once, to someone who lives there, when the stove has
+  been on an hour, water's been running, or a door is open at night. It
+  knows where your keys usually are, not just where it last saw them.
+- **Goals it helps with.** "Help me drink more water." "My goal is to walk
+  every day." It counts the days it actually happened (it saw you, it did
+  it, or you told it), and now and then, alone with you, it offers a light
+  word of encouragement. Never nagging, never at night.
+- **How you like to be talked to.** "Keep it short." "Slow down." "Speak
+  up, I can't hear you." It remembers, for you, and the voice follows.
+- **Passing things on.** "Tell Alice I'll be late." When Alice is home, and
+  nobody else is there who didn't hear it asked, it tells her, as from you.
+  And when someone who lives there comes back, it knows what happened while
+  they were out ("Sam went out an hour ago").
 
 ## What it is not
 
@@ -476,6 +497,29 @@ Over the web API: `GET /api/lessons`, `/api/days` and `/api/skills`, and
 `POST /api/sleep` and `/api/curious`. On a robot, `RobotMind` sleeps on its
 days by itself and asks its questions like anything else it brings up; on
 ROS 2, a question is a `/themind/reach` with `kind` `question`.
+
+**Knowing the house.**
+
+```python
+mind.teach("feed Rex", ["one scoop", "fresh water"], who="Sam")   # or "here's how to feed Rex: ..."
+mind.how_to("can you feed Rex?")   # {"task": "feed Rex", "steps": [...], "who": "Sam"}
+mind.thing("oven", "on")           # from a sensor; or "I left the oven on", or the body's report
+mind.home()        # {"things": [{"thing": "kettle", "expect": "should be done in about 2 minutes", ...}],
+                   #  "notices": [{"text": "The oven has been on for 70 minutes.", ...}]}
+mind.where_is("keys")      # {..., "where": "kitchen", "usually": "hall"}
+mind.goals("Sam")          # [{"goal": "drink more water", "progress": "on 4 of the last 7 days"}]
+mind.likes("Sam")          # {"volume": "loud", "length": "short"}: style() follows it
+mind.messages()            # [{"from": "Sam", "to": "Alice", "msg": "I'll be late"}]
+mind.message_for(["Alice"])        # then reached(id, text); also house_notice() and encourage()
+```
+
+Over the web API: `POST /api/teach`, `/api/thing`, `/api/goal`,
+`/api/house_notice`, `/api/encourage` and `/api/message_for`, and `GET
+/api/procedures`, `/api/home`, `/api/goals`, `/api/likes` and
+`/api/messages`. On a robot, `RobotMind` passes messages on, says what's
+worth saying about the house, and encourages, like anything else it brings
+up (`kind` `message`, `home` and `goal`); a want it was shown how to do
+carries `steps`.
 
 Who may ask for what needs nothing set: it reads who is asking from the
 household (who lives here, who is a child, who is a guest). Over the web API:
@@ -689,7 +733,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.24.0, format 0.21.** The on-disk format — what a mind is, at rest — is
+**v1.25.0, format 0.22.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -814,7 +858,9 @@ hours and sleep, how to say it, and the family's pets (v1.23), with someone
 it doesn't recognize never taken for the household (v1.23.1), and growing:
 learning from doing and from being corrected, sleeping on the day and
 reviewing it, curiosity, and being honest that it would rather stay on
-(v1.24).
+(v1.24), and knowing the house: how things are done there, what's on and
+how long things take, where things usually are, goals it helps with, how
+each person likes to be talked to, and passing messages on (v1.25).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud
