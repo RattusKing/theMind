@@ -123,7 +123,8 @@ def _pending(mind):
     out = []
     for r in mind.live("messages"):
         if (r.get("expires") or "") <= stamp:
-            mind.stores["messages"].retire(r["id"], "expired")
+            if not mind.readonly:   # a mind opened only to look never writes
+                mind.stores["messages"].retire(r["id"], "expired")
             continue
         out.append(r)
     return out

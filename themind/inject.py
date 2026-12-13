@@ -185,7 +185,7 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
         pass
     try:
         from .lessons import likes as likes_, HOW_WORDS
-        theirs = likes_(mind, who)
+        theirs = likes_(mind, who, audible)   # asked one-on-one, it stays one-on-one
         if theirs:
             name_ = mind.people.display(who) if who or mind.people.primary_name else "THEY"
             blocks.append((_block("HOW %s LIKES TO BE TALKED TO (they asked; keep to it):"

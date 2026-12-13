@@ -139,12 +139,14 @@ def how(text):
     return out
 
 
-def likes(mind, who=None):
+def likes(mind, who=None, audible=None):
     """How `who` likes to be talked to, the newest word on each:
-    {dim: {"value", "t", "quote", "id"}}."""
+    {dim: {"value", "t", "quote", "id"}}. With `audible`, only what everyone
+    listening heard them say: asked one-on-one, it stays one-on-one."""
     from .people import of
     out = {}
-    recs = [r for r in of(mind.live("lessons"), who) if r.get("kind") == "like"]
+    recs = [r for r in of(mind.live("lessons"), who) if r.get("kind") == "like"
+            and (audible is None or audible(r))]
     for r in sorted(recs, key=lambda r: r.get("last_t") or r.get("t") or ""):
         out[r.get("dim")] = {"value": r.get("value"), "t": r.get("last_t") or r.get("t"),
                              "quote": (r.get("src") or {}).get("quote"), "id": r["id"]}
@@ -168,6 +170,9 @@ def _keep(mind, kind, text, quote, who=None, heard_by=None, **extra):
             if r.get("id") == old["id"]:
                 r["times"] = int(r.get("times") or 1) + 1
                 r["last_t"] = now_iso()
+                if heard_by:   # said again in front of others: now they've heard it too
+                    had = list(r.get("heard_by") or [])
+                    r["heard_by"] = had + [k for k in heard_by if k not in had]
         mind.stores["lessons"].rewrite(recs)
         return old["id"]
     fields = {"text": text, "kind": kind, "times": 1}

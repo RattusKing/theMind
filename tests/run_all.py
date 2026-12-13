@@ -7126,6 +7126,16 @@ ok(mH.likes("Sam") == {"volume": "loud", "pace": "slow", "length": "short"}
    and "HOW SAM LIKES TO BE TALKED TO" in ctxH and "- Short answers." in ctxH
    and "- Speak up." in ctxH and "- Speak more slowly." in ctxH,
    "slower and shorter too; the reply knows all of it")
+ok(mH.style("Sam", present=["Ana"])["volume"] == "normal"
+   and "asked you to" not in str(mH.style("Sam", present=["Ana"])["why"])
+   and "HOW SAM LIKES" not in mH.context("what's up?", who="Sam", present=["Ana"])
+   and mH.style("Sam", strangers=True)["volume"] == "normal",
+   "asked one-on-one, it stays one-on-one: not in front of Ana, nor a stranger")
+atH(11, hours=1)
+mH.observe("Keep it short", "Okay.", who="Sam", present=["Ana"])
+ctxH = mH.context("what's up?", who="Sam", present=["Ana"])
+ok("- Short answers." in ctxH and "- Speak up." not in ctxH,
+   "asked in front of Ana, it may follow it in front of Ana")
 atH(12)
 mH.observe("You're too loud", "Sorry.", who="Sam")
 ok(mH.likes("Sam")["volume"] == "soft" and mH.style("Sam")["volume"] == "soft"
@@ -7369,6 +7379,10 @@ mN2.observe("Tell Ben dinner's ready.", "Okay.", who="Sam")
 ok([(m["from"], m["to"]) for m in mN2.messages()] == [("Sam", "Ben")],
    "a message for a child comes only from someone who lives here")
 atH(days=4)
+mN2ro = __import__("themind").Mind(dN2, readonly=True)
+rawN = open(os.path.join(dN2, "stores", "messages.jsonl")).read()
+ok(mN2ro.messages() == [] and open(os.path.join(dN2, "stores", "messages.jsonl")).read() == rawN,
+   "a mind opened only to look sees it's past, and writes nothing")
 ok(mN2.messages() == [], "unsaid after three days, it lets it go")
 atH(days=4, hours=1)
 mN2.experience("Sam left.", kind="left", where="hall", present=["Sam"])

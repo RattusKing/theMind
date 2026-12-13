@@ -21,7 +21,7 @@ def style(mind, who=None, company=None):
     s = _base(mind, who, company)
     try:
         from .lessons import likes
-        theirs = likes(mind, who)
+        theirs = likes(mind, who, heard_by_all(company))
     except Exception:
         theirs = {}
     why = []
@@ -40,6 +40,17 @@ def style(mind, who=None, company=None):
     if why:
         s["why"] = "; ".join(([s["why"]] if s.get("why") else []) + why)
     return s
+
+
+def heard_by_all(company):
+    """For a record of theirs: could everyone listening have heard it said?
+    None when it is only the two of them."""
+    if company is None:
+        return None
+    if company.get("strangers"):
+        return lambda rec: False
+    others = list(company.get("others") or [])
+    return lambda rec: all(o in (rec.get("heard_by") or []) for o in others)
 
 
 def _base(mind, who=None, company=None):

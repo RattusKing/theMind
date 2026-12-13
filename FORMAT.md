@@ -682,7 +682,8 @@ someone said or the body reported; nothing here is a model's guess.
   you", "you're too loud"). One live record per person and `dim`: a newer
   word retires the older (`changed`). The voice hint follows it (see
   **How to say it**): louder except at night, softer except when something
-  is wrong, slower always. `who`, `heard_by`.
+  is wrong, slower always. `who`, `heard_by`: in company, only what everyone
+  there heard them ask is used or served.
 
 Corrections and preferences are the speaker's: served only to them, in
 company only where everyone there heard them said, and forgotten when they
