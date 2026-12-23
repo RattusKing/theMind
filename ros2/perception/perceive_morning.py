@@ -26,7 +26,10 @@ def where_at(t):
         return (-4.0, 0.0)    # the kitchen
     if t < 7.0:
         return (0.0, 0.0)     # the doorway between: no zone
-    return (5.0, 0.5)         # the garden
+    return (5.0, 0.5)         # the garden, where it parks
+
+
+QUIET_FROM = 7.0   # parked in the garden, the localizer goes quiet, like AMCL
 
 
 def seen_at(t):
@@ -34,7 +37,7 @@ def seen_at(t):
     # arriving), so the place is known before anything is seen there.
     if 2.0 <= t < 5.5:
         return [("cup", 0.91), ("person", 0.97), ("vase", 0.2)]
-    if 9.0 <= t < 12.0:
+    if 10.0 <= t < 13.0:   # parked: the garden comes from its last pose, within ~2 s
         return [("apple_tree", 0.83)]
     return []
 
@@ -65,6 +68,7 @@ class Morning(Node):
         self.t = 0.0
         self.step = 0
         self.started = False
+        self.parked = False
         self.create_timer(1.0 / HZ, self._on_tick)
 
     def _listen(self, topic):
@@ -82,10 +86,14 @@ class Morning(Node):
             self.started = True
             self.get_logger().info("perception is listening; the morning begins")
         self.t += 1.0 / HZ
-        x, y = where_at(self.t)
-        odom = Odometry()
-        odom.pose.pose.position.x, odom.pose.pose.position.y = x, y
-        self.odom.publish(odom)
+        if self.t < QUIET_FROM or not self.parked:
+            x, y = where_at(self.t)
+            odom = Odometry()
+            odom.pose.pose.position.x, odom.pose.pose.position.y = x, y
+            self.odom.publish(odom)
+            # a few poses in the first quarter second (one may be dropped), far
+            # too few to settle on: from then on only its last pose says where
+            self.parked = self.t >= QUIET_FROM + 0.25
         arr = Detection2DArray()
         for label, score in seen_at(self.t):
             det = Detection2D()

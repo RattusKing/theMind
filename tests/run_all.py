@@ -4445,6 +4445,23 @@ ok(zP.feed(2.5, 0, 14.0) is None and zP.feed(1.5, 0, 14.5) is None and zP.feed(2
    and zP.feed(5, 1, 15.6) is None and zP.feed(5, 1, 16.1) == "garden",
    "brushing a zone's edge is not arriving: it has to settle there")
 ok(zP.feed(float("nan"), 0, 17) is None and zP.feed(5, 1, None) is None, "a pose it cannot read is nothing")
+# from real robot recordings (1.25.1): AMCL sent one pose, then nothing while it stood still
+zPark = adapters_P.Zones(ZONES_P, settle=1.0)
+ok(zPark.poll(5.0) is None and zPark.feed(-4, 0, 100.0) is None and zPark.poll(100.5) is None
+   and zPark.poll(101.0) == "kitchen" and zPark.poll(102.0) is None,
+   "parked in a room with one pose and then silence, it is still placed there, once")
+zHall = adapters_P.Zones(ZONES_P, settle=1.0)
+ok(zHall.feed(0, 0, 10.0) is None and zHall.poll(30.0) is None,
+   "parked between zones, it is nowhere new")
+zLoop = adapters_P.Zones(ZONES_P, settle=1.0)
+ok(zLoop.feed(-4, 0, 0.0) is None and zLoop.feed(-4, 0, 1.0) == "kitchen"
+   and zLoop.feed(5, 1, 50.0) is None   # arriving in the garden as the recording ends...
+   and zLoop.feed(5, 1, 0.2) is None and zLoop.feed(5, 1, 1.3) == "garden"   # ...and it loops
+   and zLoop.feed(-4, 0, 5.0) is None and zLoop.feed(-4, 0, 6.1) == "kitchen",
+   "when the clock goes back (a recording on a loop), places keep coming")
+zReset = adapters_P.Zones(ZONES_P, settle=1.0)
+ok(zReset.feed(-4, 0, 100.0) is None and zReset.poll(0.5) is None and zReset.poll(1.6) == "kitchen",
+   "and a simulation reset while it settles starts the settling again from the new time")
 fileZ = os.path.join(tempfile.mkdtemp(prefix="zones_"), "zones.json")
 json.dump(ZONES_P, open(fileZ, "w"))
 ok(adapters_P.Zones(fileZ).zone_at(5, 0) == "garden", "zones come from a file you write once")
@@ -4614,6 +4631,19 @@ try:
        and json.loads(sentP[4][1])["text"] == "I heard a doorbell." and json.loads(sentP[5][1]) == [],
        "a pose, a detector, a face, speech and a sound become a morning: arrived, saw, came in, "
        "said, heard, left; and its own voice was not heard back")
+    FakeNode_R2.PARAMS = {"zones": fileZ, "faces_topic": ""}
+    nodePark = perception_P.Perception()
+    sentPark = []
+    for topic, pub in nodePark.pubs.items():
+        pub.publish = (lambda t: lambda msg: sentPark.append((t, msg.data)))(topic)
+    FakeNode_R2.ROS_NS = int(1 * 1e9)
+    nodePark.subs["/odom"][1](Odom_P(5, 1))   # one pose, then the localizer goes quiet
+    for secsPark in (1.5, 2.5, 3.5):
+        FakeNode_R2.ROS_NS = int(secsPark * 1e9)
+        for seconds, fn in nodePark.timers:
+            fn()
+    ok(sentPark == [("/themind/place", "garden")] and nodePark.where == "garden",
+       "on ROS, a robot parked with one pose and a quiet localizer is placed, once")
     FakeNode_R2.PARAMS = {"pose_topic": "", "detections_topic": "", "faces_topic": "",
                           "speech_topic": "", "sounds_topic": "", "expressions_topic": "",
                           "voice_emotion_topic": "", "activities_topic": ""}
@@ -4855,6 +4885,12 @@ rX = RobotMind_X(dX, chat=chatX, persona="You are Pip.", zones=ZONES_P, gone_sec
                  clock=lambda: 0.0)
 ok(rX.pose(-4, 0, t=0) is None and rX.pose(-4, 0, t=1.2) == "kitchen"
    and rX.senses.where == "kitchen", "a pose on its map, settled in a room, is arriving there")
+dPark = tempfile.mkdtemp(prefix="mind_")
+rPark = RobotMind_X(dPark, zones=ZONES_P, clock=lambda: 0.0)
+ok(rPark.pose(5, 1, t=0) is None and rPark.senses.where is None
+   and isinstance(rPark.tick(t=2.0), list) and rPark.senses.where == "garden",
+   "a robot without ROS, parked after one pose, is placed by its next tick")
+shutil.rmtree(dPark, ignore_errors=True)
 ok(rX.seen([("cup", 0.9), ("person", 0.99)], t=2) == [] and rX.seen([("cup", 0.9)], t=2.1) == []
    and rX.seen([("cup", 0.9)], t=2.2) == ["cup"] and rX.seen([("cup", 0.9)], t=2.3) == [],
    "a detector's frames are one sighting, and a person is never a thing it saw")

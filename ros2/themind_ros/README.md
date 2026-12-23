@@ -160,7 +160,7 @@ ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind perception:=tru
 
 | It listens to | Type | It becomes |
 | --- | --- | --- |
-| `/odom` (`pose_topic`) | `nav_msgs/Odometry`; or `geometry_msgs/PoseWithCovarianceStamped` (AMCL) with `pose_type:=covariance`, or `PoseStamped` with `pose_type:=pose` | `/themind/place`, once it has settled for a second in a zone from your zones file. A corridor between zones is no place: it is still where it was |
+| `/odom` (`pose_topic`) | `nav_msgs/Odometry`; or `geometry_msgs/PoseWithCovarianceStamped` (AMCL) with `pose_type:=covariance`, or `PoseStamped` with `pose_type:=pose` | `/themind/place`, once it has settled for a second in a zone from your zones file. A corridor between zones is no place: it is still where it was. A localizer that goes quiet while the robot stands still (AMCL does) is fine: the last pose still places it, and a recording replayed on a loop keeps its places |
 | `/detections` | `vision_msgs/Detection2DArray` (or `Detection3DArray` with `detections_type:=3d`) | `/themind/experience` "I saw the cup.": once a label has held above `min_score` (0.5) for `min_frames` (3) frames within `seen_window_seconds` (2), then not again in the same place for half an hour |
 | `/themind/faces` | `std_msgs/String`: `["Sam", "Ana"]`; or a `Detection2DArray` whose class ids are names, with `faces_type:=detections` | `/themind/present`: someone recognized for a second is there, and leaves after 15 seconds unseen |
 | `/speech/text`, `/speech/speaker` | `std_msgs/String`: what speech-to-text heard, and who speaker recognition says spoke | `/themind/heard` `{"who", "text"}`, named only if the speaker was recognized within 3 seconds |

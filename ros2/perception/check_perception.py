@@ -28,7 +28,8 @@ def check(cond, label):
 
 check(pub.get("/themind/place") == ["kitchen", "garden"]
       and texts["I arrived at the kitchen."] == 1 and texts["I arrived at the garden."] == 1,
-      "odometry and two zones became two arrivals; the doorway between was no place")
+      "odometry and two zones became two arrivals; the doorway between was no place; parked "
+      "in the garden, one pose and then a quiet localizer was enough")
 check(texts["I saw the cup."] == 1 and by_text["I saw the cup."]["where"] == "kitchen"
       and by_text["I saw the cup."]["src"]["ref"] == "camera",
       "a detector repeating 'cup' for four seconds was one moment, in the kitchen")
