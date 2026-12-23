@@ -733,7 +733,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.25.0, format 0.22.** The on-disk format — what a mind is, at rest — is
+**v1.25.1, format 0.22.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -860,7 +860,10 @@ learning from doing and from being corrected, sleeping on the day and
 reviewing it, curiosity, and being honest that it would rather stay on
 (v1.24), and knowing the house: how things are done there, what's on and
 how long things take, where things usually are, goals it helps with, how
-each person likes to be talked to, and passing messages on (v1.25).
+each person likes to be talked to, and passing messages on (v1.25), and
+rooms that hold up on real robot recordings: a robot parked with a quiet
+localizer is still placed, and a recording replayed on a loop keeps its
+places (v1.25.1).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud

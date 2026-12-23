@@ -16,6 +16,8 @@ What it listens to (each topic is a parameter; set one to "" to turn it off):
                       geometry_msgs/PoseWithCovarianceStamped ("covariance",
                       as AMCL publishes) or PoseStamped ("pose"). Only used
                       with a `zones` file, which names the places on the map.
+                      A localizer that goes quiet while the robot stands
+                      still is fine: the last pose still places it.
     detections_topic  vision_msgs/Detection2DArray (or Detection3DArray with
                       detections_type "3d"): things it saw, by class label
     faces_topic       who it recognizes: std_msgs/String with names, as
@@ -128,6 +130,9 @@ class Perception(Node):
             self.create_subscription(PoseMsg, p["pose_topic"], self._on_pose,
                                      qos_profile_sensor_data if PoseMsg.__name__ == "Odometry"
                                      else 10)
+            # A localizer like AMCL goes quiet while the robot stands still:
+            # once a second, the last pose still says where it is.
+            self.create_timer(1.0, self._on_zones_tick)
             self.wired.append("places from %s (%d zones)" % (p["pose_topic"], len(self.zones.zones)))
 
         ignore = [x for x in str(p["ignore_labels"] or "").split(",") if x.strip()]
@@ -210,7 +215,12 @@ class Perception(Node):
     # ── where ────────────────────────────────────────────────────────────────
     def _on_pose(self, msg):
         pose = msg.pose.pose if hasattr(msg.pose, "pose") else msg.pose
-        name = self.zones.feed(pose.position.x, pose.position.y, self._now())
+        self._placed(self.zones.feed(pose.position.x, pose.position.y, self._now()))
+
+    def _on_zones_tick(self):
+        self._placed(self.zones.poll(self._now()))
+
+    def _placed(self, name):
         if name:
             self.where = name
             self._publish(self.place_pub, name)

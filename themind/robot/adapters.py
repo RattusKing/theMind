@@ -58,7 +58,14 @@ class Zones:
     `feed(x, y, t)` returns a place name when the robot has settled in a
     zone other than the one it last reported: inside it for `settle`
     seconds. Between zones (a corridor, a doorway) nothing changes: it is
-    still where it last was."""
+    still where it last was.
+
+    `poll(t)`, about once a second, settles it from the last pose when no
+    new one comes (1.25.1): a localizer like AMCL goes quiet while the robot
+    stands still, so a robot parked in a room is still placed there. When
+    the clock goes back (a recording replayed on a loop, a simulation
+    reset), the settling starts again from the new time instead of waiting
+    for one that may never come."""
 
     def __init__(self, spec, settle=1.0):
         if isinstance(spec, str):
@@ -86,6 +93,7 @@ class Zones:
         self.settle = float(settle)
         self.reported = None
         self._candidate = None   # (name, since)
+        self._here = None        # the zone of the last pose (None: between zones, or none yet)
 
     def center(self, name):
         """The middle of a named zone, (x, y), or None: somewhere to send a
@@ -122,12 +130,23 @@ class Zones:
         x, y, t = _finite(x), _finite(y), _finite(t)
         if x is None or y is None or t is None:
             return None
-        name = self.zone_at(x, y)
+        self._here = self.zone_at(x, y)
+        return self._settle(self._here, t)
+
+    def poll(self, t):
+        """No new pose since the last one: still where that pose put it.
+        Returns a place name when that settles it somewhere new, else None."""
+        t = _finite(t)
+        if t is None:
+            return None
+        return self._settle(self._here, t)
+
+    def _settle(self, name, t):
         if name is None or name == self.reported:
             self._candidate = None
             return None
-        if self._candidate is None or self._candidate[0] != name:
-            self._candidate = (name, t)
+        if self._candidate is None or self._candidate[0] != name or t < self._candidate[1]:
+            self._candidate = (name, t)   # new here, or the clock went back: from now
         if t - self._candidate[1] >= self.settle:
             self.reported = name
             self._candidate = None

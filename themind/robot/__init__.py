@@ -290,6 +290,10 @@ class RobotMind:
         whatever it had offered, `withdrawn`)."""
         t = self._t(t)
         events, self.pending = self.pending, []
+        if self.zones is not None:   # parked: the last pose still says where it is (1.25.1)
+            room = self.zones.poll(t)
+            if room:
+                self.senses.place(room, topic=None)
         now = self.presence.tick(t)
         if now is not None:
             self._people(now)
