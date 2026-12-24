@@ -20,7 +20,7 @@ the tail of thirteen passes starves at the bottom of one.
 """
 from . import (extract, challenge, consolidate, selfhood, felt_sense, reflect,  # noqa: F401
                growth, desire, inner_state, divergence, expect, story, tune, apprehend,
-               interest, reach, lived, intend)
+               interest, reach, lived, intend, wander)
 from ..envelope import age_days, now_iso
 
 URGENT_FLOOR = 0.25   # six hours: urgency may jump a rhythm, never spin on one
@@ -50,6 +50,13 @@ def urgency(mind, st):
     except Exception:
         pass
     try:
+        from ..imagine import surprises
+        newest = max((s.get("t") or "" for s in surprises(mind)), default="")
+        if newest and newest > (st.get("last_reflect") or ""):
+            out["reflect"] = "something wasn't as it had pictured"
+    except Exception:
+        pass
+    try:
         from ..needs import pressing
         if any(state == "unmet" for _n, state, _t in pressing(mind)):
             out["inner_state"] = "something it needs is going unmet"
@@ -71,7 +78,7 @@ TIMERS = {
     "inner_state": "last_inner", "divergence": "last_divergence", "expect": "last_expect",
     "story": "last_story", "interest": "last_interest", "apprehend": "last_apprehend",
     "tune": "last_tune", "reach": "last_reach", "lived": "last_lived",
-    "intend": "last_intend",
+    "intend": "last_intend", "wander": "last_wander",
 }
 
 
@@ -150,6 +157,8 @@ def due_passes(mind):
         due.append(("lived", lived.run))
     if intend.due(mind, st):
         due.append(("intend", intend.run))
+    if wander.due(mind, st):
+        due.append(("wander", wander.run))
     # Something that crossed a line can jump its rhythm, so long as its own
     # material is there and it has not just run. `_material` is each pass's
     # own readiness check; asking it here is how urgency avoids offering a

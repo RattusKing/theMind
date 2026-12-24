@@ -116,7 +116,9 @@ def _settle(mind, exp_id, note):
         text = "As I expected: %s" % exp.get("text", "")
         kind, salience = "confirmed", CONFIRM_SALIENCE
     digest = make_record("r", {"kind": "record", "ref": exp_id},
-                         salience=salience, text=text, kind=kind)
+                         salience=salience, text=text, kind=kind,
+                         # whose it was about, so it is told to no one else (1.26)
+                         **{k: exp[k] for k in ("who", "heard_by") if exp.get(k)})
     if mind.stores["reflections"].append(digest):
         mind.stores["expectations"].supersede(exp_id, digest["id"])
 

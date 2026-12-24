@@ -550,9 +550,17 @@ class Senses:
         self.shown = m
         return m
 
+    def _on_its_mind(self):
+        """What has its attention, for anyone looking at a dashboard: words
+        only for what is nobody's in particular."""
+        return [{"kind": i["kind"], "text": i["text"], "strength": i["strength"]}
+                for i in self.mind.now(public=True)]
+
     def state(self):
         """How it is, for anyone watching: where, who, its body, its stage,
-        its mood, and what it would like to do, if anything."""
+        its mood, what is on its mind (1.26: what may be said in front of
+        everyone here, anything else only as its gist), and what it would
+        like to do, if anything."""
         spot = self.mind.place()
         w = self.mind.intend()
         return {"where": (spot or {}).get("name") or self.where, "present": list(self.present),
@@ -561,5 +569,6 @@ class Senses:
                          for n, lv, note in self.mind.sense_body({})],
                 "stage": self.mind.stage().get("name"),
                 "mood": self.mind.mood(),
+                "on_its_mind": self._on_its_mind(),
                 "would_like": {k: w.get(k) for k in ("id", "text", "kind", "target")}
                 if w else None}

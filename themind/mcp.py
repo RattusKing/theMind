@@ -335,7 +335,9 @@ class MindMCP:
         to a model. Aborts at the first model call — before timers or writes
         that depend on its output."""
         def capture_call(purpose, system, user, max_tokens=500):
-            raise _NeedModel(purpose, system, user, max_tokens)
+            from . import workspace
+            raise _NeedModel(purpose, system, workspace.tell(self.mind, purpose, user),
+                             max_tokens)
         with self._model_lock:   # the hook is the mind's own: two at once would cross wires
             self.mind._call = capture_call
             try:
@@ -585,6 +587,20 @@ class _HTTPHandler(BaseHTTPRequestHandler):
         host = self.headers.get("Host") or "%s:%d" % self.server.server_address[:2]
         return "%s://%s%s" % (proto, host, prefix)
 
+    def _query(self):
+        """What a GET asks for, as a body would say it: ?who=Alice&n=3, with
+        `present` a list (repeated, or with commas) and `strangers` a yes or
+        no. The token is not part of the question."""
+        out = {}
+        for k, v in parse_qs(urlparse(self.path).query).items():
+            if k == "present":
+                out[k] = [n for part in v for n in part.split(",")]
+            elif k == "strangers":
+                out[k] = v[0].lower() in ("1", "true", "yes")
+            elif k != "token":
+                out[k] = v[0]
+        return out
+
     def _api(self, method, prefix, route):
         from .api import PUBLIC
         if not self.server.allow(self.client_address[0]):
@@ -594,7 +610,7 @@ class _HTTPHandler(BaseHTTPRequestHandler):
         if key not in PUBLIC and not self.server.authorized(self):
             self._send(401, json.dumps({"error": "unauthorized"}).encode())
             return
-        body = {}
+        body = self._query() if method == "GET" else {}
         if method == "POST":
             try:
                 length = int(self.headers.get("Content-Length") or 0)

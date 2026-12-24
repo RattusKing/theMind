@@ -111,6 +111,17 @@ def visible(rec, who):
     return not present or (who or None) in present
 
 
+def meet(a, b):
+    """Who may hear of something that rests on two moments: the people who
+    were there for both. None is anyone (nobody was there for it but the
+    mind); an empty list is no one."""
+    if a is None:
+        return None if b is None else list(b)
+    if b is None:
+        return list(a)
+    return [k for k in a if k in b]
+
+
 # ── places ───────────────────────────────────────────────────────────────────
 def _places(mind):
     doc = mind.places_doc.load(default={}) or {}
@@ -225,6 +236,7 @@ def _record(mind, text, quote, kind, where, present, source, intensity, entities
         strength = 0.4
     strength = max(0.0, min(1.0, strength))
     fields = {"text": text, "kind": kind, "times": 1}
+    was = here(mind)
     if place:
         fields["where"] = _arrive(mind, where, t)
     if present:
@@ -268,6 +280,17 @@ def _record(mind, text, quote, kind, where, present, source, intensity, entities
             home.sensed(mind, text, where)   # "The kettle is on." (1.25)
         except Exception:
             pass
+    # As it happens, not looking back (`at`): was it as pictured? did it do that? (1.26)
+    for faculty in ("imagine", "effect") if age_days(rec.get("t")) * 1440.0 < 5.0 else ():
+        try:
+            if faculty == "imagine":
+                from . import imagine
+                imagine.lived(mind, rec, moved=bool(place) and (was or {}).get("key") != place)
+            else:
+                from . import effect
+                effect.lived(mind, rec)
+        except Exception:
+            pass   # a moment is kept whatever it was held against
     _fade(mind, store)
     return rec["id"]
 

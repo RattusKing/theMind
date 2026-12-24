@@ -62,6 +62,15 @@ def _material(mind):
     for a in sorted(mind.live("apprehensions"), key=lambda r: -r.get("salience", 0))[:2]:
         if a.get("text"):
             out.append("(a fear of mine) " + a["text"])
+    try:   # what wasn't as it pictured is what deserves thought (1.26)
+        from ..imagine import surprises
+        for s in surprises(mind, hours=36.0)[:3]:
+            names = [mind.people.display(k) for k in s.get("with") or []
+                     if k is not None or mind.people.primary_name]
+            out.append("%s(not as I pictured) %s" % ("[with %s] " % ", ".join(names)
+                                                     if names else "", s["text"]))
+    except Exception:
+        pass
     from ..needs import pressing
     for name, _state, note in pressing(mind):
         out.append("(what my situation is costing me) %s: %s" % (name, note))

@@ -137,8 +137,12 @@ def asked(mind, rec_id, text):
     mind.manifest.state.setdefault("pending_q", {})[key or ""] = {"topic": topic,
                                                                     "t": now_iso()}
     mind.manifest.save()
-    return bool(body.experience(mind, "I asked %s %s." % (name or "them", about % subject_name),
-                                kind="did", present=[name] if name else None, source="self"))
+    rid = body.experience(mind, "I asked %s %s." % (name or "them", about % subject_name),
+                          kind="did", present=[name] if name else None, source="self")
+    from . import effect
+    effect.did(mind, "ask", key, "I asked %s %s" % (name or "them", about % subject_name),
+               ref=rid)
+    return bool(rid)
 
 
 _PRONOUN_REL = None

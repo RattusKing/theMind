@@ -132,7 +132,9 @@ def _material(mind, who):
         out.append((r["id"], "(something you're into) " + r.get("text", "")))
     for r in [o for o in mind.live("observations") if not o.get("interest")][-2:]:
         out.append((r["id"], "(something you noticed) " + r.get("text", "")))
-    for r in sorted(mind.live("own_desires"), key=lambda x: -x.get("salience", 0))[:2]:
+    from ..privacy import may_hear
+    for r in sorted((w for w in mind.live("own_desires") if may_hear(mind, w, who)),
+                    key=lambda x: -x.get("salience", 0))[:2]:
         out.append((r["id"], "(you want) " + r.get("text", "")))
     return out
 
@@ -292,6 +294,12 @@ def delivered(mind, reach_id, text):
         return False
     mind.stores["reachouts"].supersede(reach_id, said["id"])
     mind.people.note_reached(who)
+    try:
+        from .. import effect
+        name = mind.people.display(who) if who or mind.people.primary_name else "them"
+        effect.did(mind, "reach", who, "I wrote to %s first" % name, ref=said["id"])
+    except Exception:
+        pass
     return True
 
 

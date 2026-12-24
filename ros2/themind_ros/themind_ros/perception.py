@@ -59,7 +59,9 @@ It never commands anything, and it never guesses: a face nobody recognized
 never becomes a name (though it does count as someone who can hear), and a
 person-shaped detection is never a thing it saw. When the bridge says that
 someone it did not recognize has told it their name (/themind/introduced),
-that unrecognized face is taken to be them until your recognizer learns it.
+that unrecognized face is taken to be them until your recognizer learns it. And
+when the bridge says what the mind pictures where it has just arrived
+(/themind/expecting), those things are recognized one frame sooner.
 """
 import json
 
@@ -116,6 +118,7 @@ class Perception(Node):
         # where sightings and sounds are counted.
         self.create_subscription(String, "/themind/place", self._on_place, 10)
         self.create_subscription(String, "/themind/introduced", self._on_introduced, 10)
+        self.create_subscription(String, "/themind/expecting", self._on_expecting, 10)
 
         self.zones = None
         if p["zones"] and p["pose_topic"]:
@@ -234,6 +237,13 @@ class Perception(Node):
     def _on_detections(self, msg):
         for name in self.sightings.feed(_labels(msg), self._now(), self.where):
             self._publish(self.experience_pub, Sightings.moment(name))
+
+    def _on_expecting(self, msg):
+        """What the mind pictures here: recognized a frame sooner (1.26)."""
+        try:
+            self.sightings.expect(json.loads(msg.data).get("things"))
+        except Exception:
+            pass
 
     # ── who ──────────────────────────────────────────────────────────────────
     def _on_faces(self, msg):

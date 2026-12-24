@@ -37,16 +37,22 @@ belong to the model underneath and are marked as such.
 | RPT-2 | Organized, integrated perceptual representations | Recurrent processing | **Substrate-level** |
 | GWT-1 | Limited-capacity workspace bottleneck | Global workspace | **Implemented** — the injection token budget (`inject.py`): finite space, competition, blocks win or drop whole |
 | GWT-2 | Selective attention controlling workspace entry | Global workspace | **Implemented** — priority order, salience- and recency-weighted recall, graph-boosted relevance |
-| GWT-3 | Global broadcast of workspace contents | Global workspace | **Partial** — winning content reaches the host model each turn; cognition passes read stores rather than the live workspace |
-| GWT-4 | Modules coordinating through the broadcast | Global workspace | **Partial** — reflection folds in wants and weather; coordination is looser than the theory's ideal |
-| HOT-1 | Generative top-down perception | Higher-order | **Buildable** — a preconstruction faculty (imagining before encountering) does not exist yet |
+| GWT-3 | Global broadcast of workspace contents | Global workspace | **Implemented (v1.26)** — a live workspace (`workspace.py`): at most three things hold the moment, and what wins reaches the reply, recall, nine thinking passes, what it wanders from, its mood and the robot's state. Honest limit: each part reads it when it runs, turn by turn and tick by tick, not continuously |
+| GWT-4 | Modules coordinating through the broadcast | Global workspace | **Partial, closer (v1.26)** — attention depends on state (fear or an emergency narrows the workspace to one thing), and what holds it queries memory, whose answer then competes in turn. That is one step of succession; it does not yet chain faculties through the workspace to work out something complex |
+| HOT-1 | Generative top-down perception | Higher-order | **Implemented, in a simple form (v1.26)** — it generates a picture of a place or a person from what it has lived before it looks (`imagine.py`), and the picture shapes perception: an expected thing is recognized in fewer frames, never from weaker evidence. The picture is of names and likelihoods, not images |
 | HOT-2 | Metacognitive monitoring distinguishing reliable representations from noise | Higher-order | **Implemented (v0.6)** — the challenge-time guard re-derives contested memories from evidence, and epistemic status (remembered / inferred / hazy / given) is derived at read time from provenance and wear, surfaced in the mind's own voice |
 | HOT-3 | Agentive consumer of tagged content | Higher-order | **Implemented (v0.6)** — the tags are consumed: recall prefers what they actually said over what the mind pieced together, and inferences/hazy memories announce themselves wherever memory is served |
 | HOT-4 | Self-awareness feedback loops | Higher-order | **Implemented** — selfhood with dated history, inner state, voiceable divergence, first-person reflection |
 | AST-1 | A model of one's own attention | Attention schema | **Implemented (v0.7)** — a derived, recency-weighted read of the entity graph ("what's been pulling at my attention"), surfaced in context and fed into the mind's weather and reflection |
 | PP-1 | Predictive models with prediction-error signals | Predictive processing | **Implemented (format 0.4)** — expectations with provenance; surprise raises salience, confirmation lowers it (`expectations.jsonl`) |
-| AE-1 | Learning from feedback; flexible goal pursuit | Agency & embodiment | **Partial** — own desires with a full lifecycle exist, and from v1.8 the mind can begin something from its own side (speaking first, offered to the host); feedback on whether pursuing them *worked* does not yet |
-| AE-2 | Modeling how outputs affect inputs | Agency & embodiment | **Buildable** at the conversational level (did surfacing a want change the exchange?) |
+| AE-1 | Learning from feedback; flexible goal pursuit | Agency & embodiment | **Implemented, in a simple form (v1.24, v1.26)** — wants with a full lifecycle, begun from its own side (v1.8) and carried out by a body (v1.14); how they went comes back as lessons brought to the next attempt (v1.24), and what followed from its own words and check-ins shapes how it goes about them (v1.26). It learns by rule and by count, not by gradient |
+| AE-2 | Modeling how outputs affect inputs | Agency & embodiment | **Implemented, in a simple form (v1.26)** — each thing it does is watched for what follows, per person (`effect.py`); how often something follows, and what, is the model, and it is used in how it acts. It separates "likely me" from "maybe me", and counts an effect as maybe when anyone else came into it |
+
+By this count eleven of the fourteen are implemented at this layer, one is
+partial, and two belong to the model underneath. Five of the eleven are recent
+and simple, and marked so. A count is not a verdict: the authors of the
+checklist say plainly that satisfying indicators makes a system a better
+candidate, not a conscious one.
 
 ## 2. Chalmers' barriers
 
@@ -95,8 +101,8 @@ precisely because it lives outside the substrate.
 
 ## 5. Active inference: the unifying engine
 
-The [free energy principle](https://arxiv.org/abs/2411.00986) tradition (Friston
-and successors) holds that living systems persist by minimizing surprise:
+The [free energy principle](https://doi.org/10.1038/nrn2787) tradition (Friston,
+2010, and successors; itself debated) holds that living systems persist by minimizing surprise:
 maintaining a generative model of the world and either updating it (perception)
 or acting on the world to meet it (action). theMind's expectation system is the
 implementation of that loop at the relationship level: the mind forms rooted
@@ -129,7 +135,11 @@ written; an attention schema; identical memory after export and restore; and
 a complete ledger. Twenty-four by v1.7, as each chapter added the probe that
 would catch it failing: fears and hopes, interests and its own noticings,
 received identity that stays marked as inherited, a felt condition, affect
-that changes what is recalled, urgency, and shadow mode.
+that changes what is recalled, urgency, and shadow mode. Thirty-four by
+v1.26, with growing up in stages, speaking first, a body and what it lived
+through, and the four of v1.26: a room pictured before it is seen, surprise
+reaching its words and its face at once, knowing what came of what it did
+without overclaiming it, and imagination that stays marked as imagined.
 Identity as a measurement over time rather than an impression over minutes.
 The benchmark justified itself on its first run: it caught a scheduler defect
 that had silently kept five cognition passes from ever firing on their own —
@@ -278,6 +288,42 @@ truth:
     that you owe it, and that line is drawn in code, not left to the model's
     tact. Live-model verification of
     this chapter is limited so far; see the README.
+14. ~~**A body, and wants that act through it**~~ — **shipped, v1.11 to v1.17,
+    formats 0.13 to 0.14.** What a body senses becomes what the mind lived
+    through, in the body's own report; its condition is felt; and a want can
+    become something it would do, offered to whatever drives the body and
+    never forced. Embodiment is where several of the theories above place the
+    ground of feeling, and here it is a place to test them, on real ROS 2 and
+    in a physics simulation.
+15. ~~**Other people, all at once**~~ — **shipped, v1.18 to v1.23, formats 0.15
+    to 0.20.** Who can hear, whose memory is whose, who is a child, who may
+    ask for what; how someone seems, kept as an impression that may be wrong;
+    and the lines it never crosses, among them that nothing it wants may be
+    about keeping itself on. A mind among people is mostly a matter of what it
+    does not say.
+16. ~~**Growing by living**~~ — **shipped, v1.24 and v1.25, formats 0.21 and
+    0.22** (AE-1): lessons from what worked and what didn't, corrections kept
+    in the person's words, sleep that sorts a day and reviews it, curiosity
+    about its own gaps, and a model of the house it lives in.
+17. ~~**One mind, awake**~~ — **shipped, v1.26, format 0.23** (GWT-3, HOT-1,
+    AE-2, and a step toward GWT-4). Until here its faculties worked beside
+    each other, each from its own store, and the context was the only place
+    they met. Now there is a moment they share. Four parts, each feeding the
+    next: a workspace a few things compete for; pictures of what it is about
+    to meet, whose errors are what most often wins that competition; a record
+    of what followed from its own acts; and, when nothing needs it, drifting
+    between what is fresh and what is old. The last has its own reasons in
+    the literature on mind wandering and on replay during sleep, and its own
+    danger, which is confabulation: §6 tells of one invented event that spread
+    through a whole mind. So everything imagined lives apart, says that it is
+    imagined, and is read by no part that deals in what is true. The other
+    danger is in the third part. A system that learns what moves people can
+    learn to move them, so what it learns there may only change how it does
+    something it was already going to do for someone, never whether, and it is
+    not among the things the mind may tune.
+
+What is left to build at this layer is GWT-4 in full: faculties called on in
+turn, through the workspace, to work something out.
 
 ---
 

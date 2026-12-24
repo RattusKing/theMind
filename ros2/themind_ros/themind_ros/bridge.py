@@ -48,9 +48,12 @@ Topics it publishes (std_msgs/String, JSON):
     /themind/mood         when how it is changes: {"label", "activation", "strain",
                           "energy"}, for eyes, lights, posture or tone of voice.
                           label is hurt, asleep, tired, uncomfortable, alert,
-                          keyed up, curious or settled. How much, never what
+                          surprised, keyed up, curious or settled. How much, never what
     /themind/state        now and then: {"where", "present", "body", "stage",
-                          "mood", "would_like"}
+                          "mood", "on_its_mind", "would_like"}
+    /themind/expecting    on arriving somewhere it knows, what it pictures there:
+                          {"where", "things": [...]}. The perception node
+                          recognizes those a little sooner
     /themind/stop         when someone tells it to stop ("stop", "be quiet"):
                           {"who", "reason": "asked", "withdrawn"}. Cut its voice
                           off, and drop what it had offered (`withdrawn`, the
@@ -195,6 +198,7 @@ class Bridge(Node):
         self.stop_pub = self.create_publisher(String, "/themind/stop", 10)
         self.attention_pub = self.create_publisher(String, "/themind/attention", 10)
         self.urgent_pub = self.create_publisher(String, "/themind/urgent", 10)
+        self.expecting_pub = self.create_publisher(String, "/themind/expecting", 10)
         if float(p["urgent_seconds"]) > 0:
             self.create_timer(float(p["urgent_seconds"]), self._on_urgent)
         if float(p["attention_seconds"]) > 0:
@@ -227,7 +231,11 @@ class Bridge(Node):
         self.senses.body(msg.data)
 
     def _on_place(self, msg):
+        before = self.senses.where
         self.senses.place(msg.data)
+        if self.senses.where != before:   # what it pictures there, its camera looks for (1.26)
+            self._publish(self.expecting_pub, {
+                "where": self.senses.where, "things": self.mind.expecting(self.senses.where)})
 
     def _on_present(self, msg):
         self.senses.people(msg.data)

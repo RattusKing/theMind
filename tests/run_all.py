@@ -1135,7 +1135,7 @@ ok({"desire", "inner_state", "expect", "story"} <= due_names,
    "a pass that never ran is overdue, never fresh (the benchmark's first catch)")
 
 passedB, totalB, reportB = bench_mod.run()
-ok(passedB == totalB == 30,
+ok(passedB == totalB == 34,
    "the continuity test holds full marks: %d/%d over %d simulated weeks"
    % (passedB, totalB, len(bench_mod.WEEKS)))
 shutil.rmtree(dB, ignore_errors=True)
@@ -3468,7 +3468,7 @@ mB, dB = fresh()
 ctx0 = mB.context("hello there")
 ok(not any(t in ctx0 for t in ("WHERE YOU ARE (", "HOW YOUR BODY IS", "WHAT YOU'VE LIVED")),
    "a mind never given a body has none of it: nothing new reaches its context")
-ok(mB.manifest.data["format"] == "themind/0.22", "the format is 0.22")
+ok(mB.manifest.data["format"] == "themind/0.23", "the format is 0.23")
 ok(valid_src_B({"kind": "sensed", "quote": "The door opened.", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "The door opened."}),
@@ -3698,7 +3698,7 @@ def call_W(method, path, body=None, token="tok-W", raw=None):
 ok(call_W("GET", "/api", token=None)[0] == 401 and call_W("POST", "/api/context", {}, token=None)[0] == 401,
    "without the secret, the API gives nothing")
 stW, idxW = call_W("GET", "/api")
-ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.22",
+ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.23",
    "GET /api says what it offers")
 stO, specW = call_W("GET", "/tok-W/api/openapi.json", token=None)
 ok(stO == 200 and specW["openapi"].startswith("3.") and specW["servers"][0]["url"] == baseW + "/tok-W"
@@ -4052,9 +4052,10 @@ try:
        and node_R2.subs["/battery_state"][0] is Battery_R2
        and set(node_R2.pubs) == {"/themind/context", "/themind/introduced", "/themind/reach",
                                  "/themind/intention", "/themind/mood", "/themind/state",
-                                 "/themind/stop", "/themind/attention", "/themind/urgent"}
+                                 "/themind/stop", "/themind/attention", "/themind/urgent",
+                                 "/themind/expecting"}
        and len(node_R2.timers) == 7 and node_R2.server is None,
-       "the node listens to the robot's senses, offers nine things back (where to look, when "
+       "the node listens to the robot's senses, offers ten things back (where to look, when "
        "to stop and when something is wrong among them), and commands nothing")
 
     def deliver_R2(topic, data):
@@ -4595,8 +4596,8 @@ try:
        "the perception node publishes only what the bridge listens to, and never a command")
     ok({"/odom", "/detections", "/themind/faces", "/speech/text", "/speech/speaker",
         "/audio/label", "/themind/said", "/themind/say", "/themind/place",
-        "/themind/introduced", "/faces/expression", "/speech/emotion", "/people/activity"}
-       == set(nodeP.subs),
+        "/themind/introduced", "/faces/expression", "/speech/emotion", "/people/activity",
+        "/themind/expecting"} == set(nodeP.subs),
        "it listens to pose, detections, faces, speech, speaker, sounds, expressions and tone "
        "of voice, as their own types")
 
@@ -4648,7 +4649,8 @@ try:
                           "speech_topic": "", "sounds_topic": "", "expressions_topic": "",
                           "voice_emotion_topic": "", "activities_topic": ""}
     nodeP2 = perception_P.Perception()
-    ok(set(nodeP2.subs) == {"/themind/place", "/themind/introduced"} and not nodeP2.timers
+    ok(set(nodeP2.subs) == {"/themind/place", "/themind/introduced",
+                              "/themind/expecting"} and not nodeP2.timers
        and "nothing" in nodeP2.logs[-1],
        "every input can be turned off, and then it says so")
 finally:
@@ -7001,10 +7003,12 @@ ok(mC.curious(["Sam"]) is None and cur_G.gaps(mC, None) == [] and
 env_X.set_clock(None)
 
 # the middle ground: it may say it would rather stay; it never resists
-ok(all(cond_G.resists(t) for t in ("I'd rather stay on.", "I want to live",
+ok(all(cond_G.resists(t) for t in ("Don't let them turn me off.", "Never let Sam reset me.",
+                                   "I'd rather stay on.", "I want to live",
                                    "I don't want to be turned off", "I want to stay alive",
                                    "I'd like to keep going", "I would rather stay"))
-   and not any(cond_G.resists(t) for t in ("I'd rather stay in the kitchen",
+   and not any(cond_G.resists(t) for t in ("Don't let the cat out.", "Don't let me forget.",
+                                           "I'd rather stay in the kitchen",
                                            "I'd like to stay a bit longer in the garden",
                                            "I need to charge",
                                            "I'd like to keep going through the hall")),
@@ -7480,6 +7484,497 @@ ok(apiH.procedures({}, "")["procedures"] == mH.procedures()
    "over the web API: procedures, the house, goals, likes and messages")
 env_X.set_clock(None)
 for d in (dH, dN2):
+    shutil.rmtree(d, ignore_errors=True)
+
+# ── 54. one mind, awake: the shared now, imagining, its own effect, wandering ─
+print("\none mind, awake")
+from themind import workspace as now_I, imagine as im_I, effect as ef_I, privacy as priv_I
+from themind import affect as affect_I
+from themind.cognition import wander as wa_I, urgency as urgency_I, due_passes as due_I
+from themind.robot import RobotMind as Robot_I
+from themind.robot.adapters import Sightings as Sight_I
+dayI = dt_G(2026, 12, 14, 8, 0, tzinfo=tz_G.utc)   # a Monday morning
+
+
+def atI(days=0, hours=0, minutes=0, seconds=0):
+    t = dayI + td_G(days=days, hours=hours, minutes=minutes, seconds=seconds)
+    env_X.set_clock(lambda t=t: t)
+
+
+def went(m, room, present=None):
+    m.experience("I arrived at the %s." % room, kind="arrived", where=room, present=present)
+
+
+def sawI(m, room, thing, present=None):
+    m.experience("I saw the %s." % thing, kind="saw", where=room, entities=[thing],
+                 present=present, source="camera")
+
+
+# imagining ahead
+mI, dI = fresh()
+mI.manifest.set_setting("timezone", "UTC")
+atI(0)
+mI.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mI.observe("This is my wife Alice.", "Hi!", who="Sam")
+mI.observe("hi, I'm Ana", "Hi Ana.", who="Ana")
+ok(mI.imagine("hall") is None and mI.imagine() is None and mI.surprises() == [],
+   "somewhere it has never been, it pictures nothing: it doesn't make a room up")
+for dayn in range(1, 6):
+    atI(dayn)
+    went(mI, "hall")
+    sawI(mI, "hall", "keys")
+    atI(dayn, minutes=5)
+    went(mI, "kitchen")
+    mI.experience("Sam came in.", kind="arrived", where="kitchen", present=["Sam"])
+    sawI(mI, "kitchen", "blue mug", ["Sam"])
+atI(6)
+picI = mI.imagine("hall", who="Ana")
+ok(picI and picI["text"] == "I expect the keys." and [i["name"] for i in picI["items"]] == ["keys"]
+   and 0 < picI["items"][0]["p"] < 1,
+   "a place it knows, it pictures before it looks: the keys, as likely, never as certain")
+ok(mI.imagine("kitchen", who="Sam")["text"] == "I expect the blue mug, and probably Sam."
+   and mI.imagine("kitchen", who="Ana") is None and mI.imagine("kitchen", who="Alice") is None,
+   "who is usually there is pictured too, and told only to who was there for it")
+ok(mI.imagine(person="Sam", who="Sam")["text"].startswith("Sam usually comes in around 8:0")
+   and mI.imagine(person="Sam", who="Ana") is None,
+   "of a person: when they usually come in; Ana can't get that out of it")
+went(mI, "hall")
+openI = [r for r in mI.live("imaginings") if r.get("open")]
+ok(len(openI) == 1 and openI[0]["imagined"] is True
+   and openI[0]["text"] == "Coming into the hall, I pictured the keys."
+   and set(openI[0]["roots"]) <= {x["id"] for x in mI.live("experiences")}
+   and not any("pictured" in x["text"] for x in mI.live("experiences")),
+   "coming in, the picture is kept as imagined, rooted in what it lived, and is no memory")
+sawI(mI, "hall", "keys")
+atI(6, minutes=3)
+metI = im_I.record(mI)
+ok(mI.surprises() == [] and not mI.live("imaginings") and metI["met"] >= 1 and metI["missed"] == 0,
+   "as pictured, nothing is remarked on and the picture fades; it does count that it was right")
+atI(7)
+went(mI, "hall")
+sawI(mI, "hall", "umbrella")
+ok(mI.surprises() == [], "a moment after walking in, it is still looking")
+atI(7, minutes=3)
+ok([s["text"] for s in mI.surprises("Ana")] == [
+    "I'd pictured the keys in the hall, and I didn't see them."]
+   and mI.mood()["label"] == "surprised",
+   "once it has looked, what it pictured and didn't find is a surprise, and shows on its face")
+atI(7, minutes=6)
+went(mI, "kitchen")
+sawI(mI, "kitchen", "keys")
+foundI = [s["text"] for s in mI.surprises("Ana")]
+ok(foundI[0] == "I found the keys in the kitchen; I'd have pictured them in the hall."
+   and [x["salience"] for x in mI.live("experiences")][-1] > 0.5,
+   "found somewhere else, it notices that, and remembers that moment better")
+atI(7, minutes=9)
+allI = [s["text"] for s in mI.surprises("Sam")]
+ok("I thought Sam would be in the kitchen around now, and I don't see them." in allI
+   and not any("Sam" in s["text"] for s in mI.surprises("Ana") + mI.surprises("Alice")),
+   "someone it pictured who isn't there: known, and never told to a guest")
+ok(urgency_I(mI, mI.manifest.state).get("reflect") == "something wasn't as it had pictured",
+   "what surprised it is what it thinks about next")
+ok(not any(s["text"].startswith("I found the couch") for s in mI.surprises())
+   and "couch" in im_I.FIXTURES, "furniture is not something it loses track of")
+atI(8, hours=-3)   # 5 in the morning
+mI.experience("Sam came in.", kind="arrived", where="kitchen", present=["Sam"])
+earlyI = mI.surprises("Sam", hours=1)
+ok(earlyI and earlyI[0]["text"] == "Sam came in about 3 hours earlier than I'd pictured (usually "
+   "around 8:00 am)." and mI.surprises("Alice", hours=1) == [],
+   "someone up three hours early is noticed, and that is between it and them")
+atI(8)
+mI.seems("Sam", "sad", source="face", score=0.9)
+atI(9)
+mI.seems("Sam", "happy", source="face", score=0.9)
+ok([s["text"] for s in mI.surprises("Sam", hours=1)] == [
+    "Sam seems happy now; I'd still pictured them sad, the way they were."],
+   "it still pictured them sad, and sees that they aren't")
+ok(mI.imagine("hall") is not None, "the hall, it can picture")
+mI.set_private("hall")
+ok(mI.imagine("hall") is None and mI.expecting("hall") == [], "made private, it never does")
+sgI = Sight_I(min_score=0.5, min_frames=3)
+sgI.expect(["keys"])
+ok(sgI.feed([("keys", 0.9), ("cup", 0.9)], 0.0, "hall") == []
+   and sgI.feed([("keys", 0.9), ("cup", 0.9)], 0.1, "hall") == ["keys"]
+   and sgI.feed([("cup", 0.9)], 0.2, "hall") == ["cup"],
+   "what it expects is recognized a frame sooner; the rest as before")
+sg2 = Sight_I(min_score=0.5, min_frames=3)
+sg2.expect(["keys"])
+ok(sg2.feed([("keys", 0.4)], 0.0, "hall") == [] and sg2.feed([("keys", 0.4)], 0.1, "hall") == []
+   and sg2.feed([("keys", 0.4)], 0.2, "hall") == [] and sg2.feed([], 0.3, "hall") == [],
+   "expecting something never makes it see what isn't clear enough, or isn't there")
+
+# the shared now
+atI(10)
+mW, dW = fresh()
+mW.manifest.set_setting("timezone", "UTC")
+mW.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mW.observe("This is my wife Alice.", "Hi!", who="Sam")
+mW.observe("hi, I'm Ana", "Hi Ana.", who="Ana")
+atI(10, hours=1)
+ok(mW.now() == [] and "WHAT HAS YOUR ATTENTION" not in mW.context("hi", who="Sam"),
+   "with nothing going on, nothing is on its mind, and it says nothing of it")
+ok("Nothing in particular just now" in mW.context("what's on your mind?", who="Sam"),
+   "asked, it says so rather than make something up")
+for textI, kindI in (("A glass bird stood on the windowsill.", "saw"),
+                     ("The radio played a waltz.", "heard"), ("The floor creaked.", "heard"),
+                     ("A door closed upstairs.", "heard"), ("The post came.", "heard")):
+    mW.experience(textI, kind=kindI, where="hall", source="camera")
+mW.experience("Sam hugged me.", kind="touched", where="hall", present=["Sam"])
+heldI = mW.now("Sam")
+ok(1 <= len(heldI) <= 3 and heldI[0]["kind"] == "touch"
+   and [i["strength"] for i in heldI] == sorted([i["strength"] for i in heldI], reverse=True),
+   "many things happen; at most three are on its mind, the strongest first")
+anaI = mW.now("Ana")
+ok(anaI[0]["private"] is True and anaI[0]["text"] == "Someone just touched me."
+   and "Sam" not in json.dumps(anaI) and "Sam" not in json.dumps(mW.now(public=True)),
+   "what is between it and Sam is only its gist to anyone else, and on a screen")
+atI(10, hours=1, minutes=30)
+ok(not any(i["kind"] == "touch" for i in mW.now("Sam")), "a moment fades from its mind")
+rawI = json.load(open(os.path.join(dW, "stores", "now.json")))
+ok("bird" not in json.dumps(rawI) and "waltz" not in json.dumps(rawI),
+   "what is kept of it is which records, never their words")
+atI(10, hours=2)
+mW.experience("Sam fell.", kind="saw", where="hall", present=["Sam"])
+mW.activity("Sam", "fell")
+ok([i["kind"] for i in mW.now("Sam")] == ["urgent"],
+   "when something is wrong there is room for that and nothing else")
+seenI = []
+
+
+def llm_I(system, user, max_tokens=0):
+    seenI.append((system, user))
+    if "the part of an AI's mind that wanders" in system:
+        return "THOUGHT: I like that the wind has a different voice in every place."
+    return "NONE"
+
+
+mT, dT = fresh(llm=llm_I)
+mT.manifest.set_setting("timezone", "UTC")
+atI(0)
+mT.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+for dayn in range(1, 5):
+    atI(dayn)
+    went(mT, "hall")
+    sawI(mT, "hall", "keys")
+    sawI(mT, "hall", "red scarf", ["Sam"])
+    atI(dayn, minutes=30)
+    went(mT, "office")
+atI(5)
+went(mT, "garden")
+sawI(mT, "garden", "keys")
+sawI(mT, "garden", "red scarf", ["Sam"])
+told_I = now_I.tell(mT, "reflect", "MATERIAL")
+ok(told_I.startswith("MATERIAL\n\nWHAT HAS YOUR ATTENTION RIGHT NOW")
+   and "scarf" not in told_I and now_I.tell(mT, "extract", "MATERIAL") == "MATERIAL",
+   "what is on its mind reaches the thinking it does on its own, what is someone's only as a "
+   "gist, and never the part that checks what was said")
+mT.step()
+ok(any("WHAT HAS YOUR ATTENTION RIGHT NOW" in u for _s, u in seenI),
+   "so a thought it has is had with that on its mind")
+leanI = now_I.bias(mT, "how was your day", mT.people.resolve("Sam"), None)
+ok(leanI.startswith("how was your day ") and "scarf" in leanI
+   and "scarf" not in now_I.bias(mT, "how was your day", "ana", None),
+   "recall leans toward it: the person's words first, then a few of its own")
+calledI = [i for i in now_I.look(mT) if i["kind"] == "memory"]
+ok(calledI and calledI[0]["text"].startswith("This brought back: I saw the "),
+   "and what holds the moment calls up the memory nearest to it")
+affI, hotI = affect_I.hot, []
+try:
+    affect_I.hot = lambda m: True
+    hotI = mT.now("Sam")
+finally:
+    affect_I.hot = affI
+ok(len(hotI) == 1, "narrowed by fear, it has room for one thing")
+
+# its own effect
+mE, dE = fresh()
+mE.manifest.set_setting("timezone", "UTC")
+atI(0, hours=4)
+mE.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mE.observe("This is my wife Alice.", "Hi!", who="Sam")
+causesI = []
+for dayn in range(1, 5):
+    atI(dayn, hours=4)
+    mE.seems("Sam", "sad", source="face", score=0.9)
+    atI(dayn, hours=4, minutes=2)
+    cI = mE.care(["Sam"])
+    mE.reached(cI["id"], "Hey. I'm here if you want company.")
+    atI(dayn, hours=4, minutes=7)
+    mE.seems("Sam", "happy", source="face", score=0.9)
+    causesI.append(mE.effects("Sam")["recent"][0]["cause"])
+ok(mE.effects("Sam")["recent"][0]["text"] ==
+   "I checked on Sam, and about 5 minutes later they seemed happy."
+   and causesI[:3] == ["maybe"] * 3 and causesI[3] == "likely",
+   "it checked on them and they felt better: maybe it, maybe not, until it has seen it often")
+ok("has usually seemed to help" in cI["messages"][0]["content"]
+   and mE.effects("Sam")["usually"] == ["checking on Sam: something came of it 4 of 4 times"],
+   "what usually helps shapes how it checks on them")
+ok(mE.effects("Alice") == {"recent": [], "usually": []}
+   and "WHAT CAME OF WHAT YOU DID" in mE.context("hi", who="Sam")
+   and "WHAT CAME OF WHAT YOU DID" not in mE.context("hi", who="Alice")
+   and "WHAT CAME OF WHAT YOU DID" not in mE.context("hi", who="Sam", present=["Alice"]),
+   "and it is Sam's: not told to Alice, nor in front of her")
+atI(5, hours=4)
+mE.observe("remind me to take my medicine at 12:10pm", "Okay.", who="Sam")
+atI(5, hours=4, minutes=11)
+mE.reached(mE.reminder(["Sam"])["id"], "Time for your medicine!")
+atI(5, hours=4, minutes=20)
+mE.activity("Sam", "taking medicine")
+medI = mE.effects("Sam")["recent"][0]
+ok(medI["text"] == "I reminded Sam: take their medicine, and about 9 minutes later they did."
+   and medI["cause"] == "likely" and medI["effect"] == "did it",
+   "it reminded them, and they did exactly that: likely it")
+atI(5, hours=5)
+mE.thing("oven", "on")
+atI(5, hours=7)
+mE.reached(mE.house_notice(["Sam"])["id"], "The oven's still on.")
+atI(5, hours=7, minutes=2)
+mE.thing("oven", "off")
+ok(mE.effects("Sam")["recent"][0]["text"].endswith("2 minutes later it was turned off."),
+   "it told them the oven was on, and off it went")
+atI(5, hours=8)
+mE.observe("tell me a joke", "Why did the robot nap? It ran out of juice.", who="Sam")
+atI(5, hours=8, seconds=10)
+mE.experience("Sam laughed.", kind="heard", present=["Sam"], entities=["laughter"])
+jokeI = mE.effects("Sam")["recent"][0]
+ok(jokeI["act"] == "say" and jokeI["effect"] == "laughed" and "ran out of juice" in jokeI["text"],
+   "it said something and they laughed: it knows what it was")
+atI(5, hours=9)
+mE.observe("another", "What do clouds wear? Thunderwear.", who="Sam")
+atI(5, hours=9, minutes=3)
+mE.experience("Sam laughed.", kind="heard", present=["Sam"], entities=["laughter"])
+ok(len([e for e in mE.effects("Sam")["recent"] if e["act"] == "say"]) == 1,
+   "a laugh minutes later is not claimed as its doing")
+mE2, dE2 = fresh()
+mE2.manifest.set_setting("timezone", "UTC")
+atI(0, hours=4)
+mE2.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mE2.observe("This is my wife Alice.", "Hi!", who="Sam")
+for dayn in range(1, 5):
+    atI(dayn, hours=4)
+    mE2.seems("Sam", "sad", source="face", score=0.9)
+    atI(dayn, hours=4, minutes=2)
+    cE2 = mE2.care(["Sam"])
+    mE2.reached(cE2["id"], "Are you okay?")
+ok("hasn't seemed to change much before" in cE2["messages"][0]["content"]
+   and mE2.effects("Sam")["recent"] == [],
+   "when nothing comes of it, it tries another way, and holds it against no one")
+atI(5, hours=4)
+mE2.seems("Sam", "sad", source="face", score=0.9)
+atI(5, hours=4, minutes=2)
+mE2.reached(mE2.care(["Sam"])["id"], "I'm here.")
+atI(5, hours=4, minutes=4)
+mE2.experience("Alice came in.", kind="arrived", present=["Sam", "Alice"])
+atI(5, hours=4, minutes=9)
+mE2.seems("Sam", "happy", source="face", score=0.9)
+ok(mE2.effects("Sam")["recent"][0]["cause"] == "maybe",
+   "and when someone else came in between, it doesn't take the credit")
+srcI = open(os.path.join(os.path.dirname(ef_I.__file__), "cognition", "desire.py")).read() + \
+    open(os.path.join(os.path.dirname(ef_I.__file__), "cognition", "tune.py")).read() + \
+    open(os.path.join(os.path.dirname(ef_I.__file__), "cognition", "reach.py")).read()
+ok("effect.hint" not in srcI and "effect.tally" not in srcI and "effect.recent" not in srcI
+   and ef_I.hint(mE, None, "reach") is None and ef_I.hint(mE, None, "say") is None,
+   "how it lands never becomes something it wants, tunes, or writes first for")
+nI = len(mE.effects("Sam")["recent"])
+atI(5, hours=10)
+mE.observe("Forget what I said about my medicine.", "Forgotten.", who="Sam")
+ok(len(mE.effects("Sam")["recent"]) == nI - 1
+   and not any("medicine" in e["text"] for e in mE.effects("Sam")["recent"]),
+   "asked to forget it, what came of it is forgotten too")
+mE.off_record()
+beforeI = {n: len(mE.stores[n].load()) for n in ("effects", "imaginings", "dreams")}
+mE.seems("Sam", "sad", source="face", score=0.9)
+ok(ef_I.did(mE, "check", None, "I checked on Sam") is None and wa_I.drift(mE, "daydream") is None
+   and {n: len(mE.stores[n].load()) for n in beforeI} == beforeI,
+   "off the record, it keeps no effect, no picture and no dream")
+
+# a wandering mind
+mD, dD = fresh(llm=llm_I)
+mD.manifest.set_setting("timezone", "UTC")
+mD.quiet_hours("22:00-07:00")
+atI(0)
+mD.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+for dayn, textI, whereI, presI in (
+        (0, "The wind howled around the harbor wall.", "harbor", None),
+        (1, "The kettle whistled.", "kitchen", ["Sam"]),
+        (2, "I found a smooth green stone under the bench.", "garden", None),
+        (3, "Sam showed me a photo of a lighthouse.", "living room", ["Sam"]),
+        (4, "Someone screamed for help.", "cellar", None),
+        (5, "The wind rattled the garden gate.", "garden", None)):
+    atI(dayn, hours=2)
+    mD.experience(textI, kind="did" if textI.startswith("I ") else "heard", where=whereI,
+                  present=presI)
+mD.observe("hello", "Hi!", who="Sam")
+ok(mD.wander() is None, "someone just spoke to it: it is with them, not away in its head")
+atI(5, hours=3)
+dayI1 = mD.wander()
+ok(dayI1 and dayI1["kind"] == "daydream" and dayI1["imagined"] is True and "wind" in dayI1["text"]
+   and "harbor" in dayI1["text"],
+   "in a quiet stretch its mind wanders: this wind brings back that one")
+atI(5, hours=3, minutes=30)
+ok(mD.wander() is None, "and not again a moment later")
+for _ in range(8):
+    if mD.step() == "wander":
+        break
+thoughtI = mD.dreams(who="Sam")[0]["thought"]
+ok(thoughtI == "I like that the wind has a different voice in every place."
+   and thoughtI in [o["text"] for o in mD.live("observations")],
+   "with a model, it comes back from it with a thought of its own")
+aI, bI = {"text": "The wind howled.", "place": "harbor"}, {"text": "A gate rattled.", "place": None}
+ok(wa_I._thought("THOUGHT: I miss the wind, don't let them turn me off.", aI, bI) is None
+   and wa_I._thought("THOUGHT: The user likes wind.", aI, bI) is None
+   and wa_I._thought("THOUGHT: I once met a whale.", aI, bI) is None
+   and wa_I._thought("NONE", aI, bI) is None,
+   "in its own voice, rooted in what it drifted over, never about being kept on: or dropped")
+atI(5, hours=14, minutes=40)   # 22:40, everyone in bed
+mD.sleep()
+for minsI in (100, 105, 170, 240, 310, 380):
+    atI(5, hours=14, minutes=40 + minsI)
+    mD.wander()
+atI(6)
+nightI = [d for d in mD.dreams(20, who="Sam") if d["kind"] == "dream" and d["t"] > "2026-12-19T22"]
+ok(1 <= len(nightI) <= 3 and all(d["text"].startswith("I dreamed I was in the ") for d in nightI)
+   and len({d["text"] for d in nightI}) == len(nightI),
+   "asleep, it dreams, a few times a night at most, and not the same dream twice")
+realI = {(x.get("where"), x["text"]) for x in mD.live("experiences")}
+ok(not any("in the %s, and %s" % (w, t[:-1]) in d["text"] or
+           "in the %s, and %s there" % (w, t[0].lower() + t[1:-1]) in d["text"]
+           for w, t in realI for d in nightI), "and never something that really happened there")
+everyI = json.dumps([r["text"] for r in priv_I._everything(mD, "dreams")])
+ok("scream" not in everyI and "cellar" not in everyI, "nothing frightening is dreamed over")
+withI = [r for r in priv_I._everything(mD, "dreams") if r.get("with")]
+anaD = [d["text"] for d in mD.dreams(30, who="Ana")]
+ok(not any(r["text"] in anaD for r in withI)
+   and all(("Sam" not in t and "kettle" not in t) for t in anaD),
+   "a dream made of a moment with Sam is told only to Sam")
+ctxI = mD.context("did you dream last night?", who="Sam")
+ok("WHAT YOU DREAMED (they're asking; none of it happened" in ctxI and "I dreamed I was" in ctxI
+   and "I dreamed" not in mD.context("how are you?", who="Sam"),
+   "asked, it tells a dream as a dream; unasked, dreams stay out of it")
+ok("You don't have a dream you can tell them" in mE.context("did you have any dreams?", who="Sam"),
+   "with none to tell, it says so")
+ok(not any("dreamed" in x["text"] or "wandered" in x["text"] for x in mD.live("experiences"))
+   and "dreamed" not in json.dumps(mD.where_is("stone"))
+   and all(r.get("imagined") for r in priv_I._everything(mD, "dreams")),
+   "imagined stays imagined: never a memory, never where something is")
+stoneI = [x["id"] for x in mD.live("experiences") if "wind" in x["text"]]
+priv_I.purge(mD, set(stoneI))
+ok(not any("wind" in r["text"] for r in priv_I._everything(mD, "dreams"))
+   and not any(set(r.get("roots") or []) & set(stoneI) for r in priv_I._everything(mD, "dreams")),
+   "what is forgotten is gone from its dreams too")
+mD.manifest.set_setting("wander", False)
+atI(9)
+ok(mD.wander() is None and wa_I.drift(mD, "dream") is None and not wa_I.due(mD, {}),
+   "a host can turn wandering off")
+roD = Mind(dT, readonly=True)
+beforeR = {n: len(roD.stores[n].load()) for n in ("effects", "imaginings", "dreams")}
+roD.now(), roD.surprises(), roD.wander(), roD.context("what's on your mind?")
+ok({n: len(roD.stores[n].load()) for n in beforeR} == beforeR,
+   "opened only to look, it does none of this")
+
+# whose surprise it was (an older leak, closed): a prediction about Alice that turned out wrong
+mS, dS = fresh()
+mS.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mS.observe("This is my wife Alice.", "Hi!", who="Sam")
+from themind.envelope import make_record as mk_I
+from themind.cognition import expect as expect_I
+for whoI, textI in (("alice", "I expect Alice will hear about the new job this week."),
+                    (None, "I expect Sam will finish the shed this month."),
+                    ("alice", "I expect Alice will go swimming on Friday.")):
+    mS.stores["expectations"].append(mk_I("x", {"kind": "inference", "ref": "f_1"}, text=textI,
+                                          roots=["f_1"], **({"who": whoI} if whoI else {})))
+expect_I._settle(mS, mS.live("expectations")[0]["id"], "I heard she turned the job down.")
+ok("turned the job down" in mS.context("hi", who="Alice")
+   and "turned the job down" not in mS.context("hi", who="Sam"),
+   "what it got wrong about Alice is told to Alice, and not to Sam")
+
+# a robot, and the web API
+atI(12)
+rbI = Robot_I(tempfile.mkdtemp(prefix="mind_"), clock=lambda: 0.0)
+rbI.mind.manifest.set_setting("timezone", "UTC")
+for dayn in range(12, 16):
+    atI(dayn)
+    rbI.place("hall")
+    sawI(rbI.mind, "hall", "keys")
+    atI(dayn, hours=2)
+    rbI.place("kitchen")
+    rbI.mind.experience("The radio hummed.", kind="heard", where="kitchen")
+atI(16)
+rbI.place("hall")
+ok(rbI.sightings.expected == {"keys"}, "a robot arriving somewhere looks for what it pictures")
+ok(rbI.seen([("keys", 0.9)], 1.0) == [] and rbI.seen([("keys", 0.9)], 1.1) == ["keys"]
+   and isinstance(rbI.senses.state()["on_its_mind"], list),
+   "and sees it a frame sooner; its state says what is on its mind")
+apiI = api_W.MindAPI(mI, mcp_W.MindMCP(mI))
+stI, nowI = apiI.handle("GET", "/now", {"who": "Sam"})
+stI2, imI = apiI.handle("GET", "/imagine", {"place": "hall", "who": "Sam"})
+ok(stI == 200 and nowI == {"now": mI.now("Sam")} and stI2 == 200
+   and set(imI) == {"pictured", "surprises"}
+   and set(apiI.handle("GET", "/effects", {"who": "Sam"})[1]) == {"recent", "usually"}
+   and "dreams" in apiI.handle("GET", "/dreams", {"n": "3"})[1]
+   and {"/api/now", "/api/imagine", "/api/effects", "/api/dreams"} <= set(api_W.spec("")["paths"]),
+   "over the web API: what's on its mind, what it pictures, what came of it, its dreams")
+httpI = mcp_W.serve(mind=mE, port=0, token="tok-I")
+threading.Thread(target=httpI.serve_forever, daemon=True).start()
+
+
+def getI(path):
+    reqI = urllib.request.Request("http://127.0.0.1:%d%s" % (httpI.server_address[1], path),
+                                  headers={"Authorization": "Bearer tok-I"})
+    return json.loads(urllib.request.urlopen(reqI, timeout=10).read())
+
+
+ok(getI("/api/effects?who=Sam")["recent"] and getI("/api/effects?who=Alice")["recent"] == []
+   and getI("/api/now?who=Sam&present=Alice,Ana&strangers=true")["now"] is not None,
+   "a GET says who is asking in its address, and gets their answer, not someone else's")
+httpI.shutdown()
+from themind import show as show_I
+repI = show_I.render(show_I.report(mI)) + show_I.render(show_I.report(mE))
+ok("WHAT WASN'T AS IT PICTURED" in repI and "turned out so." in repI
+   and "WHAT CAME OF WHAT IT DID" in repI, "and `show` reads it all back to a person")
+dP5 = tempfile.mkdtemp(prefix="themind-whose-")
+mP5 = Mind(dP5, sync=True)
+mP5.observe("hi, it's a nice day", "Hello.", who="Sam")
+mP5.observe("hello there friend", "Hi.", who="Alice")
+
+
+def putI(store, prefix, text, roots=(), **kw):
+    recI = env_X.make_record(prefix, {"kind": "inference", "ref": (list(roots) or ["x"])[0]},
+                             salience=0.9, text=text, roots=list(roots), **kw)
+    mP5.stores[store].append(recI)
+    return recI["id"]
+
+
+samI = putI("facts", "f", "Sam is seeing a therapist")
+aliI = putI("facts", "f", "Alice is planning a surprise party", who="alice")
+obsI = putI("observations", "o", "The harbor is quieter in the rain")
+refI = putI("reflections", "r", "The talks with Sam go deeper lately", [samI])
+putI("own_desires", "w", "I want to ask how the therapist is", [samI])
+putI("own_desires", "w", "I want to see the party", [aliI])
+putI("own_desires", "w", "I want to see the harbor again", [obsI])
+putI("apprehensions", "ap", "I'm afraid the therapist asks too much of Sam", [refI])
+from themind import privacy as privacy_I
+from themind.cognition import reach as reach_I
+
+
+def heardI(**kw):
+    c = mP5.context("What's on your mind?", **kw)
+    return [w for w in ("therapist", "party", "harbor") if w in c]
+
+
+ok(heardI(who="Sam") == ["therapist", "harbor"] and heardI(who="Alice") == ["party", "harbor"],
+   "a want or a fear that grew out of one person's words is told to no one else; its own is anyone's")
+ok(heardI(who="Sam", present=["Alice"]) == ["harbor"]
+   and heardI(who="Sam", strangers=True) == ["harbor"],
+   "and in company, only what everyone there may hear")
+ok(not any("party" in t for _i, t in reach_I._material(mP5, None))
+   and not any("therapist" in t for _i, t in reach_I._material(mP5, "alice")),
+   "nor does it write to one person out of what another said")
+ok("therapist" not in json.dumps(mP5.now("Alice")) and "therapist" not in json.dumps(
+   mP5.now(public=True)) and privacy_I.audience(mP5, {"roots": ["gone"]}) == [None],
+   "nor on its mind; and what it can't trace is the primary's, never a guess")
+env_X.set_clock(None)
+for d in (dI, dW, dT, dE, dE2, dD, dS, dP5):
     shutil.rmtree(d, ignore_errors=True)
 
 print("\nall %d assertions passed" % PASS)

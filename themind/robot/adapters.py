@@ -173,7 +173,11 @@ class Sightings:
     has been seen, above `min_score`, in `min_frames` frames within `window`
     seconds; then it is one moment ("I saw the cup."), and not again in the
     same place for `cooldown` seconds. People are never things: a person
-    label is left to recognition, which names them or says nothing."""
+    label is left to recognition, which names them or says nothing.
+
+    What the mind expects to find is recognized a little sooner (`expect`,
+    1.26): one frame less, never a lower score and never fewer than two, so
+    expecting something can make it quicker to see and never makes it up."""
 
     def __init__(self, min_score=0.5, min_frames=3, window=2.0, cooldown=1800.0,
                  ignore=()):
@@ -182,8 +186,14 @@ class Sightings:
         self.window = float(window)
         self.cooldown = float(cooldown)
         self.ignore = {label_name(i) for i in ignore if label_name(i)} | PERSON_LABELS
+        self.expected = set()   # what the mind pictures where it is now
         self._frames = {}   # label -> [t, ...] recent frames it was in
         self._said = {}     # (label, place) -> t it was last reported
+
+    def expect(self, names):
+        """What the mind pictures here (`mind.expecting(place)`); replaces
+        what it expected before."""
+        self.expected = {label_name(n) for n in names or [] if label_name(n)}
 
     def feed(self, detections, t, where=None):
         """`detections`: [(label, score), ...] from one frame. Returns the
@@ -205,7 +215,10 @@ class Sightings:
         for name in sorted(seen):
             frames = [f for f in self._frames.get(name, []) if t - f <= self.window] + [t]
             self._frames[name] = frames[-self.min_frames * 4:]
-            if len(frames) < self.min_frames:
+            need = self.min_frames
+            if name in self.expected:
+                need = max(min(2, need), need - 1)
+            if len(frames) < need:
                 continue
             key = (name, where)
             last = self._said.get(key)

@@ -175,8 +175,8 @@ give it.
 - **A voice and a face.** On a robot with no dialogue of its own yet, a
   ready-made talking loop answers what it hears with your model and your
   persona, the mind's context added, in words a voice can say, and it speaks
-  first too. Its mood (hurt, asleep, tired, uncomfortable, alert, keyed up,
-  curious or settled) is there for its eyes, lights or posture to show: how much it
+  first too. Its mood (hurt, asleep, tired, uncomfortable, alert, surprised,
+  keyed up, curious or settled) is there for its eyes, lights or posture to show: how much it
   feels, never what about.
 - **Discretion out loud.** A robot speaks where others can hear. Tell it who is
   in the room and what someone told it alone stays out of what it says in front
@@ -290,6 +290,28 @@ give it.
   nobody else is there who didn't hear it asked, it tells her, as from you.
   And when someone who lives there comes back, it knows what happened while
   they were out ("Sam went out an hour ago").
+- **One live moment.** At any time only a few things are on its mind, three
+  at most: a surprise, a hand on its shoulder, something it said it would do,
+  a thought that wandered in. They compete, they fade, and whatever wins
+  reaches everything else at once: what it says, what it remembers, what it
+  thinks about next, the face it shows. Ask "what's on your mind?" and it
+  tells you. If nothing is, it says so.
+- **It imagines ahead.** Coming into a room it knows, it already pictures
+  what's usually there and who's usually around. Then it notices what's
+  different: "I thought Sam would be here." "I found the keys in the
+  kitchen; I'd have pictured them in the hall." What it expects, its camera
+  recognizes a little sooner; it is never allowed to see what isn't there.
+- **It knows its own effect.** It checked on Sam, and five minutes later
+  Sam looked happier. It reminded you, and you did it. It said something and
+  Mia laughed. It keeps what followed, says "maybe that was me" until it has
+  seen it often enough, and goes about it differently when something doesn't
+  help. It never does it for the reaction, and never holds it against you
+  when nothing comes of it.
+- **A mind that wanders.** Left alone, it drifts: this wind brings back that
+  one, weeks ago. Asleep, it dreams, putting together pieces that never were
+  together. With a model, it sometimes comes back with a thought of its own.
+  Every dream is kept as a dream, never mixed up with what happened, and one
+  with you in it is told only to you.
 
 ## What it is not
 
@@ -521,6 +543,28 @@ worth saying about the house, and encourages, like anything else it brings
 up (`kind` `message`, `home` and `goal`); a want it was shown how to do
 carries `steps`.
 
+**Awake.**
+
+```python
+mind.now("Sam")            # [{"kind": "surprise", "text": "I found the keys in the kitchen; ...", ...}]
+mind.imagine("hall")       # {"text": "I expect the keys.", "items": [{"name": "keys", "p": 0.9, ...}]}
+mind.imagine(person="Sam", who="Sam")   # {"text": "Sam usually comes in around 8:00 am.", ...}
+mind.surprises("Sam")      # what wasn't as it pictured, lately
+mind.effects("Sam")        # {"recent": [{"text": "I checked on Sam, and about 5 minutes later they
+                           #   seemed happy.", "cause": "maybe"}], "usually": [...]}
+mind.wander()              # let its mind drift, if it's a quiet stretch (the heartbeat does this)
+mind.dreams(who="Sam")     # [{"kind": "dream", "text": "I dreamed I was in the garden, and ...", ...}]
+```
+
+Nothing needs turning on: it comes from what the mind already lives through.
+Each answer holds only what the person asking may hear; anything else on its
+mind comes back as its gist ("someone I'm with seems upset"). Over the web
+API: `GET /api/now`, `/api/imagine`, `/api/effects` and `/api/dreams`, with
+`?who=Sam`. On a robot, `RobotMind` looks for what it pictures and drifts by
+itself, and `state()` says what is on its mind; on ROS 2, the bridge
+publishes `/themind/expecting` for the perception node. The host setting
+`wander` turns daydreams and dreams off.
+
 Who may ask for what needs nothing set: it reads who is asking from the
 household (who lives here, who is a child, who is a guest). Over the web API:
 `POST /api/promise` with `every` and `at`, `POST /api/cancel`,
@@ -687,6 +731,14 @@ python3 -m themind.bench                       # the continuity test: five simul
   The ROS 2 bridge is tested on ROS 2 Jazzy and Humble beside a scripted
   robot, and on Jazzy in a Gazebo physics simulation, and the body in a text
   world, but not yet on robot hardware.
+- **What it pictures is counted, not seen.** Its picture of a room is what
+  your detector has named there on at least three different days, not an
+  image, and only things with the same name are the same thing: one cup is
+  every cup. It knows its effect only from what your recognizers report, for
+  a little while after, so much of what it does will leave no trace it can
+  see. Dreams are put together from its own moments by rule; without a model
+  they stay as plain as that. None of this shows that it is conscious (see
+  [SCIENCE.md](SCIENCE.md)).
 - **Learning is only as good as what it's told.** It learns from doing only
   when your robot says how something went, with a note; corrections and
   what not to do are heard in English phrasing ("no, X, not Y", "don't call
@@ -733,7 +785,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.25.1, format 0.22.** The on-disk format — what a mind is, at rest — is
+**v1.26.0, format 0.23.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -741,10 +793,10 @@ the science of consciousness, scored honestly, gaps and all — is published in
 [SCIENCE.md](SCIENCE.md), and its capstone runs on your machine:
 
 ```
-python3 -m themind.bench   # the continuity test: five simulated weeks, 30 probes
+python3 -m themind.bench   # the continuity test: five simulated weeks, 34 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 1,043 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 1,186 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body and what it wants to do with it, the ROS 2
 bridge, its perception adapters and its voice, a robot without ROS,
@@ -753,7 +805,8 @@ privacy at home, reminders and rhythms, reading people, the lines it never
 crosses, conversational timing, caring that notices, the family, what its
 body can't do, routines, who may ask for what, quiet hours, how to say it,
 pets, learning from doing and from correction, sleeping on the day,
-curiosity, and self-tuning — with no network and no provider SDK, ever.
+curiosity, knowing the house, what is on its mind, imagining ahead, its own
+effect, a wandering mind, and self-tuning — with no network and no provider SDK, ever.
 
 Every push to `main` runs:
 
@@ -774,7 +827,11 @@ Every push to `main` runs:
   unlock the door, a child asking for the stove, a smoke alarm), and an
   afternoon of growing (asking who Ben is and learning he's Sam's brother,
   a correction and "don't call me buddy", its own review of yesterday, the
-  off switch, and the dock it couldn't reach);
+  off switch, and the dock it couldn't reach), and an afternoon of knowing
+  the house (feeding Rex as it was shown, the stove left on, where the keys
+  usually live, a message for Alice), and a morning that isn't as it pictured
+  (the keys in the wrong room, "what's on your mind?", a sad face that
+  clears after it checks in, and last night's dream);
 - real perception models on a CPU: a camera Gazebo renders, read by a real
   object detector, and every voice in the room heard by Whisper;
 - a Gazebo physics simulation checked against what the physics really did
@@ -863,7 +920,9 @@ how long things take, where things usually are, goals it helps with, how
 each person likes to be talked to, and passing messages on (v1.25), and
 rooms that hold up on real robot recordings: a robot parked with a quiet
 localizer is still placed, and a recording replayed on a loop keeps its
-places (v1.25.1).
+places (v1.25.1), and one mind, awake: a live moment every part of it
+shares, picturing a room before it looks, knowing what came of what it did,
+and a mind that wanders and dreams (v1.26).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud

@@ -24,7 +24,7 @@ from .envelope import now, now_iso, norm_key
 # Every store where something learned about a person can live.
 PERSON_STORES = ("facts", "person_model", "aches", "desires", "expectations", "tensions",
                  "self_memory", "reachouts", "commitments", "lessons", "procedures", "goals",
-                 "messages")
+                 "messages", "effects")
 OFF_HOURS = 2.0
 
 _FORGET_LAST = re.compile(
@@ -172,6 +172,12 @@ def forget_about(mind, topic, who=None):
     for r in _everything(mind, "experiences"):
         if key in (r.get("with") or []) and matches(r):
             ids.add(r["id"])
+    for r in _everything(mind, "dreams"):        # what it dreamed of it, and what of it
+        if key in (r.get("with") or []) and (matches(r) or matches({"text": r.get("thought")})):
+            ids.add(r["id"])
+    for r in _everything(mind, "imaginings"):    # wasn't as it pictured (1.26)
+        if any(key in (s.get("with") or []) and matches(s) for s in r.get("surprises") or []):
+            ids.add(r["id"])
     gone = 0
     try:
         from . import home
@@ -237,6 +243,10 @@ def purge(mind, ids):
             except Exception:
                 pass
     _unlink(mind, ids, gone)
+    try:
+        mind._last_said.clear()   # nor what it last said about it (1.26)
+    except Exception:
+        pass
     try:
         served = getattr(mind, "_served", {}) or {}
         for k in list(served):
@@ -308,3 +318,55 @@ def note(req):
                "remember again (or two hours pass), nothing is kept. Tell them so, simply.",
         "on": "They said you can remember again. You are back on the record; tell them so.",
     }.get(kind)
+
+
+# ── whose a thought of its own is (1.26) ─────────────────────────────────────
+def _found(mind, ids):
+    """{id: (store, record)} for the records these ids name: live, else archived."""
+    out, left = {}, set(ids)
+    for old in (False, True):
+        for name in mind.stores:
+            if not left:
+                return out
+            for r in (_everything(mind, name) if old else mind.live(name)):
+                if r.get("id") in left:
+                    out[r["id"]] = (name, r)
+                    left.discard(r["id"])
+    return out
+
+
+def audience(mind, rec, _seen=None):
+    """Who may hear a want or a fear of its own: None (anyone), or the
+    people entitled to everything it grew out of. Its wants are its own and
+    shared, but one that grew out of what Sam told it carries Sam's words,
+    and what one person tells it is never recited to another."""
+    from .body import meet
+    from .people import owner
+    seen = _seen if _seen is not None else set()
+    out = None
+    roots = [r for r in rec.get("roots") or [] if r not in seen]
+    seen.update(roots)
+    held = _found(mind, roots)
+    for rid in roots:
+        name, r = held.get(rid) or (None, None)
+        if r is None:
+            w = [None]          # it can't tell whose this was: the primary's, never a guess
+        elif name in ("experiences", "dreams"):
+            w = r.get("with") or None
+        elif name in PERSON_STORES and not r.get("own"):
+            w = [owner(r)]
+        elif r.get("roots"):
+            w = audience(mind, r, seen) if len(seen) < 40 else [None]
+        else:
+            w = [owner(r)] if name == "reflections" else None
+        out = meet(out, w)
+    return out
+
+
+def may_hear(mind, rec, who, company=None):
+    """May `who`, with everyone else who is there, hear this thought of its own?"""
+    w = audience(mind, rec)
+    if w is None:
+        return True
+    return (who or None) in w and not (company or {}).get("strangers") and \
+        all(o in w for o in (company or {}).get("others") or [])

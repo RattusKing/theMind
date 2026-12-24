@@ -441,6 +441,14 @@ def delivered(mind, rec_id, text):
     said = make_record("sm", {"kind": "exchange", "quote": text[:200], "ref": rec_id},
                        salience=0.5, **fields)
     mind.stores["self_memory"].append(said)
+    try:
+        from . import effect   # do they do it? (1.26)
+        who = rec.get("who") or None
+        name = mind.people.display(who) if who or mind.people.primary_name else "them"
+        effect.did(mind, "remind", who, "I reminded %s: %s" % (name, _theirs(rec.get("task", ""))),
+                   about=rec.get("task"), ref=said["id"])
+    except Exception:
+        pass
     if rec.get("repeat"):
         return _advance(mind, rec_id)   # until next time
     return mind.stores["commitments"].retire(rec_id, "done")
