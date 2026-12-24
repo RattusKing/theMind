@@ -354,6 +354,26 @@ class MindAPI:
             n = 7
         return {"days": self.mind.days(n)}
 
+    def now(self, body, base_url):
+        return {"now": self.mind.now(_text(body, "who", 80), _names(body),
+                                     bool(body.get("strangers")))}
+
+    def imagine(self, body, base_url):
+        who = _text(body, "who", 80)
+        return {"pictured": self.mind.imagine(_text(body, "place", 80),
+                                              _text(body, "person", 80), who=who),
+                "surprises": self.mind.surprises(who)}
+
+    def effects(self, body, base_url):
+        return self.mind.effects(_text(body, "who", 80))
+
+    def dreams(self, body, base_url):
+        try:
+            n = max(1, min(30, int(body.get("n") or 7)))
+        except (TypeError, ValueError):
+            n = 7
+        return {"dreams": self.mind.dreams(n, _text(body, "who", 80))}
+
     def skills(self, body, base_url):
         return {"skills": self.mind.skills()}
 
@@ -531,6 +551,10 @@ ROUTES = {
     ("POST", "/curious"): MindAPI.curious,
     ("GET", "/lessons"): MindAPI.lessons,
     ("GET", "/days"): MindAPI.days,
+    ("GET", "/now"): MindAPI.now,
+    ("GET", "/imagine"): MindAPI.imagine,
+    ("GET", "/effects"): MindAPI.effects,
+    ("GET", "/dreams"): MindAPI.dreams,
     ("GET", "/skills"): MindAPI.skills,
     ("POST", "/sleep"): MindAPI.sleep,
     ("POST", "/teach"): MindAPI.teach,
@@ -588,12 +612,15 @@ _TASK_OUT = _obj({"task": {"anyOf": [_TASK, {"type": "null"}],
                   "thinking": _S, "thought": _S, "rest": _S, "open": {"type": "boolean"}})
 
 
-def _op(op_id, summary, req=None, res=None, method="post"):
+def _op(op_id, summary, req=None, res=None, method="post", params=()):
     out = {"operationId": op_id, "summary": summary,
            "responses": {"200": {"description": "OK", "content": {
                "application/json": {"schema": res or {"type": "object"}}}}}}
     if req is not None and method == "post":
         out["requestBody"] = {"required": True, "content": {"application/json": {"schema": req}}}
+    if params:
+        out["parameters"] = [{"name": n, "in": "query", "required": False, "schema": schema}
+                             for n, schema in params]
     return out
 
 
@@ -701,6 +728,20 @@ def spec(base_url=""):
         "/api/days": {"get": _op("getDays", "Its last days, slept on and reviewed: what went "
                                  "well, what it got wrong, one thing for tomorrow",
                                  method="get")},
+        "/api/now": {"get": _op("getNow", "What is on its mind right now, at most three things, "
+                                "as `who` may hear it", method="get",
+                                params=(("who", _WHO), ("present", _PRESENT),
+                                        ("strangers", _STRANGERS)))},
+        "/api/imagine": {"get": _op("getImagine", "What it pictures of a `place` or a `person` "
+                                    "before it looks, and what lately wasn't as it pictured",
+                                    method="get", params=(("place", _S), ("person", _S),
+                                                          ("who", _WHO)))},
+        "/api/effects": {"get": _op("getEffects", "What came of what it did with `who`, and "
+                                    "whether that was likely it or only maybe", method="get",
+                                    params=(("who", _WHO),))},
+        "/api/dreams": {"get": _op("getDreams", "Its last dreams and daydreams, newest first; "
+                                   "none of it happened", method="get",
+                                   params=(("n", {"type": "integer"}), ("who", _WHO)))},
         "/api/skills": {"get": _op("getSkills", "What it is good at and what it struggles "
                                    "with, over the last month", method="get")},
         "/api/sleep": {"post": _op("sleep", "Sleep on the day now if it is due: sort it, review "

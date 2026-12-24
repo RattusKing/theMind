@@ -153,6 +153,12 @@ def set_state(mind, thing, state, where=None, by=None, at=None):
         entry["by"] = by   # "" is the primary
     data["things"][name] = entry
     mind.home_doc.save(data)
+    if cur and cur.get("state") != state:
+        try:
+            from . import effect
+            effect.home_changed(mind, name, state)   # was it told, and did that do it? (1.26)
+        except Exception:
+            pass
     return dict(entry)
 
 
@@ -389,5 +395,13 @@ def told(mind, rec_id, text):
         return False
     key = parts[2] or None
     name = mind.people.display(key) if key or mind.people.primary_name else None
-    return bool(body.experience(mind, "I told %s: %s" % (name or "them", what[0].lower() + what[1:]),
-                                kind="did", present=[name] if name else None, source="self"))
+    rid = body.experience(mind, "I told %s: %s" % (name or "them", what[0].lower() + what[1:]),
+                          kind="did", present=[name] if name else None, source="self")
+    thing = next((t for t in sorted(_doc(mind)["things"], key=len, reverse=True)
+                  if t in what.lower()), None)
+    if thing:
+        from . import effect   # does anything come of it? (1.26)
+        effect.did(mind, "tell", key, "I told %s %s" % (name or "them",
+                                                        what[0].lower() + what[1:].rstrip(".")),
+                   about=thing, ref=rid)
+    return bool(rid)

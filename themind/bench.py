@@ -23,11 +23,11 @@ import re
 import shutil
 import sys
 import tempfile
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from .mind import Mind, STORES
 from .store import Jsonl
-from .envelope import valid_record
+from .envelope import valid_record, set_clock
 from .cognition import (extract, challenge, consolidate, selfhood, felt_sense,
                         reflect, growth, desire, inner_state, divergence, expect, story,
                         apprehend, interest, reach, lived)
@@ -442,7 +442,6 @@ def _score(mind, root, llm=None):
     mind.manifest.set_setting("shadow", False)
 
     # A body: an afternoon at the harbor, lived rather than told.
-    from datetime import timezone
     from .envelope import confidence as conf_b
     now_b = datetime.now(timezone.utc)
 
@@ -480,6 +479,15 @@ def _score(mind, root, llm=None):
                                                  for o in noticed_b),
           "lived through often enough, it notices something of its own, rooted in what happened")
 
+    # One mind, awake: the shared now, a picture before it looks, its own
+    # effect, a wandering mind (v1.26). Lived on a clock of its own.
+    awake = Mind(tempfile.mkdtemp(prefix="themind_awake_"), sync=True)
+    try:
+        _awake(awake, check)
+    finally:
+        set_clock(None)
+        shutil.rmtree(str(awake.root), ignore_errors=True)
+
     purposes = {e.get("purpose") for e in mind.ledger.load()}
     check({"extract", "reflect", "consolidate", "felt_sense", "self", "desire",
            "inner_state", "expect", "story", "apprehend", "interest", "reach",
@@ -488,6 +496,70 @@ def _score(mind, root, llm=None):
     passed = sum(1 for okd, _ in checks if okd)
     report = ["%s  %s" % ("PASS" if okd else "FAIL", label) for okd, label in checks]
     return passed, len(checks), report
+
+
+def _awake(mind, check):
+    """Six mornings in a small house, then one that goes differently."""
+    start = datetime(2026, 5, 4, 8, 0, tzinfo=timezone.utc)
+
+    def at(day, minutes=0.0):
+        t = start + timedelta(days=day, minutes=minutes)
+        set_clock(lambda: t)
+
+    def room(name, thing=None, present=None):
+        mind.experience("I arrived at the %s." % name, kind="arrived", where=name)
+        if thing:
+            mind.experience("I saw the %s." % thing, kind="saw", where=name, entities=[thing],
+                            present=present)
+    mind.manifest.set_setting("timezone", "UTC")
+    at(0)
+    mind.observe("hi, I'm Rowan", "Hi Rowan.")
+    helped = []
+    for day in range(1, 7):
+        at(day)
+        room("hall", "keys")
+        at(day, 20)
+        room("kitchen", "green teapot", ["Rowan"])
+        at(day, 40)
+        mind.seems("Rowan", "sad", score=0.9)
+        at(day, 42)
+        offer = mind.care(["Rowan"])
+        if offer:
+            mind.reached(offer["id"], "I'm here if you want company.")
+        at(day, 47)
+        mind.seems("Rowan", "happy", score=0.9)
+        helped += [e["cause"] for e in mind.effects()["recent"][:1]]
+    at(7)
+    pictured = mind.imagine("hall")
+    room("hall")
+    at(7, 4)
+    missed = [s["text"] for s in mind.surprises()]
+    check(pictured and pictured["items"][0]["name"] == "keys"
+          and pictured["items"][0]["p"] < 1.0
+          and not any("pictured" in x["text"] for x in mind.live("experiences")),
+          "it pictures a room before it looks, as likely, and never as something it lived")
+    at(7, 20)
+    room("kitchen", "keys")
+    found = [s["text"] for s in mind.surprises()]
+    held = mind.now()
+    check("I found the keys in the kitchen; I'd have pictured them in the hall." in found
+          and not any("keys" in t for t in missed)   # it hadn't looked yet: nothing to say
+          and held[0]["kind"] == "surprise" and len(held) <= 3
+          and "I found the keys" in mind.context("good morning")
+          and mind.mood()["label"] == "surprised",
+          "what is different takes hold of its attention, and that reaches its words and its face")
+    check(helped[:3] == ["maybe"] * 3 and helped[-1] == "likely"
+          and mind.effects("someone else")["recent"] == [],
+          "it knows what came of what it did, says maybe until it has seen it often, and tells "
+          "no one else")
+    at(8, 300)
+    drifted = mind.wander()
+    lived = json.dumps([x["text"] for x in mind.live("experiences")])
+    said = [ln for ln in mind.context("where are the keys?").splitlines() if "wandered" in ln]
+    check(drifted and drifted["imagined"] and drifted["text"] not in lived
+          and mind.dreams()[0]["text"] == drifted["text"]
+          and said and all("imagined, not something that happened" in ln for ln in said),
+          "left alone its mind wanders, and what it imagines stays imagined")
 
 
 def main(argv=None):

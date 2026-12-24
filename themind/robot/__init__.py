@@ -122,7 +122,15 @@ class RobotMind:
     # ── where, what, who ─────────────────────────────────────────────────────
     def place(self, name):
         """Where it is, by name, if your robot already knows its rooms."""
-        return self.senses.place(name, topic=None)
+        return self._arrived(name)
+
+    def _arrived(self, name):
+        """Somewhere new: what it pictures there, it looks for (1.26)."""
+        before = self.senses.where
+        out = self.senses.place(name, topic=None)
+        if self.senses.where != before:
+            self.sightings.expect(self.mind.expecting(self.senses.where))
+        return out
 
     def pose(self, x, y, t=None):
         """Where it is on its map. With zones, settling in a room is arriving
@@ -131,7 +139,7 @@ class RobotMind:
             return None
         name = self.zones.feed(x, y, self._t(t))
         if name:
-            self.senses.place(name, topic=None)
+            self._arrived(name)
         return name
 
     def seen(self, detections, t=None, source="camera"):
@@ -293,7 +301,7 @@ class RobotMind:
         if self.zones is not None:   # parked: the last pose still says where it is (1.25.1)
             room = self.zones.poll(t)
             if room:
-                self.senses.place(room, topic=None)
+                self._arrived(room)
         now = self.presence.tick(t)
         if now is not None:
             self._people(now)
@@ -325,6 +333,7 @@ class RobotMind:
             events.insert(0, dict(alarm, type="urgent"))   # before anything else
         if self._due("sleep", t):
             self.mind.sleep()   # sleeps on the day when it's due: no model needed (1.24)
+            self.mind.wander()   # and drifts, in a quiet stretch (1.26)
         return events
 
     def _due(self, what, t):

@@ -379,7 +379,7 @@ ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind talk:=true \
 ```
 
 And for eyes, lights or posture, `/themind/mood` says how it is when that
-changes: hurt, asleep, tired, uncomfortable, alert, keyed up, curious or settled
+changes: hurt, asleep, tired, uncomfortable, alert, surprised, keyed up, curious or settled
 (`mind.mood()` and `GET /api/mood` off ROS).
 
 When it would like to go somewhere, the robot decides. If you use Nav2,
@@ -562,6 +562,23 @@ daytime, encourages him, lightly. Everything it says to Sam comes louder.
 When Alice is home, it passes Sam's message on, and if she asks where Sam
 is, it knows he went out while she was away (`robot.mind.home()`,
 `robot.mind.goals("Sam")`, `robot.mind.messages()`).
+
+**Awake.** Nothing to set up. After a few mornings it pictures each room as it
+comes in, and notices what's different:
+
+```python
+robot.place("kitchen")
+robot.seen([("keys", 0.9)])          # a few frames of them, where they never are
+robot.mind.now("Sam")                # the keys are on its mind, and its mood is "surprised"
+robot.heard("What's on your mind?", who="Sam")
+robot.heard("Did you dream last night?", who="Sam")
+robot.mind.effects("Sam")            # what came of checking on him, reminding him, telling him
+```
+
+Left alone for twenty minutes it daydreams; in its quiet hours it dreams
+(`robot.mind.dreams(who="Sam")`). It says a dream is a dream, and "maybe that
+was me" when it isn't sure. To turn wandering off:
+`robot.mind.manifest.set_setting("wander", False)`.
 
 ---
 

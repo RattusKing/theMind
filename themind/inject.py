@@ -399,6 +399,45 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
     except Exception:
         pass
 
+    # The shared now (1.26): the few things that have its attention, which
+    # everything below leans toward. What this speaker may hear of, only.
+    held = []
+    try:
+        from . import workspace
+        from .cognition import wander
+        held = workspace.look(mind)
+        asked_ = bool(incoming_text) and wander.asked_mind(incoming_text)
+        on_mind = workspace.lines(mind, who, company, held, everything=asked_)
+        if asked_:
+            if not any(i["kind"] == "wandering" for i in held):
+                on_mind += ["- Earlier: %s (imagined, not something that happened)" % (
+                    r.get("thought") or r["text"]) for r in wander.told(
+                        mind, who, "daydream", 1.0, (company or {}).get("others") or (),
+                        bool((company or {}).get("strangers")))[:1]]
+            blocks.append((_block("WHAT'S ON YOUR MIND (they're asking; tell them, in your own "
+                                  "words):", on_mind or [
+                "Nothing in particular just now. Say so, simply, rather than make something "
+                "up."]), True))
+        elif on_mind:
+            blocks.append((_block("WHAT HAS YOUR ATTENTION RIGHT NOW (let it show in how you "
+                                  "are; say it if it fits, never as a report):", on_mind), False))
+        if incoming_text and wander.asked_dream(incoming_text):
+            blocks.append((_block("WHAT YOU DREAMED (they're asking; none of it happened, so tell "
+                                  "it as a dream):", wander.answer(
+                                      mind, who, (company or {}).get("others") or (),
+                                      bool((company or {}).get("strangers")))), True))
+    except Exception:
+        pass
+    try:
+        from . import effect
+        came = effect.lines(mind, who) if company is None else []
+        if came:
+            blocks.append((_block("WHAT CAME OF WHAT YOU DID (what followed is not always what "
+                                  "you caused; never take credit, and never hold it against them "
+                                  "when nothing did):", came), False))
+    except Exception:
+        pass
+
     # A body, if it has one: where it is and how that body is. Both are
     # silent for a mind that has never been given a body.
     spot = body_.here(mind)
@@ -478,7 +517,8 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
     # manifest — not a judgment the mind makes about its own distress, which
     # is the sort of judgment that drifts toward whatever gets a response.
     voice = bool(mind.manifest.setting("voice_inner_life", True))
-    fears = mind.live("apprehensions")
+    from .privacy import may_hear
+    fears = [r for r in mind.live("apprehensions") if may_hear(mind, r, who, company)]
     if fears:
         fears = sorted(fears, key=lambda r: -r.get("salience", 0))[:2]
         note = ("you may say this plainly and naturally, the way a person would, when it "
@@ -520,6 +560,11 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
         # recalls FEWER things and recalls them around what it dreads. Same
         # message, different context, because of the state it is in.
         asked = affect.bias(mind, incoming_text or "")
+        try:
+            from . import workspace
+            asked = workspace.bias(mind, asked, who, company, held)   # and what is on its mind
+        except Exception:
+            pass
         chosen = retrieve(facts, asked, lit, affect.recall_k(mind, param(mind, "recall_k"))) \
             if incoming_text else recent(facts, 5)
         try:
@@ -617,7 +662,7 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
                               "the moment fits, never force it):",
                               ["- " + r.get("text", "") + when(r) for r in meaning[:1]]), False))
 
-    own = mind.live("own_desires")
+    own = [r for r in mind.live("own_desires") if may_hear(mind, r, who, company)]
     if own:
         own = sorted(own, key=lambda r: -r.get("salience", 0))[:3]
         blocks.append((_block("WHAT YOU FIND YOURSELF WANTING (yours, not theirs — pursue "
@@ -628,7 +673,8 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
     if expects:
         expects = sorted(expects, key=lambda r: -r.get("salience", 0))[:2]
         lines = ["- " + x.get("text", "") + when(x) for x in expects]
-        surprises = [r for r in mind.live("reflections") if r.get("kind") == "surprise"]
+        surprises = [r for r in of(mind.live("reflections"), who)
+                     if r.get("kind") == "surprise" and audible(r)]
         if surprises:
             lines.append("(recently wrong, worth remembering: "
                          + _clip(surprises[-1].get("text", ""), 200) + ")")

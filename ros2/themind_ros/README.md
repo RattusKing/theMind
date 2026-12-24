@@ -87,7 +87,8 @@ there.
 | `/themind/reach` | when there is exactly one person in the room and something real to raise; or when a reminder someone asked for is due and they are there | `{"id", "text", "kind", "who", "messages", "style"}` (`kind` is `reminder` for a reminder): say it if you choose, then publish what you said on `/themind/said` with its `reach_id` |
 | `/themind/intention` | once per offer, checked every few seconds | `{"id", "text", "kind", "target", "need", "expires"}`: something it would like to do. Do it if you choose, then answer on `/themind/acted` |
 | `/themind/mood` | when how it is changes | `{"label", "activation", "strain", "energy"}`, for eyes, lights, posture or tone of voice. See below |
-| `/themind/state` | every few seconds | `{"where", "present", "body", "stage", "mood", "would_like"}` |
+| `/themind/state` | every few seconds | `{"where", "present", "body", "stage", "mood", "on_its_mind", "would_like"}`: `on_its_mind` is at most three things, `[{"kind", "text", "strength"}]`, in words only where they are nobody's in particular |
+| `/themind/expecting` | on arriving somewhere it knows | `{"where", "things": [...]}`: what it pictures there. The perception node recognizes those one frame sooner |
 | `/themind/stop` | when someone tells it to stop ("stop", "be quiet") | `{"who", "reason": "asked", "withdrawn"}`: cut its voice off, and drop the intention it had offered (`withdrawn`). It offers nothing until spoken to again, or ten minutes pass. The talk node also publishes `{"reason": "interrupted"}` here when someone talks over it |
 | `/themind/urgent` | at once, then every two minutes until `/themind/acted` says what came of it | `{"id", "what", "who", "where", "since", "contact", "suggest", "still"}`: something wrong (a fall, a call for help, a smoke alarm, a scream). The want to go to them goes out first on `/themind/intention` too, even after "stop". It never calls anyone: `contact` is who you might |
 | `/themind/voice_style` | from the talk node, just before each line | `{"volume", "pace", "tone", "why"}`: how to say it, for your text-to-speech and face |
@@ -486,6 +487,28 @@ kettle is nearly done, that his keys usually live in the hall, and how his
 water goal is going; Sam goes out, Alice comes home, hears his message, and
 asks where he is and how to feed Rex), on Jazzy and Humble, on every change.
 
+## Awake: what it pictures, what's on its mind, its effect, its dreams
+
+- **It pictures a room before it looks.** Things seen in a place on three or
+  more days, and who is usually there at this hour. On arriving, the things
+  go out on `/themind/expecting`, and the perception node needs one frame
+  fewer to recognize them (never fewer than two, never a lower score).
+- **What is different surprises it.** The keys in the kitchen instead of the
+  hall, someone up three hours early: `/themind/mood` says `surprised`, and
+  it is on its mind in `/themind/state` and in the reply.
+- **What came of what it did.** After it checks in, reminds, tells or says
+  something, it watches a little while for what follows (a face clearing, the
+  oven going off, a laugh on `/audio/label`), and next time goes about it
+  better. It says "maybe" until it has seen it often.
+- **It wanders.** Undisturbed it daydreams, and in `quiet_hours` it dreams.
+  Asked, the reply can tell one, as a dream.
+
+`ros2/wonder_check.sh` runs a morning of this on real ROS 2 (the keys aren't
+in the hall; in the kitchen it sees the mug it expected in two frames, and
+not a cup it didn't, and then the keys; Sam asks what's on its mind and
+whether it dreamed, seems sad, and brightens after it checks in), on Jazzy
+and Humble, on every change.
+
 ## Reading people, and the lines it never crosses
 
 Give the perception node your robot's facial-expression and voice-emotion
@@ -533,6 +556,7 @@ robot shows feelings with: eyes, lights, posture, tone of voice.
 | `tired` | its battery is low |
 | `uncomfortable` | it is running hot, or strained |
 | `alert` | a lot is pulling at it at once |
+| `surprised` | something just wasn't as it pictured, for a minute or so |
 | `keyed up` | something is on its mind |
 | `curious` | there is something of its own it would like to do |
 | `settled` | nothing in particular |

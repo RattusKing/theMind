@@ -133,6 +133,11 @@ def _counts(mind, day):
             c["checked_on"] += 1
         if x.get("kind") == "did" and str(x.get("text", "")).startswith("I asked "):
             c["asked"] += 1
+    try:
+        from .effect import helped_on
+        c["helped"] = helped_on(mind, day)   # what something good came of (1.26)
+    except Exception:
+        c["helped"] = 0
     return c
 
 
@@ -153,6 +158,8 @@ def review_of(c):
         well.append("did %s I wanted to" % _n(c["own_done"], "thing"))
     if c["asked"]:
         well.append("asked about %s I didn't know" % _n(c["asked"], "thing"))
+    if c.get("helped"):
+        well.append("did %s that seemed to help" % _n(c["helped"], "thing"))
     if c["missed"]:
         wrong.append("missed %s" % _n(c["missed"], "reminder"))
     if c["corrected"]:
@@ -212,6 +219,11 @@ def sleep(mind, force_day=None):
     mind.manifest.state["slept_t"] = now_iso()
     mind.manifest.state["sleep_checked"] = day.isoformat()
     mind.manifest.save()
+    try:
+        from .cognition import wander
+        wander.drift(mind, "dream")   # sleeping on it, it dreams (1.26)
+    except Exception:
+        pass
     return rec
 
 

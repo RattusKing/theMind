@@ -190,12 +190,13 @@ def care(mind, present_keys, strangers=False, messages=None, present_names=None)
         cue = ("[%s HAS SEEMED %s FOR A LITTLE WHILE (from their face or voice, not their "
                "words; you could be wrong). Gently check in, in a sentence or two, in your own "
                "voice: ask how they're doing, or just let them know you're there. Don't tell "
-               "them how they feel, and don't push.]" % (name.upper(), how.upper()))
+               "them how they feel, and don't push.%s]" % (name.upper(), how.upper(),
+                                                          _gone_before(mind, key)))
         about = "they've seemed %s" % how
     else:
         cue = ("[YOU'VE NOTICED SOMETHING ABOUT %s'S DAY: %s You could have missed it. If it "
                "fits, ask gently, in a sentence, the way a friend would: once, without "
-               "nagging.]" % (name.upper(), notice[1]))
+               "nagging.%s]" % (name.upper(), notice[1], _gone_before(mind, key)))
         about = notice[1].rstrip(".")
     extra = (ctx + "\n\n" + cue) if ctx else cue
     for m in msgs:
@@ -210,6 +211,16 @@ def care(mind, present_keys, strangers=False, messages=None, present_names=None)
             "who": name, "messages": msgs}
 
 
+def _gone_before(mind, key):
+    """How checking on them has gone before (effect.py), to go about it better."""
+    try:
+        from . import effect
+        said = effect.hint(mind, key, "check")
+        return " " + said if said else ""
+    except Exception:
+        return ""
+
+
 def cared(mind, rec_id, text):
     """It checked on them: a moment lived with them."""
     from . import body
@@ -219,5 +230,8 @@ def cared(mind, rec_id, text):
         return False
     key = parts[2] or None
     name = mind.people.display(key) if key or mind.people.primary_name else None
-    return bool(body.experience(mind, "I checked on %s." % (name or "them"), kind="did",
-                                present=[name] if name else None, source="self"))
+    rid = body.experience(mind, "I checked on %s." % (name or "them"), kind="did",
+                          present=[name] if name else None, source="self")
+    from . import effect
+    effect.did(mind, "check", key, "I checked on %s" % (name or "them"), ref=rid)   # (1.26)
+    return bool(rid)

@@ -41,7 +41,7 @@ STORES = ("facts", "self_memory", "beliefs", "tensions", "aches", "desires",
           "person_model", "own_desires", "expectations", "reflections", "practice",
           "apprehensions", "interests", "observations", "needs", "reachouts",
           "experiences", "intentions", "commitments", "lessons", "days", "procedures", "goals",
-          "messages")
+          "messages", "imaginings", "effects", "dreams")
 
 # Passes a stronger model is worth spending on, when the host offers one.
 CORTEX_PURPOSES = ("story", "self", "challenge", "tune", "consolidate", "apprehend",
@@ -89,6 +89,7 @@ class Mind:
         self._served = {}  # who -> fact texts served by the last context(), for the recall signal
         self._msg_served = {}  # who -> message ids the last context() told the reply to pass on
         self._last_reply = {}  # who -> what it last said to them, for what a correction corrects
+        self._last_said = {}   # who -> (when, its words), for how what it says lands (effect.py)
 
         self.stores = {
             name: Jsonl(self._p("stores", name + ".jsonl"),
@@ -107,6 +108,7 @@ class Mind:
         self.places_doc = JsonDoc(self._p("stores", "places.json"))
         self.body_doc = JsonDoc(self._p("stores", "body.json"))
         self.home_doc = JsonDoc(self._p("stores", "home.json"))
+        self.now_doc = JsonDoc(self._p("stores", "now.json"))
         if defaults is not None and not self.readonly:
             self.manifest.set_setting("defaults", bool(defaults))
         if shadow is not None and not self.readonly:
@@ -507,6 +509,104 @@ class Mind:
         except Exception:
             return {"good": [], "struggles": []}
 
+    # ── one mind, awake (1.26) ───────────────────────────────────────────────
+    def now(self, who=None, present=None, strangers=False, public=False):
+        """What is on its mind right now, strongest first, at most three
+        things: `[{"kind", "text", "strength", "since"}]`. What `who` (and
+        everyone in `present`) may hear of, in words; anything else is only
+        its gist, with `"private": True`. `public`: for no one in particular
+        (a screen, a dashboard), only what is nobody's in words."""
+        try:
+            from . import workspace
+            key, comp = self.people.resolve(who), self.company(who, present, strangers)
+            out = []
+            for i in workspace.look(self):
+                ok = workspace.may_hear(i, key, comp) if not public else \
+                    i["with"] is None and i["kind"] not in ("fear", "want", "urgent")
+                item = {"kind": i["kind"], "strength": i["strength"], "since": i["since"],
+                        "text": i["text"] if ok else i["gist"][0].upper() + i["gist"][1:] + "."}
+                if not ok:
+                    item["private"] = True
+                out.append(item)
+            return out
+        except Exception:
+            return []
+
+    def imagine(self, place=None, person=None, who=None):
+        """What it pictures before it looks: of a `place` it knows, `{"text",
+        "items": [{"kind", "name", "p"}]}`, or of a `person`, `{"text", ...}`;
+        as `who` may hear it. None when there is nothing it would expect.
+        A picture, never a report: for what is there, look."""
+        try:
+            from . import imagine
+            from .people import norm_who
+            key = self.people.resolve(who)
+            if person:
+                return imagine.of_person(self, self.people.resolve(person), viewer=key)
+            items = [i for i in imagine.picture(self, norm_who(place)) if imagine._may(i, key)]
+            if not items:
+                return None
+            return {"text": "I expect %s." % imagine.words(items),
+                    "items": [{"kind": i["kind"], "name": i["name"], "p": i["p"]} for i in items]}
+        except Exception:
+            return None
+
+    def expecting(self, place):
+        """The things it expects to see in a place, by name, for a detector
+        that can be told what to look for. Names of things only."""
+        try:
+            from . import imagine
+            return imagine.expecting(self, place)
+        except Exception:
+            return []
+
+    def surprises(self, who=None, hours=24):
+        """What wasn't as it pictured, lately, that `who` may hear of, newest
+        first: `[{"id", "text", "t"}]`."""
+        try:
+            from . import imagine
+            return [{"id": s["id"], "text": s["text"], "t": s["t"]}
+                    for s in imagine.surprises(self, self.people.resolve(who), float(hours))]
+        except Exception:
+            return []
+
+    def effects(self, who=None):
+        """What came of what it did with `who`: `{"recent": [{"text", "act",
+        "effect", "cause", "t"}], "usually": [...]}`. `cause` is "likely" or
+        "maybe": following is not causing."""
+        try:
+            from . import effect
+            key = self.people.resolve(who)
+            return {"recent": [{k: r.get(k) for k in ("text", "act", "effect", "cause", "t")}
+                               for r in effect.recent(self, key, hours=24.0 * 30)][:20],
+                    "usually": effect.usually(self, key)}
+        except Exception:
+            return {"recent": [], "usually": []}
+
+    def dreams(self, n=7, who=None):
+        """Its last dreams and daydreams that `who` may hear, newest first:
+        `[{"id", "kind": "dream"|"daydream", "text", "thought", "t",
+        "imagined": True}]`. None of it happened."""
+        try:
+            from .cognition import wander
+            return [{"id": r["id"], "kind": r.get("kind"), "text": r.get("text"),
+                     "thought": r.get("thought"), "t": r.get("t"), "imagined": True}
+                    for r in wander.told(self, self.people.resolve(who), days=30.0)][:int(n)]
+        except Exception:
+            return []
+
+    def wander(self):
+        """Let its mind wander, if this is a quiet stretch and it hasn't
+        lately (asleep, it dreams). Returns what came, as `dreams()` does,
+        or None. The heartbeat (`step`) and a robot's `tick` do this."""
+        try:
+            from .cognition import wander
+            r = wander.moment(self)
+            return {"id": r["id"], "kind": r["kind"], "text": r["text"], "t": r["t"],
+                    "imagined": True} if r else None
+        except Exception:
+            return None
+
     # ── knowing the house (1.25) ─────────────────────────────────────────────
     def teach(self, task, steps, who=None):
         """Keep how `task` is done here, as `who` showed it (a list of
@@ -869,6 +969,13 @@ class Mind:
                         w["shown_by"] = shown["from"]
                 except Exception:
                     pass
+                try:
+                    from . import imagine
+                    pictured = imagine.for_want(self, r)
+                    if pictured:
+                        w["pictured"] = pictured   # what it expects to find there (1.26)
+                except Exception:
+                    pass
                 out.append(w)
             return out
         except Exception:
@@ -877,8 +984,8 @@ class Mind:
     def mood(self):
         """How it is right now, coarsely, for a body to show (eyes, lights,
         posture, tone): `{"label", "activation", "strain", "energy"}`. The
-        label is one of hurt, asleep (1.23), tired, uncomfortable, alert, keyed up, curious
-        or settled. It says how much, never what: no fear or want by name."""
+        label is one of hurt, asleep (1.23), tired, uncomfortable, alert, surprised (1.26),
+        keyed up, curious or settled. It says how much, never what: no fear or want by name."""
         try:
             from .affect import mood
             return mood(self)
@@ -959,6 +1066,12 @@ class Mind:
             return None   # someone it doesn't recognize: nothing of theirs is the household's
         try:
             self._recall_signal(key, assistant_text)
+        except Exception:
+            pass
+        try:
+            from . import effect
+            effect.answered(self, key)              # an answer, if it had asked or written first
+            effect.said(self, key, assistant_text)  # and how what it says lands (1.26)
         except Exception:
             pass
         try:
@@ -1058,8 +1171,9 @@ class Mind:
         """Run one due cognition pass NOW. The direct door: a host scheduler —
         or an agent trusted to run its own cognition — calls this. Returns the
         pass name, or None if nothing is owed. First, with or without a
-        model, it sleeps on the day if that is due (1.24); with nothing else
-        to think about, that returns "sleep"."""
+        model, it sleeps on the day if that is due (1.24), and in a quiet
+        stretch lets its mind wander (1.26); with nothing else to think
+        about, that returns "sleep" or "wander"."""
         slept = None
         if not self.readonly:
             try:
@@ -1067,6 +1181,11 @@ class Mind:
                 slept = "sleep" if days.sleep(self) else None
             except Exception:
                 slept = None
+            try:
+                from .cognition import wander
+                slept = slept or ("wander" if wander.moment(self) else None)
+            except Exception:
+                pass
         if self.llm is None:
             return slept
         with self._busy:
@@ -1091,6 +1210,8 @@ class Mind:
         if self.llm is None:
             return None
         fn = self.cortex if (self.cortex is not None and purpose in CORTEX_PURPOSES) else self.llm
+        from . import workspace
+        user = workspace.tell(self, purpose, user)   # what is on its mind reaches its thinking
         try:
             out = fn(system, user, max_tokens)
         except Exception:

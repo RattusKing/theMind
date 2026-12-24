@@ -72,6 +72,22 @@ def report(mind):
             }
     except Exception:
         pass
+    try:
+        from . import effect, imagine, workspace
+        from .cognition import wander
+        out["on_its_mind"] = [{"text": i["text"], "strength": i["strength"]}
+                              for i in workspace.look(mind, save=False)]
+        out["surprises"] = [s["text"] + when(s) for s in imagine.surprises(mind, hours=72.0)[:4]]
+        rate = imagine.record(mind)
+        if rate["met"] + rate["missed"]:
+            out["pictured"] = rate
+        out["came_of_it"] = ["%s (%s)" % (r["text"].rstrip("."), effect.CAUSE.get(
+            r.get("cause"), effect.CAUSE["maybe"])) for r in mind.live("effects")
+            if r.get("effect")][-4:][::-1]
+        out["dreamed"] = [{"text": r["text"], "thought": r.get("thought")}
+                          for r in wander.told(mind, days=7.0)[:3]]
+    except Exception:
+        pass
     facts = mind.live("facts")
     out["remembers"] = {"count": len(facts),
                         "latest": [f.get("text", "") + when(f) for f in facts[-6:][::-1]]}
@@ -177,6 +193,28 @@ def render(r):
             item("- noticed: " + t)
         for t in bod.get("would_like_to") or []:
             item("- would like to: " + t)
+    if r.get("on_its_mind"):
+        head("WHAT'S ON ITS MIND RIGHT NOW")
+        for i in r["on_its_mind"]:
+            item("- " + i["text"])
+    if r.get("surprises") or r.get("pictured"):
+        head("WHAT WASN'T AS IT PICTURED")
+        for t in r.get("surprises") or ["(nothing lately)"]:
+            item("- " + t)
+        if r.get("pictured"):
+            n = r["pictured"]
+            item("Of what it pictured before looking this month, %d of %d turned out so." % (
+                n["met"], n["met"] + n["missed"]))
+    if r.get("came_of_it"):
+        head("WHAT CAME OF WHAT IT DID")
+        for t in r["came_of_it"]:
+            item("- " + t)
+    if r.get("dreamed"):
+        head("WHERE ITS MIND WANDERED (imagined, none of it happened)")
+        for d in r["dreamed"]:
+            item("- " + d["text"])
+            if d.get("thought"):
+                item("  it left it with: " + d["thought"])
     head("WHAT IT'S INTO")
     for i in r["interests"] or [{"text": "(nothing of its own yet)", "stage": None}]:
         item("- %s%s" % (i["text"], (" (%s)" % i["stage"]) if i.get("stage") else ""))

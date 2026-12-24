@@ -107,7 +107,8 @@ def note(mind):
 
 # How it is, for a body to show (v1.16). Worst first: a body in trouble shows
 # that before anything else, as anything with a body does.
-MOODS = ("hurt", "asleep", "tired", "uncomfortable", "alert", "keyed up", "curious", "settled")
+MOODS = ("hurt", "asleep", "tired", "uncomfortable", "alert", "surprised", "keyed up", "curious",
+         "settled")
 
 
 def mood(mind):
@@ -116,7 +117,8 @@ def mood(mind):
 
     - `label`, worst first: hurt (damage), asleep (quiet hours, and nobody has
       spoken to it for half an hour; 1.23), tired (energy low), uncomfortable
-      (heat or strain), alert or keyed up (how activated it is), curious
+      (heat or strain), alert (how activated it is), surprised (something just
+      wasn't as it pictured, for a minute or so; 1.26), keyed up, curious
       (there is something of its own it would like to do), else settled.
     - `activation` is the charge above, 0..1; `strain` is how much of its
       own condition is against it, 0..1; `energy` is its battery, 0..1, or
@@ -151,6 +153,12 @@ def mood(mind):
         asleep = quiet.asleep(mind)
     except Exception:
         pass
+    surprised = False
+    try:
+        from . import workspace
+        surprised = workspace.surprised(mind)
+    except Exception:
+        pass
     if levels.get("body damage") == "strained":
         label = "hurt"
     elif asleep:
@@ -161,6 +169,8 @@ def mood(mind):
         label = "uncomfortable"
     elif activation >= HOT:
         label = "alert"
+    elif surprised:
+        label = "surprised"
     elif activation >= MIN_CHARGE:
         label = "keyed up"
     elif wanting:

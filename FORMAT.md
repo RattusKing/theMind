@@ -1,6 +1,13 @@
 # theMind — on-disk format
 
-**Version 0.22 — knowing the house: `procedures.jsonl` (how things are
+**Version 0.23 — one mind, awake: `now.json` (which few things hold its
+attention), `imaginings.jsonl` (what it pictured before it looked, and what
+was different), `effects.jsonl` (what came of what it did) and `dreams.jsonl`
+(where its mind wandered; imagined, and marked so); `wandered` on an
+observation that came of it; `who` and `heard_by` on a reflection that settles
+a prediction; the mood label `surprised`; the host setting `wander`; and
+`last_wander` and `wander_checked` in the manifest's state. Minor, additive.
+0.22 added knowing the house: `procedures.jsonl` (how things are
 done here, in the household's own words), `home.json` (what is on, open or
 running, how long things usually take, and what has been said about it),
 `goals.jsonl` (long-running goals it helps with) and `messages.jsonl`
@@ -134,6 +141,10 @@ mind/
     home.json            what is on, open or running, and how long things usually take
     goals.jsonl          long-running goals it helps someone with, and how they're going
     messages.jsonl       things someone asked it to pass on, until they are passed on
+    now.json             which few things hold its attention right now (ids, never words)
+    imaginings.jsonl     what it pictured before it looked, and what was different
+    effects.jsonl        what came of what it did, and whether that was likely it
+    dreams.jsonl         where its mind wandered: imagined, never a memory
     practice.jsonl       how the mind has learned to think, and what it is trying
     tuning.json          the few dials it may turn, its signals, the one running experiment
   archive/
@@ -322,7 +333,10 @@ Who the mind talks with (0.7).
   with them, once a day each). `asked_t` (0.21) is when it last asked them
   about something it didn't know; not again within the day. The entity graph is shared — it is about the world, not the person —
   and so is everything that is the mind's own: its stance, weather, story,
-  own wants, and what its voice has said.
+  own wants, and what its voice has said. A want or a fear goes, though, only
+  to those entitled to everything it grew out of (0.23): by its `roots`,
+  followed down to whose they are; one that rests on nobody's words is
+  anyone's, one that can't be traced is the primary's.
 
 ### self_memory.jsonl
 Durable statements the mind's own voice made — opinions, claims, promises.
@@ -810,6 +824,94 @@ Rules for writers:
   in the last twelve hours, and anything urgent, that someone who lives
   here was not there for, told to the reply when they are alone with it.
 
+### now.json
+The shared now (0.23): `holds`, at most three `{"key", "kind", "since"}`,
+strongest first; `brought` (`{"id", "by", "t"}`), the memory that what held
+it called up; and `t`. Keys name records in the other stores (or a body
+signal, or someone it is talking with). Rules:
+
+- **Ids, never words.** What a thing says is read from its own record each
+  time, so what is forgotten is gone from its mind at once, and this file
+  holds nothing private. Losing it loses nothing.
+- **Competition.** Candidates: something urgent, a strained body, someone who
+  seems upset, a touch, a surprise, someone arriving, something it said it
+  would do coming due, the house, an effect, a loud fear, a want, where its
+  mind wandered, the last hour's moments, and what was called up. Each has a
+  strength and a half-life; what already holds the moment holds on a little;
+  below a floor, nothing does. One slot when something is urgent or fear has
+  narrowed it, else three.
+- **Broadcast.** The reply's context, recall (a few of its words follow the
+  person's), the wide-ranging thinking passes, wandering, mood, and a robot's
+  state. Never the passes that check one thing against its evidence
+  (extraction, consolidation, a contested memory): it is no evidence.
+- **Its audience goes with it.** A thing on its mind is told only to those who
+  may hear the record it is. To a part that reads for everyone goes its gist
+  ("someone I'm with seems upset").
+
+### imaginings.jsonl
+What it pictured before it looked (0.23). Envelope plus `text`, `imagined`
+(always true), `place` (a place key), `items` (`[{"kind": "thing" | "person",
+"name", "key", "p", "with", "from", "met"}]`), `open` while it is still
+looking, `surprises` (`[{"text", "gist", "strength", "with", "from", "t",
+"tag"}]`) and `roots`. Rules:
+
+- **From what it lived, before it looked.** A thing it saw there on two or
+  more days, of at least three days it saw it at all in the last thirty, and
+  at least half of them; a person there around this hour on three or more of
+  the last fourteen days, and at least half the days it was there then. Never
+  a certainty (`p` below 1), never a private room, never off the record.
+  Furniture, pets and people are not things it looks for.
+- **As pictured, it fades** (retired `as pictured`, or `left` when it moved on
+  before looking). What was different stays as a surprise: not there after two
+  minutes of looking, found somewhere it has never been, someone in an hour
+  and a half or more off their usual time, someone who seemed upset and now
+  doesn't (or the reverse). The moment it happened in gains salience, and
+  reflection is due.
+- **It may make seeing quicker, never looser.** What it expects may need one
+  frame fewer from a detector, never fewer than two, and never a lower score.
+- **Whose it is.** `with` is the people who were there for everything it rests
+  on (absent: anyone); it is told to no one else.
+
+### effects.jsonl
+What came of what it did (0.23). Envelope plus `text`, `act` (`check | remind |
+encourage | tell | ask | reach | say`), `about`, `before` (how they seemed),
+`open` while it watches, then `effect` (`better | worse | did it | laughed |
+answered`), `minutes`, `cause` (`likely | maybe`), `followed_t`, `who`, and
+`roots` (what it did, and the moment that followed). Rules:
+
+- **It watches for a while, and no longer**: 20 minutes after a check-in, 45
+  after a reminder, 45 seconds after a line, a day after writing first. With
+  nothing following it is retired `nothing followed`, which counts too.
+- **Following is not causing.** `likely` only when nobody else came into it,
+  and what followed is what it asked for, or what has followed most of at
+  least three tries. Otherwise `maybe`, and the reply says so.
+- **How, never whether.** It may shape how it goes about a check-in or some
+  encouragement it was already going to give. No writer may use it to decide
+  to speak, to form a want, or to tune itself; it is never credit, and never
+  held against anyone.
+- **Theirs**, like anything between the mind and one person.
+
+### dreams.jsonl
+Where its mind wandered (0.23). Envelope plus `text`, `kind` (`daydream |
+dream`), `imagined` (always true), `roots` (the two moments it is made of),
+`thread` (what they share, for a daydream), `with`, and `thought` / `thought_t`
+(what it came back with). Rules:
+
+- **When.** A daydream only when nobody has spoken to it for twenty minutes
+  and nothing is wrong, at most every two hours, and only over a real thread
+  between something fresh and something older. A dream when it sleeps on the
+  day, and in quiet hours, at most three a night; never something that did
+  happen there.
+- **Imagined stays imagined.** No reader may take one as an experience, a fact
+  or where something is, and one is told as what it is.
+- **Nothing that hurts.** Moments of distress, danger or a child's unsafe
+  request are not dreamed over. Both moments were its own, or shared with the
+  same people; `with` says whose it is.
+- **What it is good for.** Both moments gain a little salience. The same
+  thread three times over becomes an observation; with a model, a daydream may
+  leave a thought in its own voice, rooted in both moments, held to every rule
+  of **Conduct**, or none.
+
 ### Curiosity (0.21, derived — no file of its own)
 Gaps in what it knows about the household, read from what it holds: who
 someone is (seen on two or more days, nothing said about them), who looks
@@ -826,7 +928,8 @@ of them mechanical: no model decides what is private.
 - **Forget that.** "Forget that", "forget what I said about my job". What
   was learned is **deleted**, out of the live stores and the archive alike,
   together with everything that names it as a root or as its source, and the
-  names it brought into `graph.json` that nothing else still mentions. The
+  names it brought into `graph.json` that nothing else still mentions. What it
+  dreamed of it, pictured from it, or saw come of it goes too (0.23). The
   request itself is not counted as a conversation. This is the only deletion
   in the format. What is the mind's own (`own: true`: know-how, its days)
   is not anyone's to forget, and (0.21) someone it doesn't recognize can't
@@ -1089,7 +1192,8 @@ to do, needs first; a mind never given a body brings none of these, so its
 context is unchanged. When the reply will be heard by others (0.15), the
 context names who else is there, says that what the speaker said one-on-one
 has been left out, and serves only what passes `heard_by`; what it had meant
-to bring up waits until they are alone. Stable blocks (self, felt sense,
+to bring up waits until they are alone. What has its attention (0.23) comes
+near the top of what is not reserved, as far as this person may hear it. Stable blocks (self, felt sense,
 growth) must be byte-identical between revisions so host-side prompt caching
 holds.
 
@@ -1127,8 +1231,9 @@ concern even when nothing new is written.
 - **Mood, for a body to show** (from 1.16). A coarse reading of the above for
   eyes, lights, posture or tone of voice: a label (`hurt`, `asleep` (0.20:
   quiet hours, nothing wrong, and nobody has spoken to it for half an hour),
-  `tired`, `uncomfortable`, `alert`, `keyed up`, `curious`, `settled`, worst
-  first),
+  `tired`, `uncomfortable`, `alert`, `surprised` (0.23: for a minute or so
+  after something wasn't as it pictured), `keyed up`, `curious`, `settled`,
+  worst first),
   the charge as `activation`, the condition's `strain`, and `energy` from a
   fresh battery reading. It says how much, never what: no fear, want or need
   appears in it by name. Derived like the rest; nothing is written.
@@ -1181,6 +1286,7 @@ the same answer.
   household**).
 - `pets` (default none, 0.20) — `[{"name", "kind"}]`, the family's animals
   (`kind` dog, cat, rabbit, bird...).
+- `wander` (default true, 0.23) — whether its mind may wander and dream.
 
 ## Curriculum
 

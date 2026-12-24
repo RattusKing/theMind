@@ -276,6 +276,16 @@ def lines(mind, who=None, audible=None):
     return out
 
 
+def _gone_before(mind, key):
+    """How encouraging them has gone before (effect.py), to go about it better."""
+    try:
+        from . import effect
+        said = effect.hint(mind, key, "encourage")
+        return " " + said if said else ""
+    except Exception:
+        return ""
+
+
 def nudge(mind, present_keys, strangers=False, messages=None):
     """A light word of encouragement about a goal, to its owner alone with
     it: {"id", "text", "kind": "goal", "who", "goal", "messages"}, or None."""
@@ -309,8 +319,8 @@ def nudge(mind, present_keys, strangers=False, messages=None):
         extra = (ctx + "\n\n" if ctx else "") + (
             "[SOMETHING %s IS WORKING ON: %s (%s). If it fits, encourage them once, lightly, the "
             "way a friend would, in a sentence. Never nag, never guilt, and let it go if they "
-            "don't want to talk about it.]" % (name.upper(), r.get("goal"),
-                                               progress_words(mind, r)))
+            "don't want to talk about it.%s]" % (name.upper(), r.get("goal"),
+                                                 progress_words(mind, r), _gone_before(mind, key)))
         for m in msgs:
             if m.get("role") == "system" and isinstance(m.get("content"), str):
                 m["content"] = m["content"] + "\n\n" + extra
@@ -331,6 +341,10 @@ def encouraged(mind, rec_id, text):
         return False
     who = r.get("who")
     name = mind.people.display(who) if who or mind.people.primary_name else None
-    return bool(body.experience(mind, "I encouraged %s about their goal: %s." % (
+    rid = body.experience(mind, "I encouraged %s about their goal: %s." % (
         name or "them", r.get("goal")), kind="did", present=[name] if name else None,
-        source="self"))
+        source="self")
+    from . import effect
+    effect.did(mind, "encourage", who, "I encouraged %s to %s" % (name or "them", r.get("goal")),
+               about=r.get("goal"), ref=rid)   # does anything come of it? (1.26)
+    return bool(rid)
