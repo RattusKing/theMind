@@ -8,7 +8,7 @@ import os
 from .envelope import age_days, now_iso
 from .store import JsonDoc
 
-FORMAT = "themind/0.24"
+FORMAT = "themind/0.25"
 
 
 def _minor(fmt):

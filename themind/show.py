@@ -108,6 +108,25 @@ def report(mind):
                                 for t in mind.live("thoughts")[-3:][::-1]]
     except Exception:
         pass
+    try:
+        free = mind.free_time()
+        out["own_time"] = ["%s: %s" % (d["t"][:16].replace("T", " "), d["text"])
+                           for d in mind.diary(8)]
+        out["free_hours"] = "%s; up to %d things and %d tokens a day" % (
+            free["hours"] if isinstance(free["hours"], str) else ", ".join(free["hours"]),
+            free["acts"], free["tokens"]) if free else None
+        out["within_reach"] = ["%s (%s)%s%s" % (
+            h["name"], h["state"], ": " + h["why"] if h["why"] else "",
+            "; always takes your yes, because %s" % h["always_ask"] if h["always_ask"] else "")
+            for h in mind.access()]
+        out["made"] = ["%s \"%s\" (workshop/%s)" % (w["kind"], w["title"], w["file"])
+                       for w in mind.works(6)]
+        out["other_minds"] = ["%s (%s)" % (f["name"], f["bond"] or f["stage"])
+                              for f in mind.friends()]
+        from . import child
+        out["began"] = child.lines(mind)
+    except Exception:
+        pass
     facts = mind.live("facts")
     out["remembers"] = {"count": len(facts),
                         "latest": [f.get("text", "") + when(f) for f in facts[-6:][::-1]]}
@@ -241,6 +260,11 @@ def render(r):
     for key, title in (("values", "WHAT MATTERS TO IT (noticed from what it keeps doing)"),
                        ("likes", "WHAT IT LIKES, AND DOESN'T"),
                        ("working_on", "WHAT IT'S WORKING ON FOR ITSELF"),
+                       ("own_time", "WHAT IT DID WITH ITS OWN TIME"),
+                       ("within_reach", "WITHIN ITS REACH"),
+                       ("made", "WHAT IT MADE"),
+                       ("other_minds", "OTHER MINDS IT KNOWS"),
+                       ("began", "WHERE IT BEGAN"),
                        ("seen_as", "HOW PEOPLE SAY IT IS, AND WHAT IT MAKES OF THAT"),
                        ("looking_back", "LOOKING BACK (the second half is what might have been)")):
         if r.get(key):

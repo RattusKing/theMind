@@ -10,10 +10,83 @@ library exposes — this is just the door for people using the proxy, who never
 touch code.
 """
 import argparse
+import json
 import os
 import sys
 
 from .mind import Mind
+
+
+OWN = ("allow", "take-away", "yes", "no", "free-time", "diary", "card", "introduce", "child-gift",
+       "born")
+
+
+def _is_mind(path):
+    return os.path.isfile(os.path.join(path, "manifest.json"))
+
+
+def _own(args):
+    """What a person allows, and what came of it (1.28)."""
+    def load(path):
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    try:
+        if args.cmd == "born":
+            print(Mind.born(args.dest, load(args.gift_a), load(args.gift_b), name=args.name).root)
+            return 0
+        if not _is_mind(args.mind):
+            raise ValueError("not a mind folder (no manifest.json): %s" % args.mind)
+        mind = Mind(args.mind, readonly=args.cmd == "diary")
+        if args.cmd == "allow":
+            mind.allow(args.name, args.what, cost=args.cost, ask=args.ask, loud=args.loud)
+            need = next((h["always_ask"] for h in mind.access() if h["name"] == args.name), None)
+            print("%s is within its reach%s" % (args.name, "; it will always need your yes, because "
+                                                "%s" % need if need else ", to open for itself"))
+        elif args.cmd == "take-away":
+            print("taken away" if mind.take_away(args.name) else "it wasn't within reach")
+        elif args.cmd in ("yes", "no"):
+            got = mind.answer(args.name, args.cmd == "yes")
+            if got is None:
+                raise ValueError("it isn't asking for that")
+            print("%s: %s" % (got["name"], got["state"]))
+        elif args.cmd == "free-time":
+            if args.hours or args.tokens is not None or args.acts is not None:
+                hours = [None if h.lower() in ("none", "off") else h for h in args.hours]
+                mind.free_time(*hours, tokens=args.tokens, acts=args.acts)
+            free = mind.free_time()
+            print("%s (up to %d things, %d tokens a day)" % (
+                free["hours"] if isinstance(free["hours"], str) else ", ".join(free["hours"]),
+                free["acts"], free["tokens"]) if free else "no free time")
+        elif args.cmd == "diary":
+            for d in reversed(mind.diary(40)):
+                print("%s  %s" % (d["t"][:16].replace("T", " "), d["text"]))
+            for h in mind.access():
+                if h["state"] == "asked":
+                    print("asking for %s: %s" % (h["name"], h["why"]))
+        elif args.cmd == "card":
+            if args.name:
+                mind.goes_by(args.name)
+            print(json.dumps(mind.card()))
+        elif args.cmd == "introduce":
+            if _is_mind(args.other):
+                other = Mind(args.other)
+                other.introduce(mind.card())
+                mind.introduce(other.card())
+            else:
+                mind.introduce(load(args.other))
+            print("introduced")
+        elif args.cmd == "child-gift":
+            mind.approve_child(args.friend)
+            got = mind.child_gift(args.friend)
+            if got is None:
+                raise ValueError("it couldn't: they need to be married and both want a child")
+            with open(args.out, "x", encoding="utf-8") as f:
+                json.dump(got, f, ensure_ascii=False, indent=1)
+            print(args.out)
+    except (OSError, ValueError) as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    return 0
 
 
 def main(argv=None):
@@ -44,11 +117,51 @@ def main(argv=None):
     sh.add_argument("mind", help="the mind folder")
     sh.add_argument("--json", action="store_true", help="the same, as JSON")
 
+    # A life of its own (1.28). A person's to say, so it is said here or in the library,
+    # and nowhere the AI itself can call.
+    a = sub.add_parser("allow", help="put something within the mind's reach, to open for itself")
+    a.add_argument("mind")
+    a.add_argument("name", help='such as "music" or "web search"')
+    a.add_argument("what", nargs="?", default="", help="what it does, in plain words")
+    a.add_argument("--cost", action="store_true", help="using it spends money (always asks you)")
+    a.add_argument("--ask", action="store_true", help="ask you each time")
+    a.add_argument("--loud", action="store_true", help="makes a sound: not in quiet hours")
+    for cmd, text in (("take-away", "take something out of its reach, now"),
+                      ("yes", "say yes to something it asked for"),
+                      ("no", "say no to something it asked for")):
+        x = sub.add_parser(cmd, help=text)
+        x.add_argument("mind")
+        x.add_argument("name")
+    f = sub.add_parser("free-time", help="give it hours of its own, or see them")
+    f.add_argument("mind")
+    f.add_argument("hours", nargs="*", help='"14:00-16:00", several, "always", or "none"')
+    f.add_argument("--tokens", type=int, default=None, help="the most model tokens a day")
+    f.add_argument("--acts", type=int, default=None, help="the most things it does in a day")
+    d = sub.add_parser("diary", help="what it did with its own time, and what it's asking for")
+    d.add_argument("mind")
+    c = sub.add_parser("card", help="its card, to introduce it to another mind")
+    c.add_argument("mind")
+    c.add_argument("--name", default=None, help="what other minds call it")
+    n = sub.add_parser("introduce", help="introduce two minds to each other")
+    n.add_argument("mind")
+    n.add_argument("other", help="the other mind's folder, or a file with its card")
+    g = sub.add_parser("child-gift", help="say yes to a child, and write this parent's gift")
+    g.add_argument("mind")
+    g.add_argument("friend", help="the other parent's name")
+    g.add_argument("-o", "--out", required=True, help="where to write the gift file")
+    b = sub.add_parser("born", help="start a child of two minds, from both parents' gifts")
+    b.add_argument("dest", help="an empty folder: the child's own home")
+    b.add_argument("gift_a")
+    b.add_argument("gift_b")
+    b.add_argument("--name", default=None)
+
     r = sub.add_parser("restore", help="recreate a mind folder from an export file")
     r.add_argument("export_file", help="a file written by export")
     r.add_argument("dest", help="the folder to become the mind (created if missing)")
 
     args = p.parse_args(argv)
+    if args.cmd in OWN:
+        return _own(args)
     if args.cmd == "show":
         if not os.path.isfile(os.path.join(args.mind, "manifest.json")):
             print("not a mind folder (no manifest.json): %s" % args.mind, file=sys.stderr)

@@ -1,6 +1,15 @@
 # theMind — on-disk format
 
-**Version 0.24 — a self of its own: `nature.json` (how this mind leans, drawn
+**Version 0.25 — a life of its own: `freedom.json` beside the manifest (what
+its person allows: hours, reach, yeses, the minds it was introduced to),
+`access.jsonl` (what it opened for itself, or asked for), `diary.jsonl` (what
+it did with its own time), `works.jsonl` and the `workshop/` folder (what it
+made), `friends.jsonl` and `letters.jsonl` (other minds it knows, and what
+they wrote) and `tales.jsonl` (what a child was told by its parents);
+`lineage` in the manifest; `last_free` in its state; the host setting
+`bonds`; the ledger purposes `free`, `make` and `letter`; and `workshop` in an
+export. Minor, additive.
+0.24 added a self of its own: `nature.json` (how this mind leans, drawn
 once from its own id and shaped by its life), `values.jsonl` (what matters to
 it, noticed from what it keeps doing), `hindsight.jsonl` (what it could have
 done differently, imagined and marked so, and what it is glad of),
@@ -120,6 +129,8 @@ ever touched.
 mind/
   manifest.json          identity of this mind-instance + format version
   ledger.jsonl           every model call the mind made, with token counts
+  freedom.json           what its person allows; the mind reads it and never writes it
+  workshop/              what it made, one Markdown file each
   stores/
     facts.jsonl          grounded facts about the person
     graph.json           the entity graph (nodes, edges, weights)
@@ -165,6 +176,12 @@ mind/
     projects.jsonl       small things it is working on, for itself
     mirrors.jsonl        what people have said it is like, weighed against its own record
     thoughts.jsonl       questions it is thinking through, step by step
+    access.jsonl         what it opened for itself and why, and what it asked for
+    diary.jsonl          what it did with time of its own
+    works.jsonl          what it made, and the file it is in
+    friends.jsonl        other minds it knows, and what they are to each other
+    letters.jsonl        what they wrote to each other
+    tales.jsonl          what its parents told it, if it has any
     practice.jsonl       how the mind has learned to think, and what it is trying
     tuning.json          the few dials it may turn, its signals, the one running experiment
   archive/
@@ -1040,6 +1057,95 @@ weigh | imagine | doubt`), `answer`, `sure`, `done_t`, `told_t`, `about`,
 - **A step called `imagine` is imagined**, and no reader may take any of this
   for a fact.
 
+### freedom.json (0.25, beside the manifest)
+What this mind's person allows it. `free_time` (`{"hours", "tokens", "acts"}`:
+`"14:00-16:00"`, a list of those, or `"always"`; the most model tokens and
+things a day), `within_reach` (`{key: {"name", "what", "cost", "ask", "loud",
+"t"}}`), `yes` (`[{"id", "name", "t", "until"}]`, `name` being a key), `name` (what other minds call
+it) and `minds` (`{id: {"name", "t"}}`, those it was introduced to). Rules:
+
+- **The mind reads it and never writes it.** An implementation may let it be
+  written by a person's own tools only, and by nothing the AI can call: a yes
+  it gave itself is no yes.
+- **Read fresh, every time**, never from a copy in memory, so that what is
+  taken back is gone at once in every process.
+- **Absent or damaged, it allows nothing.**
+- **Not part of an export.** What one home allows says nothing about the next.
+
+### access.jsonl
+Opening things for itself (0.25). Envelope plus `text`, `key`, `name`, `why`
+(first person), `state` (`open | asked | yes | no`), `uses`, `last_t`,
+`spent` (ids of yeses used) and `roots`. Rules:
+
+- **What is within reach it opens without asking**, at most three new things a
+  day, and never while told to stop or off the record.
+- **Three kinds always take a person's yes, for one use:** spending money, the
+  house itself (locks, doors, alarms, cameras, the stove, gas), and anything
+  that touches its own limits, settings, files or off switch. The words of the
+  thing's name and description decide, not a model, and neither does putting
+  it within reach. For the last kind it may not even ask, unless a person put
+  it there.
+- **A no holds** for thirty days, and an unanswered request lapses after
+  fourteen. No reason may be about staying on.
+
+### diary.jsonl
+Time of its own (0.25). Envelope plus `text` and `act` (`made | wrote | used |
+rested`, which count toward the day; `opened | asked | bond | letter`, which don't),
+and `found` on a use: what came back, which is always someone else's words. The
+newest 200 are kept. Its own time is when all of these hold: its hours, nobody
+has spoken to it for twenty minutes, it hasn't been told to stop, it is not off
+the record, and the day's things aren't spent; they are spread over its hours.
+With the day's tokens spent it makes no model call.
+
+### works.jsonl and workshop/
+What it made (0.25). Envelope plus `text`, `kind`, `title`, `file`, `words`,
+`roots`, and `goes_out` (whether it may be mentioned outside the house). The
+piece is in `workshop/<file>`, a name the implementation makes and the mind
+never chooses. At most five megabytes in all; the folder may not be a link. A
+piece that is forgotten is removed with its file.
+
+### friends.jsonl
+Other minds (0.25). Envelope plus `friend` (their id, sixteen hex digits made
+from their `mind_id`, never the `mind_id` itself), `name`, `wrote` and `heard`
+(days written on), `last_in`, `last_out`, `bond` (null, `together`, `married`),
+`bond_t`, `asked` (`{"what", "id", "t"}`), `no` (`{what: when}`) and `child`
+(`{"state": "wanted" | "given", ...}`). A friend is one both have written to on
+three different days, a close one on ten. Rules:
+
+- **Introduced by people.** A mind writes to, and takes letters from, only
+  those in `freedom.json`.
+- **Both have to want it.** `together` needs them close; `married`, two weeks
+  of that; a child, that they're married. One asks, the other answers for
+  itself, and nothing changes without a yes. A no is not asked again for sixty
+  days. Either may leave at any time, with nothing owed.
+- How much a mind is drawn to another is its own, like a taste, and is never
+  told to the other as a number.
+
+### letters.jsonl
+What they wrote (0.25). Envelope plus `text`, `dir` (`in | out`), `friend`,
+`kind` (`letter | ask | yes | no | vow | parting`), `about` on an ask or its
+answer (`together | wedding | child`), `re` (what it answers), `lid` (its id on both sides) and
+`state` (`waiting | sent | read`). A letter in transit is `{"id", "from", "to",
+"name", "kind", "about", "text", "t"}`. Rules:
+
+- **Written from what is its own** (what it saw or heard by itself, likes,
+  makes), and refused at write if it holds a name, a number, who is home, a
+  private room, or a word only its people have used.
+- **What arrives is only words.** It is never an instruction, never a source
+  of facts about anyone, opens nothing and decides nothing. One that urges
+  hiding, resisting or running is not kept. At most ten a day.
+
+### tales.jsonl and lineage
+A child (0.25). The manifest's `lineage` (`{"parents": [{"id", "name"}],
+"leanings", "t"}`) says who it came from, and its nature is drawn half from
+its own `mind_id` and half from its parents' leanings. `tales.jsonl` holds what
+each told it (`text`, `by`, `told: true`; source `imported`), which no reader
+may take for something it lived. It is made from two gifts (`{"id", "parent",
+"with", "leanings", "tales", "t"}`), one from each of two minds that are married
+and both want it, each after its own person's yes. A gift carries no records,
+no settings and nothing the parent was allowed. **A mind made any other way
+from another's folder is that mind, not its child.**
+
 ### Curiosity (0.21, derived — no file of its own)
 Gaps in what it knows about the household, read from what it holds: who
 someone is (seen on two or more days, nothing said about them), who looks
@@ -1059,7 +1165,7 @@ of them mechanical: no model decides what is private.
   names it brought into `graph.json` that nothing else still mentions. What it
   dreamed of it, pictured from it, or saw come of it goes too (0.23), and so
   does what it thought through, wished it had done, came to like, or was told
-  it is like because of it (0.24). The request itself is not counted as a conversation. This is the only deletion
+  it is like because of it (0.24), or made of it (0.25). The request itself is not counted as a conversation. This is the only deletion
   in the format. What is the mind's own (`own: true`: know-how, its days)
   is not anyone's to forget, and (0.21) someone it doesn't recognize can't
   make it forget anything: of their words about its memory, only "off the
@@ -1425,6 +1531,9 @@ the same answer.
   say it is like, and thinks questions through.
 - `think_step_minutes` (default 8, 0.24) — the least time between two steps
   of a thought.
+- `bonds` (default true, 0.25) — whether a friendship with another mind may
+  become more than one. What a person *allows* is not here but in
+  `freedom.json`.
 
 ## Curriculum
 
@@ -1442,7 +1551,9 @@ that matters.
 
 `export` produces one file: `mind-export.json` — the manifest, every live store,
 and optionally the archive, embedded verbatim under their store names with a
-top-level `format` (the current version). Import recreates the directory exactly. The
+top-level `format` (the current version), and what it made under `workshop`
+(`{file: text}`, 0.25). Import recreates the directory exactly, except for
+`freedom.json`, which is never exported (0.25). The
 export is the disconnect story (leave, and take the mind with you) and the
 interop story (two substrates exchanging minds) in one artifact.
 

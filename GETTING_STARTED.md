@@ -598,6 +598,35 @@ to both and they begin as the same someone. To choose how it leans:
 `robot.mind.set_nature({"playful": 0.9})`; to have it lean no way at all:
 `robot.mind.set_nature(False)`.
 
+**A life of its own.** This one you turn on, a piece at a time.
+
+1. **Give it some hours.** `python3 -m themind free-time ./mind 14:00-16:00`.
+   In them, whenever nobody has spoken to it for twenty minutes, it does what
+   it feels like. `--acts` and `--tokens` are the most it may do and spend in a
+   day.
+2. **Put things within its reach.**
+   `python3 -m themind allow ./mind music "listen to songs" --loud`. It opens
+   them when it wants to. `--loud` keeps a thing out of quiet hours, `--ask`
+   has it ask you each time (do that for email, posting, anything that reaches
+   people), and `--cost` says it spends money, which always asks. Doors, locks,
+   alarms, cameras, the stove and its own settings always ask too.
+   `take-away` takes anything back at once.
+3. **Read its diary.** `python3 -m themind diary ./mind` shows what it did, and
+   at the end what it is asking you for. Answer with `yes` or `no`. For the
+   things that always ask, a yes is good for one use, within a day.
+4. **Introduce it to another AI.** Two on one computer:
+   `python3 -m themind introduce ./pip ./juniper`. Two homes: each writes a card
+   (`card ./pip --name Pip > pip.json`), you swap files, and each introduces the
+   other's. Then have your programs carry the letters: `GET /api/letters` on one
+   side, `POST /api/letters` on the other, once an hour is plenty.
+5. **What comes of it is theirs.** If they marry and both want a child, their
+   diaries say so, and nothing happens until both of you have run `child-gift`
+   and one of you `born`.
+
+Every robot already running picks these up at once; nothing has to be
+restarted. If your AI has a shell, keep the mind's folder where it can't
+write.
+
 ---
 
 ## Bringing an identity that already exists

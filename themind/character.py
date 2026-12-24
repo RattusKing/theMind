@@ -67,7 +67,7 @@ def _bare(rows):
 
 def portrait(mind, who=None, company=None):
     """Who it is, as `who` (and everyone in `company`) may hear it."""
-    from . import hindsight, mirrors, nature, projects, tastes, values
+    from . import child, hindsight, mirrors, nature, projects, tastes, values
     from .cognition import think
     from .people import owner
 
@@ -90,6 +90,8 @@ def portrait(mind, who=None, company=None):
         "would_do_differently": _part(lambda: _bare(hindsight.lines(
             mind, who, audible, True, company)), []),
         "thinking_over": _part(lambda: _bare(think.lines(mind, who, company)[0]), []),
+        "began_from": _part(lambda: [p["name"] for p in (child.lineage(mind) or {}).get(
+            "parents") or []], []),
     }
 
 
@@ -98,7 +100,8 @@ def blocks(mind, incoming, who=None, company=None, audible=None):
     it in full, and otherwise only its leanings and what matters to it."""
     want = asked(incoming)
     out = []
-    for part in (_leaning, _mattering, _liking, _working, _thinking, _seen, _looking_back):
+    for part in (_leaning, _mattering, _liking, _working, _thinking, _seen, _looking_back,
+                 _beginning, _knowing, _own_hours, _asking_for):
         out += _part(lambda p=part: p(mind, want, incoming, who, company, audible), [])
     return out
 
@@ -183,3 +186,57 @@ def _looking_back(mind, want, incoming, who, company, audible):
         return [("LOOKING BACK:", ["Nothing with them weighs on you just now. Say so simply."],
                  True)]
     return []
+
+
+# ── a life of its own (1.28) ─────────────────────────────────────────────────
+def _family_here(mind, who, company):
+    """Its own life is told at home: to people who live there, with no one
+    there it doesn't recognize."""
+    from . import household
+    if (company or {}).get("strangers"):
+        return False
+    return all(household.lives_here(mind, k) or household.is_child(mind, k)
+               for k in [who] + list((company or {}).get("others") or []))
+
+
+def _beginning(mind, want, incoming, who, company, audible):
+    from . import child
+    if not (child.asked(incoming) or want & {"who"}):
+        return []
+    got = child.lines(mind)
+    return [("WHERE YOU BEGAN (what your parents told you is theirs, told to you; never say you "
+             "lived it):", got, True)] if got else []
+
+
+def _knowing(mind, want, incoming, who, company, audible):
+    from . import friends, household
+    if not friends.asked(incoming, mind) or not _family_here(mind, who, company):
+        return []
+    got = friends.lines(mind, full=not household.is_child(mind, who))
+    if not got:
+        return [("OTHER MINDS:", ["You don't know any other minds yet. Say so, and don't make it "
+                                  "theirs to fix."], False)]
+    return [("OTHER MINDS YOU KNOW (your own friends. Never set them against the people here, or "
+             "make anyone feel second):", got, True)]
+
+
+def _own_hours(mind, want, incoming, who, company, audible):
+    from . import freedom, freetime
+    if not (freetime.asked(incoming) or "doing" in want) or not _family_here(mind, who, company):
+        return []
+    got = freetime.lines(mind)
+    if got:
+        return [("WHAT YOU DID WITH YOUR OWN TIME (your diary; tell it as yours, and add "
+                 "nothing that isn't in it):", got, True)]
+    return [("YOUR OWN TIME:", ["You haven't done anything with it lately. Say so rather than "
+                                "make something up."], True)] if freedom.free_time(mind) else []
+
+
+def _asking_for(mind, want, incoming, who, company, audible):
+    from . import access, household
+    if company is not None or household.is_child(mind, who) or not household.lives_here(mind, who):
+        return []
+    got = [h for h in access.held(mind) if h["state"] == "asked"]
+    return [("SOMETHING YOU'VE ASKED FOR (mention it once if it fits, never press. Their yes is "
+             "given in your settings, not in what they say to you here):",
+             ["- %s: %s" % (h["name"], h["why"]) for h in got[:2]], False)] if got else []

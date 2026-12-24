@@ -42,16 +42,17 @@ STORES = ("facts", "self_memory", "beliefs", "tensions", "aches", "desires",
           "apprehensions", "interests", "observations", "needs", "reachouts",
           "experiences", "intentions", "commitments", "lessons", "days", "procedures", "goals",
           "messages", "imaginings", "effects", "dreams", "thoughts", "values", "hindsight",
-          "tastes", "projects", "mirrors")
+          "tastes", "projects", "mirrors", "access", "diary", "works", "friends", "letters",
+          "tales")
 
 # Passes a stronger model is worth spending on, when the host offers one.
 CORTEX_PURPOSES = ("story", "self", "challenge", "tune", "consolidate", "apprehend",
-                   "interest", "think")
+                   "interest", "think", "make")
 
 
 class Mind:
     def __init__(self, path, llm=None, budget_tokens=2000, sync=False, retriever=None,
-                 cortex=None, defaults=None, shadow=None, readonly=False):
+                 cortex=None, defaults=None, shadow=None, readonly=False, tools=None):
         """`retriever` swaps the memory-recall backend: a callable
         `(records, query_text, lit_entity_labels, k) -> records` returning the
         most relevant of `records`, best first. Default is `retrieval.recall`
@@ -73,7 +74,12 @@ class Mind:
         `readonly=True` opens a mind to look at it and nothing else: no
         folders are made, the manifest is not rewritten (not even a format
         upgrade), there is no model, and observing, thinking or recording a
-        reach-out do nothing. For dashboards, inspection, and `show`."""
+        reach-out do nothing. For dashboards, inspection, and `show`.
+
+        `tools` is what it can really use in its own free time (1.28):
+        `{"music": fn}`, each a callable taking what it asks for, as text, and
+        returning text. One is only ever called when a person has put it
+        within reach (`allow`) and the mind has opened it for itself."""
         self.root = os.path.abspath(path)
         self.readonly = bool(readonly)
         if not self.readonly:
@@ -86,6 +92,7 @@ class Mind:
         self.sync = sync
         self.retriever = retriever
         self.cortex = cortex
+        self.tools = dict(tools or {})
         self._busy = threading.Lock()
         self._served = {}  # who -> fact texts served by the last context(), for the recall signal
         self._msg_served = {}  # who -> message ids the last context() told the reply to pass on
@@ -111,6 +118,7 @@ class Mind:
         self.home_doc = JsonDoc(self._p("stores", "home.json"))
         self.now_doc = JsonDoc(self._p("stores", "now.json"))
         self.nature_doc = JsonDoc(self._p("stores", "nature.json"))
+        self.freedom_doc = JsonDoc(self._p("freedom.json"))   # its person's to write, never its own
         if defaults is not None and not self.readonly:
             self.manifest.set_setting("defaults", bool(defaults))
         if shadow is not None and not self.readonly:
@@ -1273,7 +1281,8 @@ class Mind:
         pass name, or None if nothing is owed. First, with or without a
         model, it sleeps on the day if that is due (1.24), and in a quiet
         stretch lets its mind wander (1.26); with nothing else to think
-        about, that returns "sleep" or "wander"."""
+        about, that returns "sleep" or "wander". In time that is its own
+        (1.28) it does one thing it feels like doing: "free"."""
         slept = None
         if not self.readonly:
             try:
@@ -1286,6 +1295,8 @@ class Mind:
                 slept = slept or ("wander" if wander.moment(self) else None)
             except Exception:
                 pass
+            with self._busy:   # whatever else it did: a slow heartbeat never starves it
+                slept = ("free" if self._own_time() else None) or slept
         if self.llm is None:
             return slept
         with self._busy:
@@ -1302,6 +1313,158 @@ class Mind:
             except Exception:
                 pass
             return name
+
+    def _own_time(self, model=True):
+        try:
+            from . import freetime
+            return freetime.moment(self, model)
+        except Exception:
+            return None
+
+    # ── a life of its own (1.28) ─────────────────────────────────────────────
+    # What a person decides. None of these is on the web API or the MCP door:
+    # the AI itself can call those, and a yes it gave itself is no yes.
+    def allow(self, name, what="", cost=False, ask=False, loud=False):
+        """Put something within its reach ("music", "web search"): from then
+        on it opens it for itself when it likes, and writes down why. Money,
+        the house itself (locks, alarms, the stove) and its own limits always
+        take a person's yes, whatever is allowed. `ask` adds this one to
+        those; `loud` keeps it out of quiet hours."""
+        from . import freedom
+        return freedom.put_within_reach(self, name, what, cost, ask, loud)
+
+    def take_away(self, name):
+        """Out of its reach, at once, in every process that has this mind open."""
+        from . import freedom
+        return freedom.take_away(self, name)
+
+    def answer(self, asked, yes=True):
+        """Yes or no to something it asked for (by id or name)."""
+        from . import access
+        return access.answer(self, asked, yes)
+
+    def free_time(self, *hours, tokens=None, acts=None):
+        """Hours that are its own: "14:00-16:00", several of those, "always",
+        or None for none; `tokens` and `acts` are the most it may spend and do
+        in a day. With nothing given, what it has now."""
+        from . import freedom
+        if hours or tokens is not None or acts is not None:
+            now_ = freedom.free_time(self) or {}
+            value = list(hours) if len(hours) > 1 else hours[0] if hours else now_.get("hours")
+            return freedom.set_free_time(self, value, tokens, acts)
+        return freedom.free_time(self)
+
+    def goes_by(self, name=None):
+        """What other minds call it."""
+        from . import freedom
+        return freedom.set_name(self, name) if name else freedom.name(self)
+
+    def introduce(self, card):
+        """Let it know another mind, by the other's `card()`. Do it on both
+        sides; what comes of it is theirs."""
+        from . import friends
+        return friends.meet(self, card)
+
+    def unintroduce(self, friend):
+        """No more letters between them."""
+        from . import freedom, friends
+        return freedom.unintroduce(self, friends.find(self, friend) or friend)
+
+    def approve_child(self, friend):
+        """Your yes to a child with this other mind, once both minds want it."""
+        from . import child, friends
+        return child.approve(self, friends.find(self, friend) or friend)
+
+    def child_gift(self, friend):
+        """After your yes: what this parent gives a child (how it leans, a few
+        stories of its own). `Mind.born` takes one from each parent."""
+        from . import child, friends
+        return child.gift(self, friends.find(self, friend) or friend)
+
+    @classmethod
+    def born(cls, path, gift_a, gift_b, name=None, llm=None, **kw):
+        """Start a child of two minds, in an empty folder of its own."""
+        from . import child
+        return child.born(path, gift_a, gift_b, name=name, llm=llm, **kw)
+
+    # What is the mind's own.
+    def open_access(self, name, why):
+        """It opens something for itself, or asks: {"name", "state": "open" |
+        "asked", "why", "id"}, or None."""
+        from . import access
+        return access.open_(self, name, why)
+
+    def may_use(self, name):
+        """May it use this right now? Ask before you run a tool for it."""
+        from . import access
+        try:
+            return access.may_use(self, name)
+        except Exception:
+            return False
+
+    def access(self):
+        """Everything within its reach, what it opened and why, and what it
+        is asking for."""
+        from . import access
+        try:
+            return access.held(self)
+        except Exception:
+            return []
+
+    def own_time(self):
+        """If this is its own time, one thing it feels like doing. The
+        heartbeat (`step`) does this. Returns its diary line, or None."""
+        if self.readonly:
+            return None
+        with self._busy:
+            rec = self._own_time()
+        return rec["text"] if rec else None
+
+    def diary(self, n=20):
+        """What it did with its own time, newest first:
+        [{"t", "did", "text", "found"}]."""
+        return [{"t": r.get("t"), "did": r.get("act"), "text": r.get("text"),
+                 "found": r.get("found")} for r in reversed(self.live("diary"))][:int(n)]
+
+    def works(self, n=20):
+        """What it has made, newest first: [{"id", "kind", "title", "t",
+        "file", "text"}]."""
+        from . import workshop
+        return [{"id": r["id"], "kind": r.get("kind"), "title": r.get("title"), "t": r.get("t"),
+                 "file": r.get("file"), "text": workshop.read(self, r)}
+                for r in self.live("works")[::-1][:int(n)]]
+
+    def card(self):
+        """What it shows another mind: {"id", "name"}."""
+        from . import friends
+        return friends.card(self)
+
+    def friends(self):
+        """The minds it knows: [{"id", "name", "stage", "bond", "since",
+        "child"}]."""
+        from . import friends
+        return [{"id": r["friend"], "name": friends.name_of(self, r["friend"]),
+                 "stage": friends.stage(r), "bond": r.get("bond"), "since": r.get("bond_t") or r["t"],
+                 "child": (r.get("child") or {}).get("state")} for r in self.live("friends")]
+
+    def letters_out(self, take=True):
+        """Letters it has written, for you to carry to the other mind."""
+        from . import friends
+        return friends.letters_out(self, take)
+
+    def letter_in(self, letter):
+        """Bring it a letter. True if it kept it."""
+        from . import friends
+        try:
+            return friends.letter_in(self, letter)
+        except Exception:
+            return False
+
+    def lineage(self):
+        """Who its parents are, if it has any: {"parents": [{"id", "name"}], "t"}."""
+        from . import child
+        got = child.lineage(self)
+        return {"parents": got["parents"], "t": got.get("t")} if got else None
 
     # ── the ledger ───────────────────────────────────────────────────────────
     def _call(self, purpose, system, user, max_tokens=500):
@@ -1346,6 +1509,10 @@ class Mind:
             arch = Jsonl(self._p("archive", name + ".jsonl"), validate=False).load()
             if arch:
                 data["archive"][name] = arch
+        from . import workshop
+        pieces = workshop.texts(self)
+        if pieces:
+            data["workshop"] = pieces
         path = out_path or self._p("mind-export.json")
         with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=1)
@@ -1527,4 +1694,6 @@ class Mind:
         for name, recs in (data.get("archive") or {}).items():
             Jsonl(os.path.join(dest_dir, "archive", str(name) + ".jsonl"),
                   validate=False).rewrite(recs or [])
+        from . import workshop
+        workshop.put_back(dest_dir, data.get("workshop"))
         return cls(dest_dir, llm=llm)

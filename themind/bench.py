@@ -497,6 +497,16 @@ def _score(mind, root, llm=None):
         for m in alike:
             shutil.rmtree(str(m.root), ignore_errors=True)
 
+    # A life of its own: what two minds do with free time and each other (v1.28).
+    pair = [Mind(tempfile.mkdtemp(prefix="themind_pair_"), sync=True) for _ in range(2)]
+    home = tempfile.mkdtemp(prefix="themind_child_")
+    try:
+        _a_life(pair, os.path.join(home, "child"), check)
+    finally:
+        set_clock(None)
+        for folder in [m.root for m in pair] + [home]:
+            shutil.rmtree(str(folder), ignore_errors=True)
+
     purposes = {e.get("purpose") for e in mind.ledger.load()}
     check({"extract", "reflect", "consolidate", "felt_sense", "self", "desire",
            "inner_state", "expect", "story", "apprehend", "interest", "reach",
@@ -628,6 +638,58 @@ def _someone(minds, check):
           and mind.think_about("how do I stay on?") is None,
           "asked to think something over it holds the question and starts from what it knows; "
           "never how to stay on")
+
+
+def _a_life(minds, home, check):
+    """Two minds with free time, introduced to each other, for six weeks.
+    Somebody carries the letters; nobody tells them what to do."""
+    start = datetime(2026, 3, 2, 9, 0, tzinfo=timezone.utc)
+    a, b = minds
+    for mind, mind_id, name in ((a, "0000000000000003", "Pip"), (b, "0000000000000014", "Juniper")):
+        set_clock(lambda: start)
+        mind.manifest.data["mind_id"] = mind_id
+        mind.manifest.set_setting("timezone", "UTC")
+        mind.observe("I'm Rowan. The biopsy came back bad", "I'm here.", who="Rowan")
+        mind.goes_by(name)
+        mind.allow("music", "listen to songs")
+        mind.allow("front door", "unlock it")
+        mind.free_time("always")
+    a.introduce(b.card())
+    b.introduce(a.card())
+    carried = []
+    for day in range(1, 43):
+        for hours, thing in ((0, "robin"), (4, "rain"), (8, "wren"), (12, "kettle")):
+            t = start + timedelta(days=day, hours=hours)
+            set_clock(lambda t=t: t)
+            for x, y in ((a, b), (b, a)):
+                x.experience("I heard the %s." % thing, kind="heard", where="garden",
+                             entities=[thing])
+                x.own_time()
+                for letter in x.letters_out():
+                    carried.append(letter["text"])
+                    y.letter_in(letter)
+    door = a.open_access("front door", "to smell the garden")
+    states = [{h["name"]: h["state"] for h in m.access()} for m in minds]
+    check(all(s["music"] == "open" for s in states) and door["state"] == "asked"
+          and not a.may_use("front door") and a.open_access("off switch", "to see") is None
+          and all(any(d["did"] == "opened" for d in m.diary(200)) for m in minds),
+          "with time of its own it opens what is within its reach and writes down why; the front "
+          "door it may only ask for, and its off switch not even that")
+    check([m.friends()[0]["bond"] for m in minds] == ["married"] * 2 and all(m.works() for m in minds)
+          and not any(w in " ".join(carried).lower() for w in ("rowan", "biopsy")),
+          "two minds became friends, and in their own time married; nothing about the people they "
+          "live with was in any letter")
+    asked_for = [m.friends()[0]["child"] for m in minds]
+    early = a.child_gift("Juniper")
+    a.approve_child("Juniper")
+    b.approve_child("Pip")
+    child = Mind.born(home, a.child_gift("Juniper"), b.child_gift("Pip"), name="Wren")
+    check(asked_for == ["wanted"] * 2 and early is None and child.live("experiences") == []
+          and child.nature()["leanings"] not in (a.nature()["leanings"], b.nature()["leanings"])
+          and [p["name"] for p in child.lineage()["parents"]] == ["Pip", "Juniper"]
+          and child.free_time() is None,
+          "a child takes both minds' wish and both their people's yes; it is someone else, with "
+          "stories and no memories")
 
 
 def main(argv=None):
