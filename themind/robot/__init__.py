@@ -254,9 +254,12 @@ class RobotMind:
         line = self.speech.feed(text, t)
         if not line:
             return None
-        if self.turns.interrupt(t):
+        over = self.turns.interrupt(t)
+        if over:
             self.pending.append({"type": "stop", "reason": "interrupted"})
         out = self.senses.hear(json.dumps(line))
+        if over and out and not out.get("stop") and (out.get("who") or not out.get("strangers")):
+            self.mind.talked_over(out.get("who"), self.turns.too_soon)   # it learns to wait (1.27)
         if out and out.get("stop"):
             self.pending.append({"type": "stop", "reason": "asked",
                                  "withdrawn": out.get("withdrawn")})

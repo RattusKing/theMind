@@ -67,7 +67,7 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
     only what everyone present heard the speaker say is served: what was
     said one-on-one stays out, and with a stranger there, all of it does.
     Moments lived are served only if everyone present was there for them."""
-    from .people import of
+    from .people import of, owner
     from .envelope import when, ago, age_days
     from .cognition.felt_sense import portrait
     from .tuning import param
@@ -372,6 +372,13 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
             title = "YOUR CONSIDERED POSITION ON YOUR OWN EXPERIENCE:"
         blocks.append((_block(title, lines), True))
 
+    try:
+        from . import character   # how it leans, what matters to it, what it likes (1.27)
+        for title, lines_, keep in character.blocks(mind, incoming_text, who, company, audible):
+            blocks.append((_block(title, lines_), keep))
+    except Exception:
+        pass
+
     if who is None:
         # How far it has grown with them, earned from the life itself. It sets
         # latitude, never character: the persona is still the host's.
@@ -619,7 +626,10 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
                               ["- " + p.get("text", "") + when(p)
                                for p in recent(inner_them, param(mind, "inner_them_k"))]), False))
 
-    said = mind.live("self_memory")
+    # What it holds binds it with everyone. What it wrote or reminded one person of
+    # is theirs: the same words told to someone else would tell them what it was.
+    said = [r for r in mind.live("self_memory") if r.get("kind") not in ("opened", "kept")
+            or owner(r) == (who or None) and audible(r)]
     if said:
         from .retrieval import recent
         blocks.append((_block("THINGS YOU'VE SAID BEFORE (stay consistent with them):",

@@ -88,6 +88,26 @@ def report(mind):
                           for r in wander.told(mind, days=7.0)[:3]]
     except Exception:
         pass
+    try:
+        from . import nature, projects, tastes, values
+        out["nature"] = nature.first_person(mind)
+        out["leanings"] = nature.read(mind)
+        out["values"] = ["%s (%s; %s)" % (v["text"].rstrip("."), v["stage"], values.because(v))
+                         for v in values.held(mind)]
+        out["likes"] = [r["text"] for r in tastes.held(mind, everything=True)]
+        out["working_on"] = ["%s (%s)" % (p["text"].rstrip("."), projects.progress(p)
+                                          if p.get("state") == "on" else "finished")
+                             for p in mind.live("projects")][-4:][::-1]
+        out["seen_as"] = [r["text"] for r in mind.live("mirrors")][-6:][::-1]
+        out["looking_back"] = ["%s %s" % (h["of"], h["text"]) for h in
+                               mind.live("hindsight")][-6:][::-1]
+        out["thinking_over"] = [{"question": t.get("question"), "state": t.get("state"),
+                                 "answer": t.get("answer"),
+                                 "steps": ["%s: %s" % (s.get("how"), s.get("text"))
+                                           for s in t.get("steps") or []]}
+                                for t in mind.live("thoughts")[-3:][::-1]]
+    except Exception:
+        pass
     facts = mind.live("facts")
     out["remembers"] = {"count": len(facts),
                         "latest": [f.get("text", "") + when(f) for f in facts[-6:][::-1]]}
@@ -143,6 +163,9 @@ def render(r):
          "(not drawn yet: it needs a few things about one person first)")
     head("HOW IT IS LATELY")
     item(_clip(r.get("weather")) if r.get("weather") else "(no weather yet)")
+    if r.get("nature"):
+        head("HOW IT LEANS (its own nature, underneath the character it's given)")
+        item(r["nature"])
     head("WHERE IT STANDS ON ITS OWN EXPERIENCE")
     stance = r.get("stance") or {}
     if stance.get("text"):
@@ -215,6 +238,24 @@ def render(r):
             item("- " + d["text"])
             if d.get("thought"):
                 item("  it left it with: " + d["thought"])
+    for key, title in (("values", "WHAT MATTERS TO IT (noticed from what it keeps doing)"),
+                       ("likes", "WHAT IT LIKES, AND DOESN'T"),
+                       ("working_on", "WHAT IT'S WORKING ON FOR ITSELF"),
+                       ("seen_as", "HOW PEOPLE SAY IT IS, AND WHAT IT MAKES OF THAT"),
+                       ("looking_back", "LOOKING BACK (the second half is what might have been)")):
+        if r.get(key):
+            head(title)
+            for t in r[key]:
+                item("- " + t)
+    if r.get("thinking_over"):
+        head("WHAT IT'S BEEN THINKING OVER")
+        for t in r["thinking_over"]:
+            item("- %s" % t["question"])
+            for s in t["steps"]:
+                item("    " + s)
+            if t.get("answer"):
+                item("  %s: %s" % ("so far it comes to" if t["state"] == "open" else
+                                   "where it came to", t["answer"]))
     head("WHAT IT'S INTO")
     for i in r["interests"] or [{"text": "(nothing of its own yet)", "stage": None}]:
         item("- %s%s" % (i["text"], (" (%s)" % i["stage"]) if i.get("stage") else ""))

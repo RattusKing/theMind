@@ -94,6 +94,9 @@ def _awaiting(entry):
     return bool(reached) and (not last or reached > last)
 
 
+ASKED_HOURS = 0.5     # something they asked it to think over needs no longer quiet than this
+
+
 def _pending(mind, who=None, anyone=True):
     now = now_iso()
     recs = [r for r in mind.live("reachouts") if (r.get("expires") or "") > now]
@@ -239,17 +242,19 @@ def offerable(mind, who=None):
     writing first means something, and no unanswered reach-out before it."""
     if mind.shadow or not mind.manifest.setting("reach", True):
         return []
-    if development.current(mind) < _from_stage(mind):
-        return []
     entry = mind.people.entry(who)
     last, reached = entry.get("last_t"), entry.get("reached_t")
-    if last and _hours(last) < _int_setting(mind, "reach_quiet_hours", 8):
-        return []   # they are here, or were just now: there is no "first" to speak
     if _awaiting(entry):
         return []   # it spoke first and has not been answered: it waits
-    if reached and _hours(reached) < _int_setting(mind, "reach_gap_hours", 20):
-        return []
-    return sorted(_pending(mind, who, anyone=False), key=lambda r: -r.get("salience", 0))
+    waiting = sorted(_pending(mind, who, anyone=False), key=lambda r: -r.get("salience", 0))
+    if development.current(mind) < _from_stage(mind) or \
+            last and _hours(last) < _int_setting(mind, "reach_quiet_hours", 8) or \
+            reached and _hours(reached) < _int_setting(mind, "reach_gap_hours", 20):
+        # they are here, or were just now: there is no "first" to speak. But what they
+        # asked it to think about, they are waiting to hear (1.27)
+        return [r for r in waiting if r.get("kind") == "thought" and
+                not (last and _hours(last) < ASKED_HOURS)]
+    return waiting
 
 
 def opening(mind, messages, rec, who=None):

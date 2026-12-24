@@ -113,8 +113,10 @@ class TalkNode(Node):
             return
         t = self._now()
         with self.lock:
-            if self.turns.interrupt(t):
-                self._cut_off("interrupted")   # someone spoke over it: it stops and listens
+            if self.turns.interrupt(t):   # someone spoke over it: it stops and listens
+                known = not data.get("stop") and (data.get("who") or not data.get("strangers"))
+                self._cut_off("interrupted", who=data.get("who"), too_soon=self.turns.too_soon,
+                              known=bool(known))
             if data.get("stop"):
                 self._drop()   # told to stop (the bridge already said so on /themind/stop)
                 return
@@ -136,10 +138,10 @@ class TalkNode(Node):
             self.turns.until = None
             self._drop()
 
-    def _cut_off(self, reason):
+    def _cut_off(self, reason, **more):
         self._drop()
         out = String()
-        out.data = json.dumps({"reason": reason})
+        out.data = json.dumps(dict({"reason": reason}, **more), ensure_ascii=False)
         self.stop_pub.publish(out)
 
     def _drop(self):

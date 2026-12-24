@@ -41,11 +41,12 @@ STORES = ("facts", "self_memory", "beliefs", "tensions", "aches", "desires",
           "person_model", "own_desires", "expectations", "reflections", "practice",
           "apprehensions", "interests", "observations", "needs", "reachouts",
           "experiences", "intentions", "commitments", "lessons", "days", "procedures", "goals",
-          "messages", "imaginings", "effects", "dreams")
+          "messages", "imaginings", "effects", "dreams", "thoughts", "values", "hindsight",
+          "tastes", "projects", "mirrors")
 
 # Passes a stronger model is worth spending on, when the host offers one.
 CORTEX_PURPOSES = ("story", "self", "challenge", "tune", "consolidate", "apprehend",
-                   "interest")
+                   "interest", "think")
 
 
 class Mind:
@@ -109,6 +110,7 @@ class Mind:
         self.body_doc = JsonDoc(self._p("stores", "body.json"))
         self.home_doc = JsonDoc(self._p("stores", "home.json"))
         self.now_doc = JsonDoc(self._p("stores", "now.json"))
+        self.nature_doc = JsonDoc(self._p("stores", "nature.json"))
         if defaults is not None and not self.readonly:
             self.manifest.set_setting("defaults", bool(defaults))
         if shadow is not None and not self.readonly:
@@ -357,8 +359,9 @@ class Mind:
             if not got:
                 return None
             return commit.promise(self, task, commit.next_time(self, got[2]),
-                                  who=self.people.resolve(who), kind=kind, repeat=got[2])
-        return commit.promise(self, task, due, who=self.people.resolve(who), kind=kind)
+                                  who=self.people.resolve(who, bind=True), kind=kind,
+                                  repeat=got[2])
+        return commit.promise(self, task, due, who=self.people.resolve(who, bind=True), kind=kind)
 
     def commitments(self, who=None):
         """What it said it would do for `who`, soonest first:
@@ -606,6 +609,87 @@ class Mind:
                     "imagined": True} if r else None
         except Exception:
             return None
+
+    # ── a self of its own (1.27) ─────────────────────────────────────────────
+    def nature(self):
+        """How it leans, underneath the character you give it:
+        `{"leanings": {"curious": 0..1, ...}, "words": "I'm curious and
+        careful."}`. Drawn from its own id at birth, shaped slowly by its
+        life; 0.5 is neither way."""
+        from . import nature
+        n = nature.read(self)
+        return {"leanings": n, "words": nature.first_person(self)}
+
+    def set_nature(self, leanings=None):
+        """Choose its nature yourself: a dict of leanings (0..1; the ones you
+        leave out stay its own), False for none, None for the one it was born
+        with. Returns the leanings as they are now."""
+        from . import nature
+        return nature.choose(self, leanings) if not self.readonly else nature.read(self)
+
+    def who_am_i(self, who=None, present=None, strangers=False):
+        """Who it is, as `who` may hear it: `{"nature", "leanings", "values",
+        "likes", "dislikes", "working_on", "seen_as", "would_do_differently",
+        "thinking_over"}`. All of it from its own life; nothing it can't
+        point to."""
+        try:
+            from . import character
+            return character.portrait(self, self.people.resolve(who),
+                                      self.company(who, present, strangers))
+        except Exception:
+            return {}
+
+    def think_about(self, question, who=None, present=None):
+        """Give it something to think over. It holds the question over many
+        steps (with your model, a step each time it thinks) and comes to an
+        answer or to "I don't know yet"; what it draws on is only what `who`
+        and everyone in `present` may hear. Returns the thought's id, or
+        None."""
+        if self.readonly:
+            return None
+        try:
+            from . import privacy
+            from .cognition import think
+            if privacy.off_record(self):
+                return None
+            key = self.people.resolve(who, bind=True)   # held for them: so it knows who they are
+            also = (self.company(who, present) or {}).get("others") or []
+            rid = think.begin(self, question, "asked", [key] + also, who=key,
+                              quote=str(question or ""))
+            if rid:
+                think._advance(self, rid, use_model=False)
+            return rid
+        except Exception:
+            return None
+
+    def thoughts(self, who=None, n=10):
+        """What it has been thinking over that `who` may hear, newest first:
+        `[{"id", "question", "why", "state": "open"|"answered"|"unresolved",
+        "answer", "sure", "steps": [{"how", "text"}]}]`."""
+        try:
+            from .cognition import think
+            key = self.people.resolve(who)
+            return [{"id": t["id"], "question": t.get("question"), "why": t.get("why"),
+                     "state": t.get("state"), "answer": t.get("answer"), "sure": t.get("sure"),
+                     "steps": [{k: s.get(k) for k in ("how", "text", "t")}
+                               for s in t.get("steps") or []]}
+                    for t in reversed(self.live("thoughts")) if think.may_hear(t, key)][:int(n)]
+        except Exception:
+            return []
+
+    def talked_over(self, who=None, too_soon=False):
+        """`who` was talking while it still was. It stops, of course; this
+        is how it learns to wait (`too_soon`: it had only just started, so
+        they hadn't finished) or to keep it short. The robot layer and the
+        ROS bridge call it."""
+        if self.readonly:
+            return False
+        try:
+            from . import hindsight, privacy
+            who = self.people.resolve(who, bind=not privacy.off_record(self))
+            return bool(hindsight.talked_over(self, who, bool(too_soon)))
+        except Exception:
+            return False
 
     # ── knowing the house (1.25) ─────────────────────────────────────────────
     def teach(self, task, steps, who=None):
@@ -970,6 +1054,13 @@ class Mind:
                 except Exception:
                     pass
                 try:
+                    from . import hindsight
+                    other = hindsight.for_want(self, r)
+                    if other:
+                        w["this_time"] = other   # what it could have done last time (1.27)
+                except Exception:
+                    pass
+                try:
                     from . import imagine
                     pictured = imagine.for_want(self, r)
                     if pictured:
@@ -1075,7 +1166,8 @@ class Mind:
         except Exception:
             pass
         try:
-            from .cognition import reach
+            from .cognition import reach, think
+            think.told(self, key, assistant_text)     # where its thinking came to, now said
             reach.raised(self, key, assistant_text)   # brought up in the reply: it has been said
         except Exception:
             pass
@@ -1122,6 +1214,14 @@ class Mind:
                           was=self._last_reply.get(key))
             curiosity.answered(self, user_text, key)       # "he's my brother"
             self._last_reply[key] = assistant_text
+        except Exception:
+            pass
+        try:
+            from . import mirrors, values
+            from .cognition import think
+            mirrors.heard(self, user_text, key, heard_by)   # "you're so patient"
+            think.heard(self, user_text, key, heard_by)     # "have a think about the garden"
+            values.said(self, assistant_text)               # did it own up to not knowing?
         except Exception:
             pass
         try:
@@ -1238,7 +1338,8 @@ class Mind:
                           ("growth", self.growth_doc), ("inner_state", self.inner_doc),
                           ("story", self.story_doc), ("people", self.people.doc),
                           ("tuning", self.tuning.doc), ("places", self.places_doc),
-                          ("body", self.body_doc), ("home", self.home_doc)):
+                          ("body", self.body_doc), ("home", self.home_doc),
+                          ("nature", self.nature_doc)):
             data["stores"][name] = doc.load(default={})
         data["stores"]["ledger"] = self.ledger.load()
         for name in STORES:
@@ -1418,7 +1519,7 @@ class Mind:
             Jsonl(os.path.join(dest_dir, "stores", name + ".jsonl"),
                   validate=False).rewrite(stores.get(name) or [])
         for name in ("graph", "self", "felt_sense", "growth", "inner_state", "story", "people",
-                     "tuning", "places", "body", "home"):
+                     "tuning", "places", "body", "home", "nature"):
             if stores.get(name):
                 JsonDoc(os.path.join(dest_dir, "stores", name + ".json")).save(stores[name])
         if stores.get("ledger"):

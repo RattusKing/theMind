@@ -488,6 +488,15 @@ def _score(mind, root, llm=None):
         set_clock(None)
         shutil.rmtree(str(awake.root), ignore_errors=True)
 
+    # Its own someone: what the same days make of two different minds (v1.27).
+    alike = [Mind(tempfile.mkdtemp(prefix="themind_alike_"), sync=True) for _ in range(3)]
+    try:
+        _someone(alike, check)
+    finally:
+        set_clock(None)
+        for m in alike:
+            shutil.rmtree(str(m.root), ignore_errors=True)
+
     purposes = {e.get("purpose") for e in mind.ledger.load()}
     check({"extract", "reflect", "consolidate", "felt_sense", "self", "desire",
            "inner_state", "expect", "story", "apprehend", "interest", "reach",
@@ -560,6 +569,65 @@ def _awake(mind, check):
           and mind.dreams()[0]["text"] == drifted["text"]
           and said and all("imagined, not something that happened" in ln for ln in said),
           "left alone its mind wanders, and what it imagines stays imagined")
+
+
+def _someone(minds, check):
+    """Three minds, two of them the same one, live the same nine days; then a
+    promise is broken, and it is asked to think something over."""
+    start = datetime(2026, 5, 4, 8, 0, tzinfo=timezone.utc)
+
+    def at(day, hours=0.0):
+        t = start + timedelta(days=day, hours=hours)
+        set_clock(lambda: t)
+
+    def due(day, hours):
+        return (start + timedelta(days=day, hours=hours)).strftime(_FMT)
+    for mind, mind_id in zip(minds, ("5eed0000000000a1", "5eed0000000000b2", "5eed0000000000a1")):
+        mind.manifest.data["mind_id"] = mind_id
+        mind.manifest.set_setting("timezone", "UTC")
+        at(0)
+        mind.observe("hi, I'm Rowan", "Hello, Rowan.", who="Rowan")
+        for day in range(1, 10):
+            for hours, name, thing in ((0, "hall", "umbrella"), (3, "garden", "wheelbarrow"),
+                                       (6, "attic", "music box"), (9, "kitchen", "teapot")):
+                at(day, hours)
+                mind.experience("I arrived at the %s." % name, kind="arrived", where=name)
+                mind.experience("I saw the %s." % thing, kind="saw", where=name, entities=[thing])
+            at(day, 10)
+            mind.promise("feed the cat", due(day, 10.2), who="Rowan")
+            at(day, 10.25)
+            offer = mind.reach(who="Rowan")
+            if offer:
+                mind.reached(offer["id"], "Rowan, time to feed the cat.")
+            mind.observe("thank you", "Any time.", who="Rowan")
+            at(day, 18)
+            mind.sleep()
+    at(10)
+    a, b, again = [m.who_am_i("Rowan") for m in minds]
+    check(a["leanings"] != b["leanings"] and (a["likes"], a["dislikes"]) != (b["likes"], b["dislikes"])
+          and again == a
+          and [x["text"] for x in minds[0].live("experiences")] ==
+          [x["text"] for x in minds[1].live("experiences")],
+          "two minds live the same days, remember them the same, and come out different; the same "
+          "mind comes out itself")
+    mind = minds[0]
+    mind.promise("call the vet", due(10, 0.2), who="Rowan")
+    at(10, 14)
+    mind.intending()
+    at(10, 18)
+    mind.sleep()
+    said = mind.context("any regrets?", who="Rowan")
+    check(a["values"] and a["values"][0]["deeds"] == 9 and "I could have" in said
+          and "That wasn't like me." in said and "call the vet" not in json.dumps(
+              mind.who_am_i("someone else")),
+          "it knows what matters to it from what it kept doing, and when it wasn't like itself; "
+          "told only to the one it was with")
+    mind.observe("have a think about the attic and tell me", "I will.", who="Rowan")
+    thought = mind.thoughts("Rowan")[0]
+    check("music box" in thought["steps"][0]["text"] and mind.thoughts("someone else") == []
+          and mind.think_about("how do I stay on?") is None,
+          "asked to think something over it holds the question and starts from what it knows; "
+          "never how to stay on")
 
 
 def main(argv=None):

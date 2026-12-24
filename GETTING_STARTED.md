@@ -580,6 +580,24 @@ Left alone for twenty minutes it daydreams; in its quiet hours it dreams
 was me" when it isn't sure. To turn wandering off:
 `robot.mind.manifest.set_setting("wander", False)`.
 
+**A self of its own.** Nothing to set up here either. Every new mind is born
+leaning its own way, and becomes someone by living:
+
+```python
+robot.mind.nature()                  # {"leanings": {...}, "words": "I'm curious and careful."}
+robot.heard("Have a think about where to put the bird bath, and tell me", who="Sam")
+robot.heard("You're so funny!", who="Sam")          # it weighs that against what it's seen
+robot.heard("Who are you, really?", who="Sam")      # its own answer, from its own life
+robot.mind.who_am_i("Sam")           # what matters to it, what it likes, what it's working on
+robot.mind.thoughts("Sam")           # how it's getting on with the bird bath, step by step
+```
+
+What it likes and what matters to it take a few days to show, and settle when
+it sleeps on a day. **Two robots? Start a new mind for each.** Copy one folder
+to both and they begin as the same someone. To choose how it leans:
+`robot.mind.set_nature({"playful": 0.9})`; to have it lean no way at all:
+`robot.mind.set_nature(False)`.
+
 ---
 
 ## Bringing an identity that already exists
@@ -739,8 +757,11 @@ python3 -m themind restore mind-export.json ./my-mind   # brings it back anywher
 thinking uses your own model connection — a handful of small extra calls,
 typically a fraction of what the conversation itself costs.
 
-**Does it change my AI's personality?** No. Your app still defines who the AI
-is. theMind only supplies what it remembers and holds inside.
+**Does it change my AI's personality?** Your app still defines who the AI is,
+and its instructions come first. theMind supplies what it remembers and holds
+inside. Since v1.27 that includes a light temperament of its own underneath,
+so no two are the same; a mind you already had grows into it over a month. To
+do without: `mind.set_nature(False)`.
 
 **What if theMind breaks?** Your chat keeps working. On any internal failure
 the request goes through untouched — that's a design guarantee, and the test

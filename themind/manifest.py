@@ -5,10 +5,17 @@ a valid manifest is a newborn mind.
 """
 import os
 
-from .envelope import now_iso
+from .envelope import age_days, now_iso
 from .store import JsonDoc
 
-FORMAT = "themind/0.23"
+FORMAT = "themind/0.24"
+
+
+def _minor(fmt):
+    try:
+        return int(str(fmt).split("/0.", 1)[1].split(".")[0])
+    except (IndexError, ValueError):
+        return 0
 
 
 class Manifest:
@@ -25,6 +32,10 @@ class Manifest:
         fmt = str(data.get("format") or "")
         if fmt.startswith("themind/0.") and fmt != FORMAT:
             data["format"] = FORMAT  # minor upgrade-on-open; majors are refused by readers
+            old = data.setdefault("state", {})
+            if _minor(fmt) < 24 and age_days(data.get("created")) > 1 and \
+                    not old.get("nature_from"):
+                old["nature_from"] = now_iso()   # already someone: it grows into its nature
         data.setdefault("state", {})
         data.setdefault("settings", {})   # per-mind choices the host makes, not the mind
         st = data["state"]
@@ -46,6 +57,7 @@ class Manifest:
         st.setdefault("last_lived", None)
         st.setdefault("last_intend", None)
         st.setdefault("last_wander", None)
+        st.setdefault("last_think", None)
         self.data = data
         self.persist = persist
         if persist:

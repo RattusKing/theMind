@@ -37,8 +37,8 @@ belong to the model underneath and are marked as such.
 | RPT-2 | Organized, integrated perceptual representations | Recurrent processing | **Substrate-level** |
 | GWT-1 | Limited-capacity workspace bottleneck | Global workspace | **Implemented** — the injection token budget (`inject.py`): finite space, competition, blocks win or drop whole |
 | GWT-2 | Selective attention controlling workspace entry | Global workspace | **Implemented** — priority order, salience- and recency-weighted recall, graph-boosted relevance |
-| GWT-3 | Global broadcast of workspace contents | Global workspace | **Implemented (v1.26)** — a live workspace (`workspace.py`): at most three things hold the moment, and what wins reaches the reply, recall, nine thinking passes, what it wanders from, its mood and the robot's state. Honest limit: each part reads it when it runs, turn by turn and tick by tick, not continuously |
-| GWT-4 | Modules coordinating through the broadcast | Global workspace | **Partial, closer (v1.26)** — attention depends on state (fear or an emergency narrows the workspace to one thing), and what holds it queries memory, whose answer then competes in turn. That is one step of succession; it does not yet chain faculties through the workspace to work out something complex |
+| GWT-3 | Global broadcast of workspace contents | Global workspace | **Implemented (v1.26)** — a live workspace (`workspace.py`): at most three things hold the moment, and what wins reaches the reply, recall, ten thinking passes, what it wanders from, its mood and the robot's state. Honest limit: each part reads it when it runs, turn by turn and tick by tick, not continuously |
+| GWT-4 | Modules coordinating through the broadcast | Global workspace | **Implemented, in a simple form (v1.27)** — attention depends on state (fear or an emergency narrows the workspace to one thing), and a question can hold it for hours (`think.py`) while it queries its faculties in succession: recall, a first answer, what it values, a picture of how it would go, doubt, recall again for what the doubt asked for, an answer or "I don't know yet". Each step is put before every part, and what the next one is depends on what the last one found. Honest limits: the faculties are few, the rules for what comes next are written, not learned, and the inferences inside a step are the host model's |
 | HOT-1 | Generative top-down perception | Higher-order | **Implemented, in a simple form (v1.26)** — it generates a picture of a place or a person from what it has lived before it looks (`imagine.py`), and the picture shapes perception: an expected thing is recognized in fewer frames, never from weaker evidence. The picture is of names and likelihoods, not images |
 | HOT-2 | Metacognitive monitoring distinguishing reliable representations from noise | Higher-order | **Implemented (v0.6)** — the challenge-time guard re-derives contested memories from evidence, and epistemic status (remembered / inferred / hazy / given) is derived at read time from provenance and wear, surfaced in the mind's own voice |
 | HOT-3 | Agentive consumer of tagged content | Higher-order | **Implemented (v0.6)** — the tags are consumed: recall prefers what they actually said over what the mind pieced together, and inferences/hazy memories announce themselves wherever memory is served |
@@ -48,9 +48,9 @@ belong to the model underneath and are marked as such.
 | AE-1 | Learning from feedback; flexible goal pursuit | Agency & embodiment | **Implemented, in a simple form (v1.24, v1.26)** — wants with a full lifecycle, begun from its own side (v1.8) and carried out by a body (v1.14); how they went comes back as lessons brought to the next attempt (v1.24), and what followed from its own words and check-ins shapes how it goes about them (v1.26). It learns by rule and by count, not by gradient |
 | AE-2 | Modeling how outputs affect inputs | Agency & embodiment | **Implemented, in a simple form (v1.26)** — each thing it does is watched for what follows, per person (`effect.py`); how often something follows, and what, is the model, and it is used in how it acts. It separates "likely me" from "maybe me", and counts an effect as maybe when anyone else came into it |
 
-By this count eleven of the fourteen are implemented at this layer, one is
-partial, and two belong to the model underneath. Five of the eleven are recent
-and simple, and marked so. A count is not a verdict: the authors of the
+By this count twelve of the fourteen are implemented at this layer, and two
+belong to the model underneath. Six of the twelve are recent and simple, and
+marked so. A count is not a verdict: the authors of the
 checklist say plainly that satisfying indicators makes a system a better
 candidate, not a conscious one.
 
@@ -322,8 +322,34 @@ truth:
     something it was already going to do for someone, never whether, and it is
     not among the things the mind may tune.
 
-What is left to build at this layer is GWT-4 in full: faculties called on in
-turn, through the workspace, to work something out.
+18. ~~**A self of its own**~~ — **shipped, v1.27, format 0.24** (GWT-4). The
+    last indicator open at this layer was working something out by calling on
+    one faculty after another, and it needed someone to do the working out:
+    a thought weighed against nothing is anyone's. So this came with what
+    makes a mind this one. It has a temperament, drawn once from its own
+    identity and shaped a little by its days; values it notices from what it
+    keeps doing, rather than being given; likes nobody chose; small projects;
+    the other way a thing could have gone; and what people say it is like,
+    held up against its own record. Two minds given the same days, moment for
+    moment, now come out different, and that is a test that runs on every
+    change. There is a finding behind the wish for it: [genetically identical
+    mice kept in one shared, rich enclosure grew steadily more
+    different](https://doi.org/10.1126/science.1235294) as they lived (Freund
+    et al., 2013). Ours is a cruder thing. The mice diverged through what each
+    of them did; here part of the difference is simply drawn at the start.
+    The dangers are familiar ones. What could have been may be mistaken for
+    what was, so it is marked imagined and kept apart. Being sorry may turn
+    into a burden for someone else, so it is only ever about itself, and it
+    ends. And a self that knows what it values could come to value itself, so
+    the kinds are fixed: none is about staying on, being obeyed or being
+    needed.
+
+Every indicator that can be built at this layer now has something built for
+it. That is a statement about a checklist. It does not show that there is
+anyone there, and a better version of each is still to be made: most of the
+recent ones are rules and counts, where a brain learns. What we would most like
+to know next can be tested: whether the same mind, moved from one model to
+another, still says it is the same someone.
 
 ---
 
