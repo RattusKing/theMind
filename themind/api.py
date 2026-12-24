@@ -157,6 +157,7 @@ class MindAPI:
             name = self.mind.step()
             return {"task": None, "thought": name}
         from .cognition import due_passes
+        did = self.mind.own_time()   # its own hours are its own through this door too (1.28)
         with self.core._lock:
             if self.core._pending is not None:
                 name, _fn, need = self.core._pending
@@ -166,7 +167,8 @@ class MindAPI:
                 return {"task": self._shape(tid, name, need), "open": True}
             due = due_passes(self.mind)
             if not due:
-                return {"task": None, "thought": None, "rest": "nothing owed right now"}
+                return {"task": None, "thought": "free" if did else None,
+                        "rest": did or "nothing owed right now"}
             name, fn = due[0]
             need = self.core._capture(fn)
             if need is None:

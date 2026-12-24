@@ -93,7 +93,8 @@ def keep(mind, kind, title, text, roots=None, own=()):
 def read(mind, rec):
     """The piece itself."""
     name = str(rec.get("file") or "")
-    if not _FILE.match(name):
+    if not _FILE.match(name) or os.path.islink(folder(mind)) or \
+            os.path.islink(os.path.join(folder(mind), name)):
         return None
     try:
         with open(os.path.join(folder(mind), name), encoding="utf-8") as f:
@@ -115,15 +116,16 @@ def texts(mind):
 def put_back(root, saved):
     """An export's pieces, back in the workshop of the mind at `root`. Only
     names it could have made itself, and only as much as it could have."""
-    left = MAX_BYTES
+    left, where = MAX_BYTES, os.path.join(root, "workshop")
+    if os.path.islink(where):
+        return   # never through a link, out of the mind's own folder
     for name, said in (saved.items() if isinstance(saved, dict) else ()):
         said = str(said)[:MAX_CHARS + 200]
         left -= len(said.encode("utf-8", "replace"))
-        if left < 0 or not _FILE.match(str(name)):
+        if left < 0 or not _FILE.match(str(name)) or os.path.islink(os.path.join(where, name)):
             continue
-        os.makedirs(os.path.join(root, "workshop"), exist_ok=True)
-        with open(os.path.join(root, "workshop", name), "w", encoding="utf-8",
-                  errors="replace") as f:
+        os.makedirs(where, exist_ok=True)
+        with open(os.path.join(where, name), "w", encoding="utf-8", errors="replace") as f:
             f.write(said)
 
 

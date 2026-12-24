@@ -216,6 +216,7 @@ class MindMCP:
 
     def tool_begin_thought(self, args):
         from .cognition import due_passes
+        did = self.mind.own_time()   # its own hours are its own through this door too (1.28)
         with self._lock:
             if self._pending is not None:
                 name = self._pending[0]
@@ -224,7 +225,8 @@ class MindMCP:
                         "INSTRUCTIONS:\n%s\n\n%s") % (name, need.system, need.user)
             due = due_passes(self.mind)
             if not due:
-                return "nothing owed right now — the mind is at rest"
+                return "nothing owed right now — in time of your own: %s" % did if did else \
+                    "nothing owed right now — the mind is at rest"
             name, fn = due[0]
             need = self._capture(fn)
             if need is None:

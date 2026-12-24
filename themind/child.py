@@ -47,8 +47,9 @@ def _tales(mind):
     order = {"value": 0, "taste": 1, "project": 2, "work": 3, "dream": 4, "moment": 5}
     out, seen = [], {}
     for k, t in sorted(rows, key=lambda r: order.get(r[0], 9)):
-        if seen.get(k, 0) >= 1 or conduct.about_off(t) or not discreet.plain(mind, t):
-            continue   # one of each, so they are different kinds of story
+        if seen.get(k, 0) >= 1 or conduct.about_off(t) or \
+                k != "value" and not discreet.fit_to_send(mind, t):
+            continue   # one of each; and in another home, no word its people used
         seen[k] = seen.get(k, 0) + 1
         out.append(t)
     return out[:TALES]

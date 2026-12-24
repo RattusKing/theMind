@@ -8788,6 +8788,16 @@ ok([(w["title"], w["text"]) for w in movedL.works(50)] == [(w["title"], w["text"
    and not os.path.exists(os.path.join(dL, "fern2", "out.md")) and len(os.listdir(os.path.join(
        dL, "fern2", "workshop"))) == len(mF.works(50)),
    "moved house, what it made comes along, and only that; what it was allowed does not")
+outL = os.path.join(dL, "outside")
+os.makedirs(outL), os.makedirs(os.path.join(dL, "fern3"))
+os.symlink(outL, os.path.join(dL, "fern3", "workshop"))
+Mind.restore(fileL, os.path.join(dL, "fern3"))
+os.makedirs(os.path.join(dL, "fern4", "workshop"))
+oneL = mF.works()[0]["file"]
+os.symlink(os.path.join(outL, "kept.md"), os.path.join(dL, "fern4", "workshop", oneL))
+Mind.restore(fileL, os.path.join(dL, "fern4"))
+ok(os.listdir(outL) == [] and len(os.listdir(os.path.join(dL, "fern4", "workshop"))) == len(mF.works(50)),
+   "and it never writes through a link, out of its own folder")
 wk_L.MAX_BYTES, keepL = 10, wk_L.MAX_BYTES
 ok(wk_L.keep(mF, "poem", "More", "one more line") is None, "a full workshop makes no more")
 wk_L.MAX_BYTES = keepL
@@ -8872,7 +8882,7 @@ def pair_L(ida, idb, pulls=(0.9, 0.9), days=0, names=("Pip", "Juniper")):
     return a, b
 
 
-def live_L(a, b, start, days):
+def live_L(a, b, start, days, asking=None):
     for d in range(start, start + days):
         for h in (1, 9):
             atI(d, h)
@@ -8881,6 +8891,8 @@ def live_L(a, b, start, days):
                     fd_L.write(x, fd_L.own_id(y), model=False)
                 for one in x.letters_out():
                     y.letter_in(one)
+                    if asking and one["kind"] == "ask":
+                        asking(x)
 
 
 aL, bL = pair_L("00000000000000e1", "00000000000000e2")
@@ -8907,6 +8919,15 @@ asksL = [r for r in cL.live("letters") if r["kind"] == "ask"]
 ok([f["bond"] for f in cL.friends() + eL.friends()] == [None, None] and len(asksL) == 1
    and any(r["kind"] == "no" for r in eL.live("letters")) and cL.friends()[0]["stage"] == "close",
    "one of them wanted it and the other didn't: a kind no, asked once, and they are still friends")
+hL, iL = pair_L("00000000000000e8", "00000000000000e9")
+changedL = []
+live_L(hL, iL, 70, 16, asking=lambda x: (
+    changedL.append(x), x.manifest.set_setting("bonds", False)))
+xL, yL = changedL[0], hL if changedL[0] is iL else iL
+ok(any(r["kind"] == "yes" for r in xL.live("letters") if r["dir"] == "in")
+   and [f["bond"] for f in xL.friends() + yL.friends()] == [None, None]
+   and "gone their own way" in json.dumps(yL.diary(50)),
+   "a yes that comes after its person said no to bonds changes nothing, and the other is told")
 fL, gL = pair_L("00000000000000e5", "00000000000000e6")
 fL.manifest.set_setting("bonds", False)
 live_L(fL, gL, 70, 25)
@@ -8924,8 +8945,12 @@ ok(aL.friends()[0]["child"] == bL.friends()[0]["child"] == "wanted"
    and aL.child_gift("Juniper") is None, "both minds want one, and without a person's yes there is none")
 aL.stores["facts"].append(env_X.make_record("f", {"kind": "exchange", "quote": "x", "ref": None},
                                             text="Sam is afraid of the lighthouse"))
-heardS(aL, "garden", "robin")
 heardS(aL, "garden", "lighthouse")
+heardS(aL, "garden", "robin")
+aL.stores["tastes"].append(env_X.make_record("ta", {"kind": "inference", "ref": "x"}, like=True,
+                                             kind="thing", thing="orchids", text="I like the orchids."))
+aL.stores["facts"].append(env_X.make_record("f", {"kind": "exchange", "quote": "x", "ref": None},
+                                            text="They collect orchids"))
 aL.approve_child("Juniper")
 giftA = aL.child_gift("Juniper")
 ok(giftA and aL.child_gift("Juniper") is None, "one yes makes one gift")
@@ -8949,7 +8974,9 @@ ok(kL.manifest.mind_id not in (aL.manifest.mind_id, bL.manifest.mind_id) and nk 
 ok(kL.live("experiences") == [] and kL.live("facts") == [] and kL.free_time() is None
    and kL.access() == [] and kL.friends() == [] and set(giftA) == {
        "id", "parent", "with", "leanings", "tales", "t"}
-   and aL.manifest.mind_id not in json.dumps(giftA) and "lighthouse" not in json.dumps(giftA["tales"]),
+   and aL.manifest.mind_id not in json.dumps(giftA) and giftA["tales"]
+   and not re.search("lighthouse|orchid", json.dumps([giftA["tales"], [
+       t for _i, k, t in di_L.its_own(aL) if k != "moment"]])),
    "it is no copy: no memories, no settings, nothing its parents were allowed, nothing private")
 whoL = kL.context("Who are your parents?")
 ok("Pip and Juniper" in whoL and "told you, of themselves" in whoL and kL.live("tales")
@@ -8996,6 +9023,17 @@ ok(webL.handle("GET", "/diary", {})[1]["diary"] and webL.handle("GET", "/works",
    and webL.handle("GET", "/friends", {})[1]["me"]["name"] == "Fern"
    and "bird guide" in Mcp_L(mF).tool_my_own_time({}),
    "the web and MCP doors show it all, and there it can open and ask, never answer")
+doorL, dDo = mind_L("00000000000000c9", "Door")
+doorL.free_time("always")
+for n, thing in enumerate(("robin", "rain", "wren", "kettle")):
+    atI(120, n)
+    heardS(doorL, "garden", thing)
+atI(120, 8)
+gotL = Api_L(doorL, Mcp_L(doorL)).handle("POST", "/think", {})[1]
+atI(120, 12)
+saidL = Mcp_L(doorL).tool_begin_thought({})
+ok(len(doorL.diary()) == 2 and (gotL.get("thought") == "free" or gotL["task"]) and isinstance(saidL, str),
+   "a mind that thinks through its host's model has time of its own too")
 before = sorted((f, os.path.getmtime(os.path.join(r, f))) for r, _d, fs in os.walk(mF.root) for f in fs)
 lookL = Mind(mF.root, readonly=True, llm=llm_L)
 lookL.own_time(), lookL.open_access("star map", "to see"), lookL.letters_out(), lookL.allow("x")
@@ -9010,7 +9048,7 @@ ok(mF.free_time() is None and mF.access() is not None and mF.own_time() is None
    and "INNER CONTEXT" in mF.context("what did you do today?"),
    "a damaged file allows nothing, and breaks nothing")
 env_X.set_clock(None)
-for m in (mL, mF, slowL, mP, qL, aL, bL, cL, eL, fL, gL):
+for m in (mL, mF, slowL, mP, qL, aL, bL, cL, eL, fL, gL, hL, iL, doorL):
     shutil.rmtree(m.root, ignore_errors=True)
 shutil.rmtree(dL, ignore_errors=True)
 

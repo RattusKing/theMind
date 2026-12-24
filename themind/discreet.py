@@ -47,7 +47,8 @@ nice notice noticed ocean paint path pattern patterns picture piece poems questi
 river robin robins round season seasons shadow shadows shape shapes silver sing singing sings snow
 soft song songs sound sparrow spring star stars storm stream summer sunlight sunrise sunset
 surprise sweet tree trees tune walk walking warm water wave waves weather white wild wind wing
-wings winter wood woods wren yellow afternoon better called comes days dear favorite favourite home hope letter love mind
+wings winter wood woods wren yellow garden kitchen hall room rooms attic porch balcony window roof
+kettle clock mostly made matters afternoon better called comes days dear favorite favourite home hope letter love mind
 minds much name next only poem want wanted week well what when will with would""".split())
 
 
@@ -117,11 +118,18 @@ def fit_to_send(mind, text, given=""):
     try:
         if not plain(mind, text):
             return False
-        ours = {_stem(w) for w in _tokens(given)} | {_stem(w) for w in _COMMON}
-        theirs = {_stem(w) for w in _told(mind)}
-        return not any(_theirs(_stem(w), theirs) for w in _tokens(text) if _stem(w) not in ours)
+        return not _says(text, _words_of(given), {_stem(w) for w in _told(mind)})
     except Exception:
         return False   # it can't tell: it stays
+
+
+def _words_of(given):
+    return {_stem(w) for w in _tokens(given)} | {_stem(w) for w in _COMMON}
+
+
+def _says(text, ours, theirs):
+    """Does it hold a word that is only its people's?"""
+    return any(_theirs(_stem(w), theirs) for w in _tokens(text) if _stem(w) not in ours)
 
 
 def _theirs(w, theirs):
@@ -135,10 +143,18 @@ def its_own(mind, limit=14):
     outside: its own, and nobody else's."""
     from .body import place_name
     from .cognition.wander import _GRIM
-    known, out = names(mind), []
+    known, out, moments = names(mind), [], []
+    for x in mind.live("experiences"):
+        if not (x.get("with") or x.get("affect") or x.get("flag") or x.get("activity")) and \
+                x.get("kind") in ("heard", "saw", "noticed"):
+            where = place_name(mind, x["where"]) if x.get("where") else None
+            moments.append((x["id"], "%s%s" % (str(x.get("text") or "").rstrip("."),
+                                               " (in the %s)" % where if where else "")))
+    ours, theirs = _words_of(" ".join(t for _i, t in moments)), {_stem(w) for w in _told(mind)}
 
     def add(rid, kind, text):
-        if text and not _GRIM.search(text) and plain(mind, text, known):
+        if text and not _GRIM.search(text) and plain(mind, text, known) and \
+                not _says(text, ours, theirs):   # it met the thing by itself, or nobody spoke of it
             out.append((rid, kind, " ".join(text.split())[:240]))
     for r in mind.live("tastes"):
         add(r["id"], "taste", r.get("text"))
@@ -151,13 +167,8 @@ def its_own(mind, limit=14):
     for r in mind.live("dreams")[-6:]:
         if not r.get("with"):
             add(r["id"], "dream", r.get("text"))
-    for x in mind.live("experiences")[-60:]:
-        if x.get("with") or x.get("affect") or x.get("flag") or x.get("activity") or \
-                x.get("kind") not in ("heard", "saw", "noticed"):
-            continue
-        where = place_name(mind, x["where"]) if x.get("where") else None
-        add(x["id"], "moment", "%s%s" % (str(x.get("text") or "").rstrip("."),
-                                         " (in the %s)" % where if where else ""))
+    for rid, text in moments[-60:]:
+        add(rid, "moment", text)
     kept, seen = [], set()
     for row in out[:6] + out[6:][-limit:]:
         if row[2] not in seen:

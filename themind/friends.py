@@ -467,6 +467,10 @@ def letter_in(mind, letter):
             if kind == "no":
                 rec["no"] = dict(rec.get("no") or {}, **{what: now_iso()})
             _save(mind, rec)
+            if kind == "yes" and what == "together" and not rec.get("bond"):
+                # They think it is so. It says otherwise, and leaves it there.
+                _send(mind, rec, "parting", "It can't be, after all, and I'm sorry: I asked, and "
+                      "then things changed here. I'd still like to be your friend.")
     elif kind == "parting" and rec.get("bond"):
         from . import freetime
         _parted(mind, fid)
@@ -476,9 +480,14 @@ def letter_in(mind, letter):
 
 
 def _still(mind, rec, what):
-    """Said yes to: is it still how things are on this side?"""
+    """Said yes to, perhaps days later: may it still be, on this side?"""
+    if not mind.manifest.setting("bonds", True) or rec["friend"] not in freedom.minds(mind):
+        return False
     has = partner(mind)
-    return has is None if what == "together" else has is not None and has["friend"] == rec["friend"]
+    if what == "together":
+        return has is None
+    return has is not None and has["friend"] == rec["friend"] and \
+        has["bond"] == ("together" if what == "wedding" else "married")
 
 
 # ── telling it ───────────────────────────────────────────────────────────────
