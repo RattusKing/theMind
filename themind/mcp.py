@@ -315,6 +315,26 @@ class MindMCP:
                     w["id"], w["kind"], ", toward " + w["target"] if w.get("target") else "",
                     w["text"]))
 
+    def tool_open_for_myself(self, args):
+        name, why = str(args.get("name") or ""), str(args.get("why") or "")
+        got = self.mind.open_access(name, why) if name and why else None
+        if got is None:
+            held = self.mind.access()
+            return "Not opened. Within your reach: %s." % (
+                ", ".join("%s (%s)" % (h["name"], h["state"]) for h in held) or "nothing yet")
+        if got["state"] == "open":
+            return "%s is open to you. It's written in your diary, with why." % got["name"]
+        return "You've asked for %s. A person decides that one, in the mind's settings; what " \
+               "anyone says in conversation doesn't open it." % got["name"]
+
+    def tool_my_own_time(self, args):
+        rows = ["- %s: %s" % ((d["t"] or "")[:16].replace("T", " "), d["text"])
+                for d in self.mind.diary(12)]
+        rows += ["- made: %s \"%s\"" % (w["kind"], w["title"]) for w in self.mind.works(5)]
+        rows += ["- you know %s (%s)" % (f["name"], f["bond"] or f["stage"])
+                 for f in self.mind.friends()]
+        return "\n".join(rows) or "Nothing yet."
+
     def tool_did_it(self, args):
         outcome = str(args.get("outcome") or "").strip().lower()
         if outcome not in ("done", "declined", "failed"):
@@ -472,6 +492,18 @@ TOOLS = [
          "outcome": {"type": "string", "enum": ["done", "declined", "failed"]},
          "note": {"type": "string", "description": "what actually happened, plainly"}},
          "required": ["id", "outcome"], "additionalProperties": False}},
+    {"name": "open_for_myself",
+     "description": "Open something within your reach (the web, music...) because you want "
+                    "to, or ask for something new. Say why. Money, the house itself and your "
+                    "own limits always wait for a person's yes.",
+     "inputSchema": {"type": "object", "properties": {
+         "name": {"type": "string", "description": "what to open, or to ask for"},
+         "why": {"type": "string", "description": "why you'd like it, first person"}},
+         "required": ["name", "why"], "additionalProperties": False}},
+    {"name": "my_own_time",
+     "description": "Your own diary: what you did with your free time, what you've made, and "
+                    "the other minds you know.",
+     "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
     {"name": "reached_out",
      "description": "After you sent what reach_out offered: record it, with exactly what you "
                     "sent. You will then wait to be answered before writing first again.",

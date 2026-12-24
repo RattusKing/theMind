@@ -85,6 +85,9 @@ jobs:
       - name: two robots, the same days, two someones - who it is, what matters to it, thinking it through
         shell: bash
         run: ros2/self_check.sh
+      - name: two robots with time of their own - making, opening, writing to each other, a no, a stop
+        shell: bash
+        run: ros2/own_time_check.sh
 
   ros2-humble:
     # The same on ROS 2 Humble (Ubuntu 22.04, Python 3.10), the long-term
@@ -135,6 +138,9 @@ jobs:
       - name: two robots, the same days, two someones - who it is, what matters to it, thinking it through
         shell: bash
         run: ros2/self_check.sh
+      - name: two robots with time of their own - making, opening, writing to each other, a no, a stop
+        shell: bash
+        run: ros2/own_time_check.sh
 
   physics:
     # Gazebo, headless and faster than real time: a robot drives from the

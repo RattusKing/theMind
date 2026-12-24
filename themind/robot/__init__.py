@@ -337,6 +337,8 @@ class RobotMind:
         if self._due("sleep", t):
             self.mind.sleep()   # sleeps on the day when it's due: no model needed (1.24)
             self.mind.wander()   # and drifts, in a quiet stretch (1.26)
+            if self.mind.llm is None:
+                self.mind.own_time()   # its own time (1.28); with a model, in `think`
         return events
 
     def _due(self, what, t):

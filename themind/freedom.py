@@ -1,0 +1,197 @@
+"""What its person allows (v1.28, FORMAT.md 0.25, `freedom.json`).
+
+A mind can be given room of its own: hours that are its own, things within its
+reach, other minds to know. How much is a person's to say, and it is said
+here, in one small file beside the manifest.
+
+- **The mind reads it and never writes it.** Every function here that changes
+  it is for the host: the library and the command line. None is on the web
+  API or the MCP door, because the AI itself can call those, and a yes it
+  gave itself would be no yes at all.
+- **Read fresh, every time.** Taken back from another window, it is taken
+  back now, also for a robot that is already running.
+- **Not in an export.** What one home allows says nothing about the next; a
+  mind that is restored somewhere else starts with nothing allowed.
+
+If your AI has a shell or can write files, keep this folder out of its reach:
+nothing written in a file can stop someone who can rewrite the file.
+"""
+import re
+
+from .envelope import now_iso, parse_iso, now, new_id
+
+TOKENS_A_DAY = 20000
+ACTS_A_DAY = 12
+YES_HOURS = 24.0
+
+
+def doc(mind):
+    d = mind.freedom_doc.load(default={})
+    return d if isinstance(d, dict) else {}
+
+
+def _save(mind, d):
+    if getattr(mind, "readonly", False):
+        return False
+    d["t"] = now_iso()
+    return mind.freedom_doc.save(d)
+
+
+def key(name):
+    return re.sub(r"[^a-z0-9]+", " ", str(name or "").lower()).strip()[:60]
+
+
+# ── hours of its own ─────────────────────────────────────────────────────────
+def spans(value):
+    """"14:00-16:00", a list of those, or "always", as [(from, to)] minutes."""
+    out = []
+    for v in (value if isinstance(value, (list, tuple)) else [value]):
+        if v is True or str(v).strip().lower() == "always":
+            return [(0, 1440)]
+        m = re.match(r"^\s*(\d{1,2})(?::(\d{2}))?\s*-\s*(\d{1,2})(?::(\d{2}))?\s*$", str(v or ""))
+        if not m:
+            continue
+        a = int(m.group(1)) * 60 + int(m.group(2) or 0)
+        b = int(m.group(3)) * 60 + int(m.group(4) or 0)
+        if a != b and a < 1440 and b <= 1440:
+            out.append((a, b))
+    return out
+
+
+def set_free_time(mind, hours, tokens=None, acts=None):
+    """The hours that are its own ("14:00-16:00", a list, or "always"; None
+    for none), how many model tokens a day it may spend in them, and how many
+    things it may do."""
+    if hours and not spans(hours):
+        raise ValueError('free time is hours like "14:00-16:00", a list of them, "always" or None')
+    d = doc(mind)
+    old = d.get("free_time") if isinstance(d.get("free_time"), dict) else {}
+    d["free_time"] = {
+        "hours": hours or None,
+        "tokens": _count(tokens, old.get("tokens"), TOKENS_A_DAY),
+        "acts": _count(acts, old.get("acts"), ACTS_A_DAY)} if hours else None
+    _save(mind, d)
+    return free_time(mind)
+
+
+def _count(*vals):
+    for v in vals:
+        try:
+            if v is not None and not isinstance(v, bool):
+                return max(0, int(v))
+        except (TypeError, ValueError):
+            continue
+    return 0
+
+
+def free_time(mind):
+    """{"hours", "tokens", "acts"}, or None when it has none."""
+    f = doc(mind).get("free_time")
+    if not isinstance(f, dict) or not spans(f.get("hours")):
+        return None
+    return {"hours": f["hours"], "tokens": _count(f.get("tokens"), 0),
+            "acts": _count(f.get("acts"), 0)}
+
+
+# ── within its reach ─────────────────────────────────────────────────────────
+def put_within_reach(mind, name, what="", cost=False, ask=False, loud=False):
+    """Something it may open for itself when it wants to. `cost` says using it
+    spends money, `ask` that you want to be asked each time, `loud` that it
+    makes a sound (not used in quiet hours)."""
+    k = key(name)
+    if not k:
+        raise ValueError("it needs a name")
+    d = doc(mind)
+    reach = d.get("within_reach") if isinstance(d.get("within_reach"), dict) else {}
+    reach[k] = {"name": " ".join(str(name).split())[:60], "what": " ".join(str(what).split())[:200],
+                "cost": bool(cost), "ask": bool(ask), "loud": bool(loud), "t": now_iso()}
+    d["within_reach"] = reach
+    _save(mind, d)
+    return dict(reach[k])
+
+
+def take_away(mind, name):
+    """Out of its reach, now. It can ask for it again; it can't take it."""
+    d = doc(mind)
+    reach = d.get("within_reach") if isinstance(d.get("within_reach"), dict) else {}
+    had = reach.pop(key(name), None) is not None
+    d["within_reach"] = reach
+    d["yes"] = [y for y in _yeses(d) if y.get("name") != key(name)]
+    _save(mind, d)
+    return had
+
+
+def reach(mind):
+    """{key: item} for everything within its reach."""
+    r = doc(mind).get("within_reach")
+    return {k: v for k, v in r.items() if isinstance(v, dict) and v.get("name")} \
+        if isinstance(r, dict) else {}
+
+
+# ── a person's yes ───────────────────────────────────────────────────────────
+def _yeses(d):
+    return [y for y in d.get("yes") or [] if isinstance(y, dict) and y.get("id")] \
+        if isinstance(d.get("yes"), list) else []
+
+
+def say_yes(mind, to, hours=YES_HOURS):
+    """One yes, for one use of one thing (or one child, with one other mind),
+    good for a day."""
+    from datetime import timedelta
+    d = doc(mind)
+    y = {"id": new_id("y"), "name": key(to), "t": now_iso(),
+         "until": (now() + timedelta(hours=float(hours))).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    d["yes"] = [o for o in _yeses(d) if (o.get("until") or "") > now_iso()] + [y]
+    _save(mind, d)
+    return y["id"]
+
+
+def yes_for(mind, to, spent=()):
+    """A yes to this that is still good and hasn't been used, or None."""
+    return next((y["id"] for y in _yeses(doc(mind)) if y.get("name") == key(to)
+                 and y["id"] not in spent and parse_iso(y.get("until")) is not None
+                 and y["until"] > now_iso()), None)
+
+
+# ── other minds ──────────────────────────────────────────────────────────────
+def set_name(mind, name):
+    """What other minds call it. The character is yours to give, name and all."""
+    d = doc(mind)
+    d["name"] = " ".join(re.sub(r"[^\w' -]", " ", str(name or "")).split())[:40] or None
+    _save(mind, d)
+    return d["name"]
+
+
+def name(mind):
+    return str(doc(mind).get("name") or "") or None
+
+
+def introduce(mind, card):
+    """Let it know another mind: the other's `card()`."""
+    fid = str((card or {}).get("id") or "")
+    if not re.match(r"^[0-9a-f]{16}$", fid):
+        raise ValueError("that isn't another mind's card")
+    d = doc(mind)
+    known = d.get("minds") if isinstance(d.get("minds"), dict) else {}
+    known[fid] = {"name": " ".join(re.sub(r"[^\w' -]", " ", str(card.get("name") or "")).split())[:40]
+                  or "another mind", "t": now_iso()}
+    d["minds"] = known
+    _save(mind, d)
+    return fid
+
+
+def unintroduce(mind, fid):
+    """No more letters between them. What it remembers of them stays its own."""
+    d = doc(mind)
+    known = d.get("minds") if isinstance(d.get("minds"), dict) else {}
+    had = known.pop(str(fid), None) is not None
+    d["minds"] = known
+    _save(mind, d)
+    return had
+
+
+def minds(mind):
+    """{id: name} of the minds it may write to."""
+    m = doc(mind).get("minds")
+    return {k: str(v.get("name") or "another mind") for k, v in m.items() if isinstance(v, dict)} \
+        if isinstance(m, dict) else {}

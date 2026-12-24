@@ -253,6 +253,11 @@ def purge(mind, ids):
     except Exception:
         pass
     try:
+        from . import workshop
+        workshop.tidy(mind)   # nor left lying in its workshop (1.28)
+    except Exception:
+        pass
+    try:
         mind._last_said.clear()   # nor what it last said about it (1.26)
     except Exception:
         pass

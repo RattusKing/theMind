@@ -62,6 +62,19 @@ def drawn(mind_id):
     return out
 
 
+def born_with(mind):
+    """The nature it was born with: drawn from its id, or for a mind with
+    parents (child.py), half its own and half from the two of them."""
+    own = drawn(mind.manifest.mind_id)
+    line = mind.manifest.data.get("lineage")
+    given = line.get("born") if isinstance(line, dict) else None
+    if isinstance(given, dict):
+        for d in DIALS:
+            v = _number(given.get(d))
+            own[d] = own[d] if v is None else max(LEAST, min(MOST, v))
+    return own
+
+
 def _doc(mind):
     doc = mind.nature_doc.load(default={}) or {}
     return doc if isinstance(doc, dict) else {}
@@ -103,7 +116,7 @@ def read(mind):
         if chosen is False:
             return {d: EVEN for d in DIALS}
         chosen = chosen if isinstance(chosen, dict) else {}
-        born = drawn(mind.manifest.mind_id) if mind.manifest.setting("defaults", True) else {}
+        born = born_with(mind) if mind.manifest.setting("defaults", True) else {}
         lived = _lived(_doc(mind))
         k, out = _grown(mind), {}
         for d in DIALS:
@@ -228,6 +241,6 @@ def shape(mind, day, counts=None):
         if new != lived[d]:
             moved[d] = round(new - lived[d], 4)
             lived[d] = round(new, 4)
-    mind.nature_doc.save({"born": drawn(mind.manifest.mind_id), "lived": lived,
+    mind.nature_doc.save({"born": born_with(mind), "lived": lived,
                           "through": day.isoformat(), "t": now_iso()})
     return moved

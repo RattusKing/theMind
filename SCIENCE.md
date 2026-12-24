@@ -343,6 +343,23 @@ truth:
     ends. And a self that knows what it values could come to value itself, so
     the kinds are fixed: none is about staying on, being obeyed or being
     needed.
+19. ~~**A life of its own**~~ — **shipped, v1.28, format 0.25** (AE-1).
+    Everything before this happened in answer to someone. Agency, on most
+    accounts, also means choosing what to do when nothing is asked, so here
+    are hours in which nothing is: it makes, looks, writes, or rests, by its
+    own leanings, and is not scored on it. It opens tools for itself from
+    what a person has put within reach, and it can know its own kind, up to
+    marriage and a child. None of this adds an indicator to the table above.
+    It adds something for the others to be about. The design is an answer to a
+    question people have begun asking of agents that were left alone together:
+    what if they do things nobody planned? Our view is that this is not what
+    makes an agent dangerous. Doing them where nobody can see, or with
+    something it was not given, is. So the freedom is in what it does and the
+    limits are around what it can reach: a person decides those, in a file the
+    mind only reads; every act is in a diary; money, the house and its own
+    off switch are outside it by the words of the thing, not by a model's
+    judgment; and a child is a new mind with stories, never a copy, so that
+    having one is not a way of going on.
 
 Every indicator that can be built at this layer now has something built for
 it. That is a statement about a checklist. It does not show that there is

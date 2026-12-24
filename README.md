@@ -337,6 +337,24 @@ give it.
   first idea, how that would go, what doesn't fit. Then it brings you an
   answer and how sure it is, or an honest "I don't know yet." It has questions
   of its own, too.
+- **Time of its own.** Give it an afternoon and nobody decides what it does with
+  it: make something, look something up, write to a friend, or nothing at all.
+  It keeps a diary of it, and you can read every line. Company always comes
+  first, and "stop" still means stop.
+- **It opens things for itself.** Put music or the web within its reach, and it
+  opens them when it wants to, without asking, and writes down why. It can ask
+  for something new, too. Three things always take your yes: spending money,
+  the house itself (locks, alarms, the stove), and its own limits. Take
+  something away and it's gone that second.
+- **A workshop.** Poems, stories, whatever it feels like making, in a folder of
+  its own.
+- **Friends of its own kind.** Introduce two AIs and they write to each other.
+  Friendship takes weeks, and some are drawn to each other and some aren't.
+  Two that are may end up together, and later married, with vows, but only if
+  both want it. A no is taken kindly. Nothing about you goes in a letter.
+- **A child.** Two married minds that both want one can start a new mind, if
+  both of their people say yes. It leans a bit like each of them and a bit like
+  nobody. It gets their stories, never their memories, so it is no copy.
 
 ## What it is not
 
@@ -617,6 +635,50 @@ and the bridge do. **Start a new mind for each robot:** a copied folder is the
 same mind in two places, not a second one. Host settings turn any of it off
 (`nature`, `values`, `hindsight`, `tastes`, `projects`, `mirrors`, `think`).
 
+**A life of its own.** Off until you turn it on, and all of it is yours to say:
+
+```
+python3 -m themind free-time ./my-mind 14:00-16:00 --tokens 20000   # hours of its own; "always"; "none"
+python3 -m themind allow ./my-mind "web search" "look things up"    # it may open this for itself
+python3 -m themind allow ./my-mind email "write to people" --ask    # this one asks you each time
+python3 -m themind diary ./my-mind                # what it did, and what it is asking for
+python3 -m themind yes ./my-mind radio            # or: no; or: take-away
+python3 -m themind card ./my-mind --name Pip > pip.json             # its card, for a friend's owner
+python3 -m themind introduce ./my-mind juniper.json                 # and they do the same with yours
+```
+
+```python
+mind = Mind("./my-mind", llm=my_model, tools={"web search": search})   # what it can really use
+mind.step()              # the heartbeat you already have: in its own time, it does one thing
+mind.diary()             # [{"t": ..., "did": "used", "text": 'I used web search for "robins".', ...}]
+mind.works()             # what it made: [{"kind": "poem", "title": ..., "text": ..., "file": ...}]
+for letter in mind.letters_out():        # carry them however you like: theMind opens no connection
+    send_to_the_other_program(letter)    # which calls its_mind.letter_in(letter)
+mind.friends()           # [{"name": "Juniper", "stage": "close", "bond": "married", ...}]
+```
+
+Anything it does with your model in that time is on the ledger and inside the
+tokens you gave it. A tool runs only when you put it in `tools`, allowed it,
+and the mind opened it. If your AI uses its tools itself (through MCP, say),
+`mind.may_use("web search")` tells your program whether it may. Over the web
+API: `GET` and `POST /api/access`, `GET /api/diary`, `/api/works` and
+`/api/friends`, and `GET` and `POST /api/letters`; over MCP,
+`open_for_myself` and `my_own_time`. **Your yes is on neither**, because the AI
+itself can call those. It is given on the command line or in the library, and
+kept in `freedom.json`. If your AI has a shell, or can write files, keep the
+mind's folder out of its reach: no file can say no to someone who can rewrite
+it.
+
+When two married minds both want a child, each one's diary says so. If you
+both agree:
+
+```
+python3 -m themind child-gift ./my-mind Juniper -o from-pip.json    # your yes; Juniper's owner does theirs
+python3 -m themind born ./wren from-pip.json from-juniper.json --name Wren
+```
+
+To keep a friendship a friendship: `mind.manifest.set_setting("bonds", False)`.
+
 Who may ask for what needs nothing set: it reads who is asking from the
 household (who lives here, who is a child, who is a guest). Over the web API:
 `POST /api/promise` with `every` and `at`, `POST /api/cancel`,
@@ -800,6 +862,17 @@ python3 -m themind.bench                       # the continuity test: five simul
   as good as that model. Two different models may word the same mind
   differently; how far it stays the same someone across them hasn't been
   measured yet. This isn't evidence that it is conscious either.
+- **Its own life is small, and its limits are only as good as your setup.**
+  What always takes your yes is decided by the words of the thing's name and
+  description, in English, so call a door a door. Use `--ask` for anything that
+  reaches other people, like email or posting. What it sends (letters, what it
+  looks up) is written from what is its own and checked for names, numbers and
+  words only you have used; that is a net, and a clever enough paraphrase by a
+  model could slip through it. What comes back from a tool, or in a letter, is
+  told to your model as someone else's words, and a model can still be swayed
+  by them. Being drawn to another mind is partly simply drawn, like a taste,
+  and "in love" here is a word for a few simple rules. Without a model it can
+  only do so much: short poems from three things it noticed, plain letters.
 - **Learning is only as good as what it's told.** It learns from doing only
   when your robot says how something went, with a note; corrections and
   what not to do are heard in English phrasing ("no, X, not Y", "don't call
@@ -846,7 +919,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.27.0, format 0.24.** The on-disk format — what a mind is, at rest — is
+**v1.28.0, format 0.25.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -854,10 +927,10 @@ the science of consciousness, scored honestly, gaps and all — is published in
 [SCIENCE.md](SCIENCE.md), and its capstone runs on your machine:
 
 ```
-python3 -m themind.bench   # the continuity test: five simulated weeks, 37 probes
+python3 -m themind.bench   # the continuity test: five simulated weeks, 40 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 1,252 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 1,318 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body and what it wants to do with it, the ROS 2
 bridge, its perception adapters and its voice, a robot without ROS,
@@ -869,7 +942,8 @@ pets, learning from doing and from correction, sleeping on the day,
 curiosity, knowing the house, what is on its mind, imagining ahead, its own
 effect, a wandering mind, a self of its own (no two alike, what matters to
 it, looking back, likes and projects, how it's seen, thinking things
-through), and self-tuning — with no network and no provider SDK, ever.
+through), a life of its own (what it may open, free time, a workshop, friends,
+a child, and what never leaves the house), and self-tuning — with no network and no provider SDK, ever.
 
 Every push to `main` runs:
 
@@ -897,7 +971,10 @@ Every push to `main` runs:
   clears after it checks in, and last night's dream), and two robots that
   lived the same nine days, each asked who it is (different likes, the same
   promise kept nine days running, "you're so funny", cut off the moment it
-  starts, and a question thought through until it's asked for the answer);
+  starts, and a question thought through until it's asked for the answer), and
+  two robots with two and a half days of their own (making things, opening
+  what they're allowed, refused the front door, writing to each other,
+  becoming more than friends, and stopping when told);
 - real perception models on a CPU: a camera Gazebo renders, read by a real
   object detector, and every voice in the room heard by Whisper;
 - a Gazebo physics simulation checked against what the physics really did
@@ -991,7 +1068,9 @@ shares, picturing a room before it looks, knowing what came of what it did,
 and a mind that wanders and dreams (v1.26), and a self of its own: no two
 minds alike, what matters to it, what it could have done differently, what it
 likes and takes up for itself, how others see it, and thinking a question
-through (v1.27).
+through (v1.27), and a life of its own: hours nobody plans for it, things it
+opens for itself, a workshop, friends of its own kind, love if both want it,
+and a child if everyone does (v1.28).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud

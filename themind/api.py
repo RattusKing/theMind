@@ -52,6 +52,13 @@ def _names(body, key="present"):
     return [n.strip()[:80] for n in v if isinstance(n, str) and n.strip()][:20]
 
 
+def _n(body, default, most=50):
+    try:
+        return max(1, min(most, int(body.get("n") or default)))
+    except (TypeError, ValueError):
+        return default
+
+
 class MindAPI:
     """Routes in, (status, JSON-able dict) out. `core` is the MCP door's
     core, whose borrowed-cognition machinery (and open thought) this shares,
@@ -391,6 +398,32 @@ class MindAPI:
             raise APIError(400, str(e))
         return self.mind.nature()
 
+    def access_get(self, body, base_url):
+        return {"access": self.mind.access()}
+
+    def access_post(self, body, base_url):
+        name, why = _text(body, "name", 60), _text(body, "why", 200)
+        if not name or not why:
+            raise APIError(400, "name and why are required")
+        return {"access": self.mind.open_access(name, why)}
+
+    def diary(self, body, base_url):
+        return {"diary": self.mind.diary(_n(body, 20)), "free_time": self.mind.free_time()}
+
+    def works(self, body, base_url):
+        return {"works": self.mind.works(_n(body, 10))}
+
+    def friends(self, body, base_url):
+        return {"me": self.mind.card(), "friends": self.mind.friends()}
+
+    def letters_get(self, body, base_url):
+        return {"letters": self.mind.letters_out()}
+
+    def letters_post(self, body, base_url):
+        if not isinstance(body.get("letter"), dict):
+            raise APIError(400, "letter is required: one from the other mind's /api/letters")
+        return {"kept": self.mind.letter_in(body["letter"])}
+
     def think_about(self, body, base_url):
         q = _text(body, "question", 240)
         if not q:
@@ -592,6 +625,13 @@ ROUTES = {
     ("GET", "/nature"): MindAPI.nature_get,
     ("POST", "/nature"): MindAPI.nature_post,
     ("POST", "/think_about"): MindAPI.think_about,
+    ("GET", "/access"): MindAPI.access_get,
+    ("POST", "/access"): MindAPI.access_post,
+    ("GET", "/diary"): MindAPI.diary,
+    ("GET", "/works"): MindAPI.works,
+    ("GET", "/friends"): MindAPI.friends,
+    ("GET", "/letters"): MindAPI.letters_get,
+    ("POST", "/letters"): MindAPI.letters_post,
     ("GET", "/thoughts"): MindAPI.thoughts,
     ("POST", "/talked_over"): MindAPI.talked_over,
     ("GET", "/skills"): MindAPI.skills,
@@ -795,6 +835,24 @@ def spec(base_url=""):
                             "type": ["object", "boolean", "null"],
                             "additionalProperties": {"type": "number"}}},
                          "required": ["leanings"]})},
+        "/api/access": {
+            "get": _op("getAccess", "What is within its reach, what it opened for itself and why, "
+                       "and what it is asking a person for", method="get"),
+            "post": _op("openAccess", "Open something within your reach for yourself, or ask for "
+                        "something new. Money, the house itself and your own limits always wait "
+                        "for a person's yes, which can't be given here",
+                        _obj({"name": _S, "why": _S}, ["name", "why"]))},
+        "/api/diary": {"get": _op("getDiary", "What it did with its own free time, newest first",
+                                  method="get", params=(("n", {"type": "integer"}),))},
+        "/api/works": {"get": _op("getWorks", "What it has made in its workshop, newest first",
+                                  method="get", params=(("n", {"type": "integer"}),))},
+        "/api/friends": {"get": _op("getFriends", "The other minds it knows, and its own card",
+                                    method="get")},
+        "/api/letters": {
+            "get": _op("takeLetters", "Letters it has written to other minds, to carry to them; "
+                       "each is given once", method="get"),
+            "post": _op("bringLetter", "Bring it a letter from a mind it has been introduced to",
+                        _obj({"letter": {"type": "object"}}, ["letter"]))},
         "/api/think_about": {"post": _op("thinkAbout", "Give it a question to think over, over "
                                          "many steps", _obj({"question": _S, "who": _WHO,
                                                              "present": _PRESENT},
