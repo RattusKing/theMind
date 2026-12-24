@@ -790,7 +790,7 @@ def spec(base_url=""):
             "get": _op("getNature", "How it leans, underneath the character you give it",
                        method="get"),
             "post": _op("setNature", "Choose its nature: `leanings` as an object (0 to 1), false "
-                        "for none, null for the one it was born with",
+                        "for none, true or null for the one it was born with",
                         {"type": "object", "properties": {"leanings": {
                             "type": ["object", "boolean", "null"],
                             "additionalProperties": {"type": "number"}}},

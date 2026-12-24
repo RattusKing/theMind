@@ -8077,7 +8077,7 @@ mS, dS1 = named_S(idsS[0])
 ok(mS.set_nature({"curious": 0.9, "nonsense": 1})["curious"] == 0.9
    and mS.nature()["leanings"]["bold"] == bornS[0]["bold"]
    and set(mS.set_nature(False).values()) == {0.5} and mS.nature()["words"] is None
-   and mS.set_nature(None) == bornS[0],
+   and mS.set_nature(None) == bornS[0] and mS.set_nature(True) == bornS[0],
    "whoever sets it up may choose its nature, turn it off, or give it back its own")
 try:
     mS.set_nature({"evil": 1})
@@ -8167,6 +8167,20 @@ ok([v["value"] for v in va_S.held(trustS)] == ["discretion"]
    and " times" not in trustS.context("What matters to you?", who="Alice").split(
        "WHAT MATTERS TO YOU", 1)[1].split("\n\n", 1)[0],
    "that it keeps things to itself, anyone may hear; how often there was something to keep, no one")
+atI(8, 1)
+trustS.promise("take my heart pills", isoS(8, 1, 10), who="Sam")
+atI(8, 1, 11)
+trustS.reached(trustS.reach(who="Sam")["id"], "Sam, time for your heart pills.")
+ok("heart pills" in trustS.context("hello", who="Sam")
+   and "INNER CONTEXT" in trustS.context("hello", who="Alice")
+   and "heart pills" not in trustS.context("hello", who="Alice")
+   and "heart pills" not in trustS.context("hello", who="Sam", present=["Alice"]),
+   "what it reminded Sam of is between them: no one else is told, even that it was asked")
+firstS, dS3c = named_S(idsS[8])
+firstS.think_about("Should I sell the piano?", who="Sam")
+ok(len(firstS.thoughts("Sam")) == 1 and firstS.thoughts("Alice") == []
+   and firstS.people.primary_name == "Sam",
+   "asked to think something over before it was ever spoken to, it knows whose question that is")
 with open(os.path.join(dS3b, "stores", "hindsight.jsonl"), "a", encoding="utf-8") as f:
     f.write(json.dumps({"id": "hs_bad", "t": isoS(7), "src": {"kind": "record", "ref": "x"},
                         "feel": "wish", "of": 7, "salience": "a lot"}) + "\n")
@@ -8590,7 +8604,7 @@ ok(httpS("GET", "/self", {"who": "Sam"})[1]["values"] == whoS[1]["values"]
 env_X.set_clock(None)
 for m in samS + [againS, forgetS, earlyS, rtS.mind, moveS]:
     shutil.rmtree(m.root, ignore_errors=True)
-for d in (dS1, dS2, dS3, dS3b, dS4, dS5, dS6, dS7, dS8, dS9, dS10, dT1, dT2, dT3, dT4, dT5, dT6):
+for d in (dS1, dS2, dS3, dS3b, dS3c, dS4, dS5, dS6, dS7, dS8, dS9, dS10, dT1, dT2, dT3, dT4, dT5, dT6):
     shutil.rmtree(d, ignore_errors=True)
 
 print("\nall %d assertions passed" % PASS)

@@ -366,7 +366,8 @@ words that were sent as its `quote` and the reach-out it came from as `ref`.
 A `kept` record (0.17) is a reminder it gave because it was asked to, with
 the words it said as its `quote` and the commitment as `ref`. These bind: they
 re-enter context as consistency material so the mind stays answerable to what
-it said.
+it said: opinions, claims and promises with anyone, `opened` and `kept` only
+with the person they were for.
 
 ### beliefs.jsonl / tensions.jsonl
 Beliefs carry `weight` (0–1) and `stage` (`forming | held | long_held`); only

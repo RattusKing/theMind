@@ -67,7 +67,7 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
     only what everyone present heard the speaker say is served: what was
     said one-on-one stays out, and with a stranger there, all of it does.
     Moments lived are served only if everyone present was there for them."""
-    from .people import of
+    from .people import of, owner
     from .envelope import when, ago, age_days
     from .cognition.felt_sense import portrait
     from .tuning import param
@@ -626,7 +626,10 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
                               ["- " + p.get("text", "") + when(p)
                                for p in recent(inner_them, param(mind, "inner_them_k"))]), False))
 
-    said = mind.live("self_memory")
+    # What it holds binds it with everyone. What it wrote or reminded one person of
+    # is theirs: the same words told to someone else would tell them what it was.
+    said = [r for r in mind.live("self_memory") if r.get("kind") not in ("opened", "kept")
+            or owner(r) == (who or None) and audible(r)]
     if said:
         from .retrieval import recent
         blocks.append((_block("THINGS YOU'VE SAID BEFORE (stay consistent with them):",

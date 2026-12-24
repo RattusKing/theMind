@@ -144,8 +144,8 @@ def first_person(mind):
 
 def choose(mind, value):
     """The host's say: a dict of leanings (0..1; the rest stay its own),
-    False for none at all, or None for the nature it was born with."""
-    if value is None:
+    False for none at all, or None (or True) for the nature it was born with."""
+    if value is None or value is True:
         mind.manifest.set_setting("nature", True)
         return read(mind)
     if value is False:

@@ -359,8 +359,9 @@ class Mind:
             if not got:
                 return None
             return commit.promise(self, task, commit.next_time(self, got[2]),
-                                  who=self.people.resolve(who), kind=kind, repeat=got[2])
-        return commit.promise(self, task, due, who=self.people.resolve(who), kind=kind)
+                                  who=self.people.resolve(who, bind=True), kind=kind,
+                                  repeat=got[2])
+        return commit.promise(self, task, due, who=self.people.resolve(who, bind=True), kind=kind)
 
     def commitments(self, who=None):
         """What it said it would do for `who`, soonest first:
@@ -651,7 +652,7 @@ class Mind:
             from .cognition import think
             if privacy.off_record(self):
                 return None
-            key = self.people.resolve(who)
+            key = self.people.resolve(who, bind=True)   # held for them: so it knows who they are
             also = (self.company(who, present) or {}).get("others") or []
             rid = think.begin(self, question, "asked", [key] + also, who=key,
                               quote=str(question or ""))
@@ -684,8 +685,9 @@ class Mind:
         if self.readonly:
             return False
         try:
-            from . import hindsight
-            return bool(hindsight.talked_over(self, self.people.resolve(who), bool(too_soon)))
+            from . import hindsight, privacy
+            who = self.people.resolve(who, bind=not privacy.off_record(self))
+            return bool(hindsight.talked_over(self, who, bool(too_soon)))
         except Exception:
             return False
 
