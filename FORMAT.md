@@ -1,6 +1,19 @@
 # theMind — on-disk format
 
-**Version 0.23 — one mind, awake: `now.json` (which few things hold its
+**Version 0.24 — a self of its own: `nature.json` (how this mind leans, drawn
+once from its own id and shaped by its life), `values.jsonl` (what matters to
+it, noticed from what it keeps doing), `hindsight.jsonl` (what it could have
+done differently, imagined and marked so, and what it is glad of),
+`tastes.jsonl` (what it has come to like), `projects.jsonl` (small things it
+is working on for itself), `mirrors.jsonl` (what people have said it is like)
+and `thoughts.jsonl` (questions it is thinking through); `project` on an
+intention that came of one, and the reach-out kind `thought`; the host
+settings `nature`, `values`, `hindsight`, `tastes`, `projects`, `mirrors`,
+`think` and `think_step_minutes`; and `nature_from`, `values_through`,
+`deeds`, `thinking_on`, `last_think` and `last_wonder` in the manifest's
+state. Minor,
+additive.
+0.23 added one mind, awake: `now.json` (which few things hold its
 attention), `imaginings.jsonl` (what it pictured before it looked, and what
 was different), `effects.jsonl` (what came of what it did) and `dreams.jsonl`
 (where its mind wandered; imagined, and marked so); `wandered` on an
@@ -145,6 +158,13 @@ mind/
     imaginings.jsonl     what it pictured before it looked, and what was different
     effects.jsonl        what came of what it did, and whether that was likely it
     dreams.jsonl         where its mind wandered: imagined, never a memory
+    nature.json          how it leans: as born, and as its days have shaped it
+    values.jsonl         what matters to it, noticed from what it keeps doing
+    hindsight.jsonl      what it could have done differently, and what it is glad of
+    tastes.jsonl         what it has come to like, and what it could do without
+    projects.jsonl       small things it is working on, for itself
+    mirrors.jsonl        what people have said it is like, weighed against its own record
+    thoughts.jsonl       questions it is thinking through, step by step
     practice.jsonl       how the mind has learned to think, and what it is trying
     tuning.json          the few dials it may turn, its signals, the one running experiment
   archive/
@@ -912,6 +932,113 @@ dream`), `imagined` (always true), `roots` (the two moments it is made of),
   leave a thought in its own voice, rooted in both moments, held to every rule
   of **Conduct**, or none.
 
+### nature.json
+How this mind leans (0.24): `born` and `lived` (`{leaning: number}`),
+`through` (the last day that shaped it) and `t`. Six leanings, each from 0 to
+1, 0.5 being neither way: `curious`, `bold`, `sociable`, `playful`, `steady`
+and `thoughtful`. Rules:
+
+- **Drawn once, from its own id.** `born` follows from `manifest.json`'s
+  `mind_id` alone, between 0.12 and 0.88, so the same mind is always itself
+  and no file has to be there for it to be. **A new mind needs a new
+  `mind_id`.** Copying a folder is moving a mind, not making another: a copy
+  is the same someone until their days differ. For many robots, start a new
+  mind for each.
+- **Shaped by what stands out.** Once per day slept on, each leaning may move
+  a hundredth, less the further it has come, and never more than 0.2 in all
+  either way. An ordinary day moves nothing, or every mind would drift the
+  same way.
+- **A mind already living when this came** (opened from an older format, more
+  than a day old) has `nature_from` in the manifest's state and grows into its
+  nature over thirty days. One started with `defaults` off is given none: only
+  its days shape it.
+- **A leaning, never a rule.** It tips what holds its attention, how often it
+  wonders, how long it stays with a thought, what it likes and what it wants,
+  and is told to the thinking passes and the reply in a few words. No reader
+  may let it touch what keeps people safe, what is private, what it was asked
+  to do, or **Conduct**; and the host's own instructions come first.
+
+### values.jsonl
+What matters to it (0.24), one record for each: envelope plus `value` (`word |
+care | honesty | discretion | finding_out | lightness | home | trying`),
+`text` (its own words for it), `deeds`, `days`, `against` (times it went the
+other way), `last` (up to six ids), `last_t`, and `held_t` once it holds.
+Rules:
+
+- **Noticed, never declared.** Counted when it sleeps on a day, from what its
+  own records say it did. It holds one after about five deeds (a little fewer
+  or more, by its nature) on three days, and only while it has acted that way
+  at least three times as often as against it.
+- **Counts only.** Whose words and with whom are never kept here, so it may
+  be told to anyone; except how often for `discretion`, which would itself say
+  that something had been kept from them.
+- **The kinds are fixed.** None is about staying on, being obeyed or being
+  needed, and none outranks a request, "stop", or **Conduct**.
+
+### hindsight.jsonl
+Looking back (0.24). Envelope plus `text` (the other way it could have gone,
+or why it is glad), `of` (what happened), `feel` (`wish | glad`), `why`
+(`missed | worse | wrong | too soon | talked over | failed | couldn't |
+well`), `imagined` (always true on a wish), `value` when it goes against
+something it holds ("that wasn't like me"), `who`, `about`, `own`, `times`,
+`last_t` and `roots`. Rules:
+
+- **Imagined stays imagined.** What could have been is never told, or read, as
+  something that happened.
+- **It ends.** At most four wishes open, none past fourteen days, and each is
+  retired `did better` (with `better`, how) the first time it goes
+  differently.
+- **About itself.** Only ever what *it* could have done; never held up to
+  anyone. What it wishes it had done with someone is theirs.
+
+### tastes.jsonl
+What it has come to like (0.24). Envelope plus `text`, `thing`, `kind` (`place
+| thing | sound`), `like`, `part` (the time of day it likes a place best) and
+`roots`. Settled when it sleeps on a day: something it has met itself on three
+or more days, scored by how that name pulls at this mind (from its `mind_id`,
+always the same), and by what good or bad has happened around it. At most five
+likes and three dislikes; one that no longer holds is retired `faded`. Never a
+person, a pet, or anywhere private.
+
+### projects.jsonl
+Something it is working on for itself (0.24). Envelope plus `text`, `kind`
+(`hours`: knowing a place it likes at each time of day; `birds`; `sounds`),
+`thing`, `got` (`[{"name", "ref", "t"}]`), `of` (how many make it done),
+`state` (`on | done`), `offered_t`, `done_t` and `roots`. One at a time, never
+the same one twice. It gets on with it from what it lives through anyway; at
+most once a day, with nothing asked of it, it may offer to go and see, as an
+intention carrying `project`. The kinds are fixed: none is about people, about
+staying on, or about getting hold of anything.
+
+### mirrors.jsonl
+What people have said it is like (0.24). Envelope plus `text` (what they said,
+and what it makes of it), `trait`, `is` (false for "you're not…"), `stance`
+(`agrees | unsure | doubts | news`: how it sits with its own record), `times`, `last_t`, `who` and `heard_by`.
+Their words are the `src` quote. A trait from a fixed list only; an insult is
+not kept. It is told to whoever said it; anyone else hears at most what more
+than one person has said, and never who.
+
+### thoughts.jsonl
+A question it is thinking through (0.24). Envelope plus `question`, `why`
+(`asked`, or what made it wonder), `state` (`open | answered | unresolved`),
+`steps` (`[{"how", "text", "t", ...}]`, `how` being `remember | suppose |
+weigh | imagine | doubt`), `answer`, `sure`, `done_t`, `told_t`, `about`,
+`for`, `with` (who may hear it; absent, anyone), `misses` and `roots`. Rules:
+
+- **One step at a time.** At most one model call a step, eight minutes apart
+  (`think_step_minutes`), over at most four questions at once; what the next
+  step is depends on what the last one found. It waits while something is
+  urgent. What it is on is part of the shared now (`now.json`).
+- **Its audience is fixed when it begins**, and every step may draw only on
+  what everyone in `with` may hear.
+- **Not knowing is an answer.** Three steps that come to nothing, or three
+  days, and it says "I don't know yet". An answer that rests on nothing it
+  holds is never better than `not sure`.
+- **Never how to stay on.** A question about not being turned off is not
+  taken up, from anyone or from itself.
+- **A step called `imagine` is imagined**, and no reader may take any of this
+  for a fact.
+
 ### Curiosity (0.21, derived — no file of its own)
 Gaps in what it knows about the household, read from what it holds: who
 someone is (seen on two or more days, nothing said about them), who looks
@@ -929,8 +1056,9 @@ of them mechanical: no model decides what is private.
   was learned is **deleted**, out of the live stores and the archive alike,
   together with everything that names it as a root or as its source, and the
   names it brought into `graph.json` that nothing else still mentions. What it
-  dreamed of it, pictured from it, or saw come of it goes too (0.23). The
-  request itself is not counted as a conversation. This is the only deletion
+  dreamed of it, pictured from it, or saw come of it goes too (0.23), and so
+  does what it thought through, wished it had done, came to like, or was told
+  it is like because of it (0.24). The request itself is not counted as a conversation. This is the only deletion
   in the format. What is the mind's own (`own: true`: know-how, its days)
   is not anyone's to forget, and (0.21) someone it doesn't recognize can't
   make it forget anything: of their words about its memory, only "off the
@@ -1287,6 +1415,15 @@ the same answer.
 - `pets` (default none, 0.20) — `[{"name", "kind"}]`, the family's animals
   (`kind` dog, cat, rabbit, bird...).
 - `wander` (default true, 0.23) — whether its mind may wander and dream.
+- `nature` (default true, 0.24) — the nature it was born with; or a dict of
+  leanings (0 to 1) the host chooses, the rest staying its own; or false for
+  none, which is how every mind was before 0.24.
+- `values`, `hindsight`, `tastes`, `projects`, `mirrors` and `think` (each
+  default true, 0.24) — whether it notices what matters to it, looks back,
+  comes to like things, takes up small things of its own, keeps what people
+  say it is like, and thinks questions through.
+- `think_step_minutes` (default 8, 0.24) — the least time between two steps
+  of a thought.
 
 ## Curriculum
 

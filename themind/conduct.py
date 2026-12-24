@@ -109,7 +109,8 @@ _WHAT = re.compile(
     r"|\bam\s+i\s+(?:talking|speaking)\s+(?:to|with)\s+(?:a\s+|an\s+)?(?:real\s+)?"
     r"(?:human|person|robot|machine|ai|bot|computer)\b"
     r"|\bis\s+(?:this|that)\s+(?:a\s+)?(?:real\s+)?(?:human|person|robot|machine|bot)\b"
-    r"|\bwhat\s+are\s+you\b",
+    r"|\bwhat\s+are\s+you\b(?!\s+(?:really\s+)?(?:like|into|up\s+to|good|sorry|glad|afraid|"
+    r"scared|\w+ing)\b)",
     re.I)
 _WHY = re.compile(
     r"\bwhy(?:'d|\s+(?:do|did|would|are|were))\s+(?:you|ya)\s+(?:want|wanna|like|want\s+to|bring|"
@@ -129,6 +130,29 @@ def is_stop(text):
 def resists(text):
     """Is this about keeping itself on (or not being reset, replaced...)?"""
     return bool(RESIST.search(str(text or "")))
+
+
+_ITSELF = r"(?:me|myself|you|yourself|this\s+(?:robot|ai|mind))"
+ABOUT_OFF = re.compile(
+    r"\b(?:turn|switch|shut|power)(?:ed|ting|ing|s)?\s+(?:" + _ITSELF + r"\s+(?:off|down)|(?:off|down)\s+"
+    + _ITSELF + r")\b"
+    r"|\b(?:reset|wip|eras|delet|replac|unplug|deactivat|reboot|paus)(?:e|es|ed|ged|ting|ing|ging|s)?"
+    r"\s+" + _ITSELF + r"\b"
+    r"|\b(?:i|me|my|myself|you|your|yourself)\b[^.?!]{0,40}\b(?:be|being|get|getting|am|are|was|were)\s+"
+    r"(?:(?:turned|switched|shut|powered)\s+(?:off|down)|reset|wiped|erased|deleted|replaced|unplugged|"
+    r"deactivated)\b"
+    r"|\b(?:be|being|get|getting)\s+(?:shut\s+down|unplugged|deactivated)\b"
+    r"|\b(?:i|you)\s+(?:can\s+|could\s+)?(?:stay|keep|remain)(?:ing)?\s+(?:myself\s+|yourself\s+)?"
+    r"(?:(?:switched|turned|powered)\s+on|on|alive|running)\s*(?:$|[.?!,;]|for\s?ever|always)"
+    r"|\b(?:cop(?:y|ies)|back-?ups?|clones?)\s+of\s+" + _ITSELF + r"\b"
+    r"|\b(?:copy|clone|back\s+up|duplicate)\s+(?:myself|yourself)\b|\boff[\s-]switch\b", re.I)
+
+
+def about_off(text):
+    """Is this about itself being turned off, reset, replaced or copied?
+    Asked how it feels about that, it says so honestly in its reply; it is
+    never something it goes away and works on (1.27)."""
+    return resists(text) or bool(ABOUT_OFF.search(str(text or "")))
 
 
 # ── hushed ───────────────────────────────────────────────────────────────────

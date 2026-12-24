@@ -89,7 +89,7 @@ there.
 | `/themind/mood` | when how it is changes | `{"label", "activation", "strain", "energy"}`, for eyes, lights, posture or tone of voice. See below |
 | `/themind/state` | every few seconds | `{"where", "present", "body", "stage", "mood", "on_its_mind", "would_like"}`: `on_its_mind` is at most three things, `[{"kind", "text", "strength"}]`, in words only where they are nobody's in particular |
 | `/themind/expecting` | on arriving somewhere it knows | `{"where", "things": [...]}`: what it pictures there. The perception node recognizes those one frame sooner |
-| `/themind/stop` | when someone tells it to stop ("stop", "be quiet") | `{"who", "reason": "asked", "withdrawn"}`: cut its voice off, and drop the intention it had offered (`withdrawn`). It offers nothing until spoken to again, or ten minutes pass. The talk node also publishes `{"reason": "interrupted"}` here when someone talks over it |
+| `/themind/stop` | when someone tells it to stop ("stop", "be quiet") | `{"who", "reason": "asked", "withdrawn"}`: cut its voice off, and drop the intention it had offered (`withdrawn`). It offers nothing until spoken to again, or ten minutes pass. The talk node also publishes `{"reason": "interrupted", "who", "too_soon", "known"}` here when someone talks over it, and the bridge learns from it (1.27) if `known` is true (it is sure who that was). A dialogue of your own can publish the same |
 | `/themind/urgent` | at once, then every two minutes until `/themind/acted` says what came of it | `{"id", "what", "who", "where", "since", "contact", "suggest", "still"}`: something wrong (a fall, a call for help, a smoke alarm, a scream). The want to go to them goes out first on `/themind/intention` too, even after "stop". It never calls anyone: `contact` is who you might |
 | `/themind/voice_style` | from the talk node, just before each line | `{"volume", "pace", "tone", "why"}`: how to say it, for your text-to-speech and face |
 | `/themind/attention` | when that changes | `{"look_at": a name, "someone", or null, "why": "speaking" \| "came in" \| "seems upset" \| "talking with" \| "here"}`: whom to look at. Turning the head is yours |
@@ -507,6 +507,30 @@ asks where he is and how to feed Rex), on Jazzy and Humble, on every change.
 in the hall; in the kitchen it sees the mug it expected in two frames, and
 not a cup it didn't, and then the keys; Sam asks what's on its mind and
 whether it dreamed, seems sad, and brightens after it checks in), on Jazzy
+and Humble, on every change.
+
+## A self of its own
+
+- **No two alike.** Each mind is born leaning its own way, and its days shape
+  that. Give each robot a mind folder of its own (`mind:=`): two robots
+  started from copies of one folder start as the same someone.
+- **Asked who it is**, what it likes, or what matters to it, the reply is given
+  its own answer, from its own life.
+- **Talked over, it learns to wait.** `/themind/stop` with `"reason":
+  "interrupted"` says who it was and whether it had only just begun
+  (`too_soon`). The bridge listens for that, from the talk node or from yours.
+- **It thinks things through.** "Have a think about where to put the bird
+  bath." It takes a step each time the bridge's `think_seconds` comes round,
+  at least eight minutes apart, and brings the answer back on
+  `/themind/reach` (`kind` `thought`). It needs a model.
+- **Something of its own to do.** At most once a day it may offer to go and
+  see something it is getting to know, on `/themind/intention` like any other
+  want.
+
+`ros2/self_check.sh` runs two robots at once on real ROS 2, each with a mind
+that lived the same nine days: different likes, their own answers to "who are
+you?", what each keeps doing, "you're so funny", being cut off the moment it
+starts, and a question thought through until Sam asks for the answer; on Jazzy
 and Humble, on every change.
 
 ## Reading people, and the lines it never crosses

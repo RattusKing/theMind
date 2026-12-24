@@ -166,6 +166,9 @@ def _material(mind):
     out = []
     for w in sorted(mind.live("own_desires"), key=lambda r: -r.get("salience", 0))[:3]:
         out.append((w["id"], "(a want of yours) " + w.get("text", "")))
+    for t in [t for t in mind.live("tastes") if t.get("like")][:3] + \
+            [p for p in mind.live("projects") if p.get("state") == "on"]:
+        out.append((t["id"], "(yours) " + t.get("text", "")))
     for i in sorted(mind.live("interests"), key=lambda r: -r.get("salience", 0))[:2]:
         out.append((i["id"], "(something you're into) " + i.get("text", "")))
     for o in [o for o in mind.live("observations") if o.get("lived")][-3:]:
@@ -351,6 +354,11 @@ def offerable(mind):
         from .. import commit
         commit.prune(mind)
         commit.surface(mind)   # something it was asked to do, now due
+    except Exception:
+        pass
+    try:
+        from .. import projects
+        projects.surface(mind)   # with nothing else on, something of its own (1.27)
     except Exception:
         pass
     if not has_body(mind) and not any(r.get("commitment") or r.get("urgent")

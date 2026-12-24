@@ -200,6 +200,7 @@ def sleep(mind, force_day=None):
     if not lived and not any(v for v in c.values()):
         st["sleep_checked"] = day.isoformat()   # a day it didn't live: nothing to sleep on
         mind.manifest.save()
+        _become(mind, day, _flat(c))   # but a day only talked through makes it someone too (1.27)
         return None
     strong, faded, moments = _sort(mind, day)
     review = review_of(c)
@@ -210,8 +211,7 @@ def sleep(mind, force_day=None):
                 with_.append(k)
     rec = make_record("dy", {"kind": "record", "ref": "day:%s" % day.isoformat()},
                       salience=0.6, date=day.isoformat(), text="I slept on %s." % _day_words(day),
-                      review=review, counts={k: (len(v) if isinstance(v, list) else v)
-                                             for k, v in c.items()},
+                      review=review, counts=_flat(c),
                       sorted={"strengthened": strong, "faded": faded}, moments=moments[:20],
                       with_people=with_[:12], own=True)
     if not mind.stores["days"].append(rec):
@@ -224,7 +224,26 @@ def sleep(mind, force_day=None):
         wander.drift(mind, "dream")   # sleeping on it, it dreams (1.26)
     except Exception:
         pass
+    _become(mind, day, rec["counts"])
     return rec
+
+
+def _flat(c):
+    return {k: (len(v) if isinstance(v, list) else v) for k, v in c.items()}
+
+
+def _become(mind, day, counts):
+    """What the day makes of it (1.27): what it keeps doing, what it could
+    have done, what it has come to like, what it takes up, how it leans.
+    Each on its own: one failing leaves the rest."""
+    from . import hindsight, nature, projects, tastes, values
+    for part in (lambda: values.notice(mind, day), lambda: hindsight.look_back(mind, day, counts),
+                 lambda: tastes.settle(mind), lambda: projects.tend(mind),
+                 lambda: nature.shape(mind, day, counts)):
+        try:
+            part()
+        except Exception:
+            continue
 
 
 def _day_words(day):

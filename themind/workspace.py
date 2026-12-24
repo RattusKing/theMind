@@ -36,14 +36,20 @@ HOLD = 0.08            # what already holds the moment holds on a little
 HOLD_MINUTES = 20.0
 WINDOW_MINUTES = 60.0
 CALLS_UP = 0.36        # how strongly a memory it called up competes
-ONE_EACH = ("moment", "memory", "want", "someone", "talking", "surprise", "house")
+ONE_EACH = ("moment", "memory", "want", "someone", "talking", "surprise", "house", "thinking",
+            "project")
 
 # How long until something is half as strong in its mind, in minutes.
 HALF = {"urgent": 60.0, "body": 30.0, "upset": 12.0, "touch": 4.0, "someone": 4.0,
         "talking": 2.0, "surprise": 25.0, "effect": 15.0, "due": 60.0, "house": 60.0,
-        "fear": 1e9, "want": 1e9, "wandering": 25.0, "moment": 8.0, "memory": 10.0}
+        "fear": 1e9, "want": 1e9, "wandering": 25.0, "moment": 8.0, "memory": 10.0,
+        "thinking": 45.0, "project": 15.0}
+# What its nature tips, a little (nature.py). Never what is urgent, what its body
+# feels, how someone is, or what it was asked to do: those weigh the same in every mind.
+LEANS = {"surprise": "curious", "moment": "curious", "project": "curious", "someone": "sociable",
+         "wandering": "thoughtful", "thinking": "thoughtful", "memory": "thoughtful"}
 # What the reply already has a place of its own for.
-ELSEWHERE = {"urgent", "upset", "body", "fear", "want", "talking", "due", "house"}
+ELSEWHERE = {"urgent", "upset", "body", "fear", "want", "talking", "due", "house", "thinking"}
 
 
 def _item(key, kind, text, gist, strength, t=None, scope=None, of=()):
@@ -59,6 +65,8 @@ def _own(rec):
 # ── what is competing for it ─────────────────────────────────────────────────
 def _moments(mind):
     from .feelings import DISTRESS
+    from .tastes import liked
+    fond = liked(mind)
     for x in reversed(mind.live("experiences")):
         t = x.get("last_t") or x.get("t")
         if age_days(x.get("t")) * 1440.0 > WINDOW_MINUTES:
@@ -78,8 +86,10 @@ def _moments(mind):
         elif kind in ("left", "arrived"):
             continue
         else:
+            catches = 0.08 if fond and (fond & {str(e).lower() for e in x.get("entities") or []}) \
+                else 0.0   # something it likes catches its eye (1.27)
             yield _item(x["id"], "moment", text, "something that just happened",
-                        0.55 * float(x.get("salience") or 0.4), t, w)
+                        0.55 * float(x.get("salience") or 0.4) + catches, t, w)
 
 
 def _candidates(mind):
@@ -146,6 +156,21 @@ def _candidates(mind):
                 yield _item(r["id"], "wandering", r.get("thought") or r["text"],
                             "somewhere my mind wandered", 0.34, r.get("t"), r.get("with"))
 
+    def thinking():
+        for r in mind.live("thoughts"):   # the question it is holding, and its last step (1.27)
+            if r.get("state") == "open" and r.get("steps"):
+                yield _item(r["id"], "thinking", "I'm thinking over \"%s\". %s" % (
+                    r["question"].rstrip("."), r["steps"][-1]["text"]),
+                    "something I'm thinking over", 0.44 if r.get("why") == "asked" else 0.36,
+                    r.get("last_t"), r.get("with"))
+
+    def project():
+        from .privacy import audience as may
+        for r in mind.live("projects"):
+            if r.get("new") and age_days(r.get("new_t")) * 1440.0 <= WINDOW_MINUTES:
+                yield _item(r["id"], "project", r["new"], "something of my own", 0.42,
+                            r["new_t"], may(mind, r), [r["got"][-1].get("ref")])
+
     def talking():
         data = mind.people.load()
         for key, e in [(None, data["primary"])] + list(data["others"].items()):
@@ -155,7 +180,7 @@ def _candidates(mind):
                             "I'm talking with someone", 0.6, e["last_t"], [key])
 
     for source in (urgent, body, lambda: _moments(mind), surprises, effects, due, house, fears,
-                   wants, wandering, talking):
+                   wants, wandering, thinking, project, talking):
         try:
             for item in source():
                 if item["text"]:
@@ -202,13 +227,16 @@ def look(mind, save=True):
     what) so what holds the moment holds on a little."""
     doc = _doc(mind)
     held = {h["key"]: h for h in doc.get("holds") or [] if isinstance(h, dict) and h.get("key")}
+    from . import nature
+    leans = nature.read(mind)
     items = list(_candidates(mind))
     memory = _called_up(mind, doc)
     if memory:
         items.append(memory)
     for i in items:
         fade = 0.5 ** (age_days(i["t"]) * 1440.0 / HALF[i["kind"]]) if i["t"] else 1.0
-        s = i["raw"] * fade
+        s = i["raw"] * fade * nature.lean(mind, LEANS[i["kind"]], nature=leans) \
+            if i["kind"] in LEANS else i["raw"] * fade
         h = held.get(i["key"])
         if h and age_days(h.get("since")) * 1440.0 <= HOLD_MINUTES:
             s += HOLD
@@ -241,7 +269,7 @@ def _keep(mind, doc, out, held):
     new = {"t": now_iso(), "holds": [{"key": i["key"], "kind": i["kind"], "since": i["since"]}
                                      for i in out], "brought": doc.get("brought")}
     if top and top["key"] != (old or {}).get("key") and top["kind"] in (
-            "surprise", "moment", "touch", "someone", "effect", "wandering"):
+            "surprise", "moment", "touch", "someone", "effect", "wandering", "thinking"):
         x = _reminded(mind, top)
         if x:
             new["brought"] = {"id": x["id"], "by": top["key"], "t": now_iso()}
@@ -300,12 +328,12 @@ def lines(mind, who=None, company=None, held=None, everything=False):
     return out
 
 
-def gists(mind):
+def gists(mind, but=()):
     """What has its attention, for the thinking it does on its own. Those
     parts read across everyone, so anything that is someone's goes in as its
     gist and not its words."""
     return [i["text"] if i["with"] is None else
-            i["gist"][0].upper() + i["gist"][1:] + "." for i in look(mind)]
+            i["gist"][0].upper() + i["gist"][1:] + "." for i in look(mind) if i["kind"] not in but]
 
 
 def bias(mind, query, who=None, company=None, held=None):
@@ -314,7 +342,8 @@ def bias(mind, query, who=None, company=None, held=None):
     from .cognition.wander import _PLAIN
     from .retrieval import _words
     for i in held if held is not None else look(mind):
-        if i["kind"] in ("surprise", "effect", "due", "house", "upset", "wandering") and \
+        if i["kind"] in ("surprise", "effect", "due", "house", "upset", "wandering",
+                         "thinking") and \
                 i["strength"] >= 0.4 and may_hear(i, who, company):
             words = sorted(_words(i["text"]) - _PLAIN - _words(query) -
                            {"pictured", "usually", "minutes", "later", "earlier", "hour", "hours",
@@ -335,19 +364,31 @@ def surprised(mind, minutes=1.5):
 # against its evidence (extraction, consolidation, a contested memory) are told
 # nothing: what is on its mind is no evidence of anything.
 HEARS = {"reflect", "desire", "inner_state", "intend", "interest", "growth", "apprehend",
-         "story", "reach"}
+         "story", "reach", "think"}
+LEANT = HEARS - {"apprehend", "story"} | {"wander", "self"}   # and these, how it leans (1.27)
 STANDING = {"fear", "want"}   # always there, and those parts already read them
 
 
 def tell(mind, purpose, user):
-    """The prompt of a thinking pass, with what has its attention right now."""
+    """The prompt of a thinking pass, with what has its attention right now,
+    and how this mind leans: the same material, thought about by someone else."""
+    if purpose in LEANT:
+        try:
+            from . import nature
+            way = nature.first_person(mind)
+            if way:
+                user += "\n\nHOW YOU LEAN (your temperament; let it colour what you make of " \
+                    "this, never the facts): " + way
+        except Exception:
+            pass
     if purpose not in HEARS:
         return user
     try:
-        held = look(mind)
-        if not any(i["kind"] not in STANDING for i in held):
+        held, but = look(mind), ("thinking",) if purpose == "think" else ()
+        if not any(i["kind"] not in STANDING and i["kind"] not in but for i in held):
             return user
         return user + "\n\nWHAT HAS YOUR ATTENTION RIGHT NOW (let it weigh in what you " \
-            "think about; it is no root of its own):\n" + "\n".join("- " + g for g in gists(mind))
+            "think about; it is no root of its own):\n" + \
+            "\n".join("- " + g for g in gists(mind, but))
     except Exception:
         return user

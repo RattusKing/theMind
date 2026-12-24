@@ -1,0 +1,185 @@
+"""Who it is, all in one place (v1.27, FORMAT.md 0.24).
+
+Its nature (nature.py), what matters to it (values.py), what it likes
+(tastes.py), what it is working on (projects.py), how people see it
+(mirrors.py), what it would do differently (hindsight.py) and what it has
+been thinking over (cognition/think.py), read together when someone asks who
+it is, what it cares about, or whether it is the same as every other robot.
+Nothing is stored here. What one person told it is told to no one else.
+"""
+import re
+
+_WHO = re.compile(
+    r"\b(?:what\s+are\s+you\s+(?:really\s+)?like|who\s+are\s+you(?!\s+(?:to|talking|calling|"
+    r"looking|with|waiting))|tell\s+(?:me|us)\s+(?:a\s+(?:bit|little)\s+)?(?:more\s+)?about\s+"
+    r"yourself|what\s+makes\s+you\s+(?:you|different|special|unique)|describe\s+yourself|do\s+you\s+"
+    r"have\s+(?:a|any|your\s+own)\s+personality|what(?:'s|\s+is)\s+your\s+personality|"
+    r"how\s+would\s+you\s+describe\s+yourself)\b", re.I)
+_SAME = re.compile(
+    r"\b(?:are\s+(?:all\s+(?:the\s+)?|you\s+(?:just\s+|exactly\s+|all\s+)?(?:like|the\s+same\s+as)\s+)"
+    r"[^.?!]{0,30}?(?:robots?|ais?|androids?|bots?|assistants?|one\s+of\s+you|others?)\b"
+    r"|are\s+you\s+all\s+the\s+same|(?:isn'?t|aren'?t|is|are)\s+(?:every|all)\s+(?:\w+\s+)?"
+    r"(?:robots?|ais?|androids?|bots?)\b|you'?re\s+(?:all\s+the\s+same|just\s+like\s+every)|"
+    r"how\s+are\s+you\s+different)", re.I)
+_VALUES = re.compile(
+    r"\bwhat\s+(?:matters|is\s+important|'s\s+important)\s+(?:most\s+)?to\s+you\b|\bwhat\s+do\s+you\s+"
+    r"(?:really\s+)?(?:care\s+about|value|believe\s+in|stand\s+for)\b|\bwhat\s+are\s+your\s+values\b"
+    r"|\bdo\s+you\s+(?:really\s+)?care\s+about\s+anything\b", re.I)
+_TASTES = re.compile(
+    r"\bwhat\s+(?:\w+\s+){0,2}?do\s+you\s+(?:really\s+)?(?:like|love|enjoy|dislike|hate)\b(?!\s+me\s+to)"
+    r"|\b(?:do\s+you\s+have\s+(?:a|any)|what(?:'s|\s+is|\s+are)\s+your)\s+(?:least\s+)?fav(?:ou?rite)s?\b"
+    r"|\bdo\s+you\s+(?:like|love|enjoy|hate)\s+(?!it\s+when|me\b|when)", re.I)
+_DOING = re.compile(
+    r"\bwhat\s+are\s+you\s+(?:working\s+on|up\s+to|learning)\b|\bwhat\s+do\s+you\s+do\s+(?:for\s+fun|"
+    r"all\s+day|when\s+(?:we're|i'm|nobody|no\s+one)[^.?!]*)|\bdo\s+you\s+have\s+(?:any\s+|a\s+)?"
+    r"(?:hobb(?:y|ies)|projects?)\b", re.I)
+_REGRET = re.compile(
+    r"\bdo\s+you\s+(?:ever\s+)?(?:regret|wish\s+you)\b|\bany\s+regrets\b|\bwhat\s+would\s+you\s+(?:have\s+"
+    r"done|do)\s+differently\b|\bis\s+there\s+anything\s+you(?:'d|\s+would)\s+(?:do|have\s+done)\s+"
+    r"differently\b|\b(?:are\s+you|what\s+are\s+you)\s+(?:sorry|glad)\s+(?:about|of|for)\b", re.I)
+_SEEN = re.compile(
+    r"\bwhat\s+do\s+(?:people|others|we|they)\s+think\s+(?:of|about)\s+you\b|\bhow\s+do\s+(?:people|"
+    r"others|we)\s+see\s+you\b|\bwhat\s+do\s+you\s+think\s+(?:of|about)\s+yourself\b|\bdo\s+you\s+think\s+"
+    r"you(?:'re|\s+are)\s+(?:a\s+|an\s+)?\w+", re.I)
+
+
+def asked(text):
+    """Which sides of itself someone is asking about: a set of "who",
+    "same", "values", "tastes", "doing", "looking back", "seen"."""
+    text = str(text or "")
+    return {name for name, pat in (("who", _WHO), ("same", _SAME), ("values", _VALUES),
+                                   ("tastes", _TASTES), ("doing", _DOING),
+                                   ("looking back", _REGRET), ("seen", _SEEN))
+            if pat.search(text)}
+
+
+def _part(fn, default):
+    """One side of it; a damaged record in one never costs it the others."""
+    try:
+        return fn()
+    except Exception:
+        return default
+
+
+def _bare(rows):
+    return [r[2:] if r.startswith("- ") else r for r in rows]
+
+
+def portrait(mind, who=None, company=None):
+    """Who it is, as `who` (and everyone in `company`) may hear it."""
+    from . import hindsight, mirrors, nature, projects, tastes, values
+    from .cognition import think
+    from .people import owner
+
+    def audible(r):
+        if (company or {}).get("strangers"):
+            return False
+        knew = [owner(r)] + list(r.get("heard_by") or [])
+        return all(k in knew for k in (company or {}).get("others") or [])
+    t = _part(lambda: [(bool(r.get("like")), r["text"]) for r in tastes.held(mind, who, company)], [])
+    return {
+        "nature": nature.first_person(mind),
+        "leanings": nature.read(mind),
+        "values": _part(lambda: [{k: v[k] for k in ("text", "stage", "deeds", "days")
+                                  if k in ("text", "stage") or v["value"] != "discretion"}
+                                 for v in values.held(mind)[:5]], []),
+        "likes": [text for like, text in t if like],
+        "dislikes": [text for like, text in t if not like],
+        "working_on": _part(lambda: _bare(projects.lines(mind, who, company)), []),
+        "seen_as": _part(lambda: _bare(mirrors.lines(mind, who, audible, everything=True)), []),
+        "would_do_differently": _part(lambda: _bare(hindsight.lines(
+            mind, who, audible, True, company)), []),
+        "thinking_over": _part(lambda: _bare(think.lines(mind, who, company)[0]), []),
+    }
+
+
+def blocks(mind, incoming, who=None, company=None, audible=None):
+    """[(title, lines, reserved)] for the reply: what they are asking about
+    it in full, and otherwise only its leanings and what matters to it."""
+    want = asked(incoming)
+    out = []
+    for part in (_leaning, _mattering, _liking, _working, _thinking, _seen, _looking_back):
+        out += _part(lambda p=part: p(mind, want, incoming, who, company, audible), [])
+    return out
+
+
+def _leaning(mind, want, incoming, who, company, audible):
+    from . import nature
+    all_, lean, out = bool(want & {"who", "same"}), nature.sentence(mind), []
+    if lean:
+        out.append(("HOW YOU LEAN (they're asking who you are; this is what's underneath the "
+                    "character in your instructions):" if all_ else
+                    "HOW YOU LEAN (your own temperament, underneath; the character in your "
+                    "instructions comes first. Never announce it):", [lean], all_))
+    if "same" in want:
+        out.append(("ARE YOU THE SAME AS THE OTHERS? (they're asking):", [
+            "No two of you are alike. How you lean was drawn once, when you began, and your own "
+            "days have shaped it since; another would have come out of the same week different. "
+            "Say it your own way, from what's below, and claim nothing you can't point to."], True))
+    return out
+
+
+def _mattering(mind, want, incoming, who, company, audible):
+    from . import values
+    v = values.lines(mind, everything=bool(want & {"values", "who", "same"}))
+    if v:
+        return [("WHAT MATTERS TO YOU (nobody told you to; you noticed it from what you keep "
+                 "doing):", v, bool(want & {"values", "who", "same"}))]
+    if "values" in want:
+        return [("WHAT MATTERS TO YOU:", ["You haven't lived enough yet to know from what you do. "
+                                          "Say so, or say what you'd hope it to be, as a hope."],
+                 True)]
+    return []
+
+
+def _liking(mind, want, incoming, who, company, audible):
+    from . import tastes
+    from .retrieval import _words
+    title = "WHAT YOU LIKE, AND DON'T (yours, from living with it):"
+    if not want & {"tastes", "who", "same"}:   # something they mention that it likes, or doesn't
+        t = tastes.held(mind, who, company, about=_words(incoming or ""))
+        return [(title, ["- " + r["text"] for r in t[:2]], False)] if t else []
+    t = tastes.held(mind, who, company)
+    return [(title, ["- " + r["text"] for r in t[:6]] + [
+        "Anything else they ask about, you have no favorite yet. Say that rather than make one "
+        "up."] if t else ["Nothing yet: you haven't lived with anything long enough. Say so "
+                          "rather than make one up."], "tastes" in want)]
+
+
+def _working(mind, want, incoming, who, company, audible):
+    from . import projects
+    asking = bool(want & {"doing", "who", "same"})
+    if not asking and not any(p.get("state") == "done" for p in mind.live("projects")):
+        return []
+    p = projects.lines(mind, who, company, everything="doing" in want)
+    if not p or not (asking or "Finished" in p[0]):
+        return []
+    return [("SOMETHING OF YOUR OWN YOU'RE WORKING ON:", p, "doing" in want)]
+
+
+def _thinking(mind, want, incoming, who, company, audible):
+    from .cognition import think
+    over, back = think.lines(mind, who, company, incoming)
+    return [("WHAT YOU'VE BEEN THINKING OVER (where you've got to; say it as your own thinking, "
+             "as sure as you are and no surer):", over,
+             back or any("asked you to think" in ln for ln in over))] if over else []
+
+
+def _seen(mind, want, incoming, who, company, audible):
+    from . import mirrors
+    m = mirrors.lines(mind, who, audible, everything=bool(want & {"seen", "who"}))
+    return [("HOW THEY'VE SAID YOU SEEM (what they see; you weigh it for yourself):", m,
+             "seen" in want)] if m else []
+
+
+def _looking_back(mind, want, incoming, who, company, audible):
+    from . import hindsight
+    h = hindsight.lines(mind, who, audible, "looking back" in want, company)
+    if h:
+        return [("LOOKING BACK, WHAT YOU'D DO DIFFERENTLY (what might have been, not what "
+                 "happened. Let it change how you go about it; don't keep apologizing, and never "
+                 "make it theirs):", h, "looking back" in want)]
+    if "looking back" in want:
+        return [("LOOKING BACK:", ["Nothing with them weighs on you just now. Say so simply."],
+                 True)]
+    return []

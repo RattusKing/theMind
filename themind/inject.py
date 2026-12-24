@@ -372,6 +372,13 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
             title = "YOUR CONSIDERED POSITION ON YOUR OWN EXPERIENCE:"
         blocks.append((_block(title, lines), True))
 
+    try:
+        from . import character   # how it leans, what matters to it, what it likes (1.27)
+        for title, lines_, keep in character.blocks(mind, incoming_text, who, company, audible):
+            blocks.append((_block(title, lines_), keep))
+    except Exception:
+        pass
+
     if who is None:
         # How far it has grown with them, earned from the life itself. It sets
         # latitude, never character: the persona is still the host's.

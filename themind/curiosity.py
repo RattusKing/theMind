@@ -80,7 +80,9 @@ def ask(mind, present_keys, strangers=False, messages=None):
     if not household.lives_here(mind, key) or household.is_child(mind, key):
         return None
     last = mind.people.entry(key).get("asked_t")
-    if last and age_days(last) < GAP_DAYS:
+    from .nature import read
+    slower = max(0.0, 0.5 - read(mind)["curious"]) * 4.0   # the less curious ask less often
+    if last and age_days(last) < GAP_DAYS + slower:
         return None
     found = gaps(mind, key)
     if not found:

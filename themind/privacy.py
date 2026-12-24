@@ -24,7 +24,7 @@ from .envelope import now, now_iso, norm_key
 # Every store where something learned about a person can live.
 PERSON_STORES = ("facts", "person_model", "aches", "desires", "expectations", "tensions",
                  "self_memory", "reachouts", "commitments", "lessons", "procedures", "goals",
-                 "messages", "effects")
+                 "messages", "effects", "hindsight", "mirrors", "thoughts")
 OFF_HOURS = 2.0
 
 _FORGET_LAST = re.compile(
@@ -175,6 +175,10 @@ def forget_about(mind, topic, who=None):
     for r in _everything(mind, "dreams"):        # what it dreamed of it, and what of it
         if key in (r.get("with") or []) and (matches(r) or matches({"text": r.get("thought")})):
             ids.add(r["id"])
+    for r in _everything(mind, "thoughts"):      # what it thought over with them (1.27)
+        if key in (r.get("with") or []) and (matches(r) or matches({"text": " ".join(
+                [str(r.get("answer") or "")] + [s.get("text", "") for s in r.get("steps") or []])})):
+            ids.add(r["id"])
     for r in _everything(mind, "imaginings"):    # wasn't as it pictured (1.26)
         if any(key in (s.get("with") or []) and matches(s) for s in r.get("surprises") or []):
             ids.add(r["id"])
@@ -244,6 +248,11 @@ def purge(mind, ids):
                 pass
     _unlink(mind, ids, gone)
     try:
+        from . import projects
+        projects.unlink(mind, ids)   # nor counted in what it is working on (1.27)
+    except Exception:
+        pass
+    try:
         mind._last_said.clear()   # nor what it last said about it (1.26)
     except Exception:
         pass
@@ -295,6 +304,11 @@ def handle(mind, req, who=None):
     if kind == "on":
         set_off_record(mind, False)
         return {"privacy": "on"}
+    try:
+        from . import values
+        values.deed(mind, "discretion")   # kept to itself, as asked (that, not what) (1.27)
+    except Exception:
+        pass
     if kind == "off":
         set_off_record(mind, True)
         return {"privacy": "off"}
@@ -335,7 +349,7 @@ def _found(mind, ids):
     return out
 
 
-def audience(mind, rec, _seen=None):
+def audience(mind, rec, _seen=None, _held=None):
     """Who may hear a want or a fear of its own: None (anyone), or the
     people entitled to everything it grew out of. Its wants are its own and
     shared, but one that grew out of what Sam told it carries Sam's words,
@@ -346,12 +360,12 @@ def audience(mind, rec, _seen=None):
     out = None
     roots = [r for r in rec.get("roots") or [] if r not in seen]
     seen.update(roots)
-    held = _found(mind, roots)
+    held = _held if _held is not None else _found(mind, roots)
     for rid in roots:
         name, r = held.get(rid) or (None, None)
         if r is None:
             w = [None]          # it can't tell whose this was: the primary's, never a guess
-        elif name in ("experiences", "dreams"):
+        elif name in ("experiences", "dreams", "thoughts"):
             w = r.get("with") or None
         elif name in PERSON_STORES and not r.get("own"):
             w = [owner(r)]
@@ -363,9 +377,16 @@ def audience(mind, rec, _seen=None):
     return out
 
 
-def may_hear(mind, rec, who, company=None):
+def may_hear_each(mind, recs, who, company=None):
+    """Those of `recs` that `who`, with everyone else there, may hear: the
+    folder read once for all of them."""
+    held = _found(mind, {i for r in recs for i in r.get("roots") or []}) if recs else {}
+    return [r for r in recs if may_hear(mind, r, who, company, held)]
+
+
+def may_hear(mind, rec, who, company=None, held=None):
     """May `who`, with everyone else who is there, hear this thought of its own?"""
-    w = audience(mind, rec)
+    w = audience(mind, rec, _held=held)
     if w is None:
         return True
     return (who or None) in w and not (company or {}).get("strangers") and \

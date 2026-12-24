@@ -281,9 +281,13 @@ def _record(mind, text, quote, kind, where, present, source, intensity, entities
         except Exception:
             pass
     # As it happens, not looking back (`at`): was it as pictured? did it do that? (1.26)
-    for faculty in ("imagine", "effect") if age_days(rec.get("t")) * 1440.0 < 5.0 else ():
+    for faculty in ("imagine", "effect", "project") if age_days(rec.get("t")) * 1440.0 < 5.0 \
+            else ():
         try:
-            if faculty == "imagine":
+            if faculty == "project":
+                from . import projects
+                projects.lived(mind, rec)   # one more for what it's working on? (1.27)
+            elif faculty == "imagine":
                 from . import imagine
                 imagine.lived(mind, rec, moved=bool(place) and (was or {}).get("key") != place)
             else:

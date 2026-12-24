@@ -154,6 +154,9 @@ def sentences(pieces, min_chars=12):
         yield buf.strip()
 
 
+TOO_SOON = 2.5   # seconds: cut off this soon after it began, it began too soon
+
+
 class Turns:
     """When to talk, and when not to: the timing a person has without
     thinking about it.
@@ -185,6 +188,7 @@ class Turns:
         self.until = None        # when what it is saying should be finished
         self.spoke_to = None     # (who, t): whom it last answered or spoke to first
         self.since = None        # someone has been talking since t (voice activity)
+        self.too_soon = False    # the last time it was cut off, it had only just started
         self.acked = None
         self._acks = 0
 
@@ -204,8 +208,11 @@ class Turns:
         return self.until is not None and float(t) < self.until
 
     def interrupt(self, t):
-        """Someone spoke while it was talking: True if it should stop now."""
+        """Someone spoke while it was talking: True if it should stop now.
+        `too_soon` then says whether it had only just started, so they can't
+        have finished."""
         if self.is_speaking(t):
+            self.too_soon = bool(self.spoke_to) and float(t) - self.spoke_to[1] <= TOO_SOON
             self.until = None
             return True
         return False

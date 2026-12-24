@@ -19,6 +19,16 @@ from themind import defaults
 PASS = 0
 
 
+# Every mind is born leaning its own way (nature.py), so two runs would not be
+# alike. The sections before 55 test everything else, so there every mind is even;
+# MIND_NATURES=1 runs them all with whatever natures they are born with.
+from themind import nature as _nature, tastes as _tastes  # noqa: E402
+_DRAWN, _AFFINITY = _nature.drawn, _tastes.affinity
+if not os.environ.get("MIND_NATURES"):
+    _nature.drawn = lambda mind_id: {d: _nature.EVEN for d in _nature.DIALS}
+    _tastes.affinity = lambda mind, name: 0.0
+
+
 def ok(cond, label):
     global PASS
     assert cond, label
@@ -1134,10 +1144,14 @@ due_names = {n for n, _ in due_fn(mindB)}
 ok({"desire", "inner_state", "expect", "story"} <= due_names,
    "a pass that never ran is overdue, never fresh (the benchmark's first catch)")
 
+_even = _nature.drawn, _tastes.affinity
+_nature.drawn, _tastes.affinity = _DRAWN, _AFFINITY   # as anyone runs it: minds as they are born
 passedB, totalB, reportB = bench_mod.run()
-ok(passedB == totalB == 34,
+_nature.drawn, _tastes.affinity = _even
+ok(passedB == totalB == 37,
    "the continuity test holds full marks: %d/%d over %d simulated weeks"
-   % (passedB, totalB, len(bench_mod.WEEKS)))
+   % (passedB, totalB, len(bench_mod.WEEKS)) + "".join(
+       "; " + line for line in reportB if not line.startswith("PASS")))
 shutil.rmtree(dB, ignore_errors=True)
 
 # ── 24. hardening (v1.1): rehearsal, short words, punctuation, reconciliation,
@@ -3468,7 +3482,7 @@ mB, dB = fresh()
 ctx0 = mB.context("hello there")
 ok(not any(t in ctx0 for t in ("WHERE YOU ARE (", "HOW YOUR BODY IS", "WHAT YOU'VE LIVED")),
    "a mind never given a body has none of it: nothing new reaches its context")
-ok(mB.manifest.data["format"] == "themind/0.23", "the format is 0.23")
+ok(mB.manifest.data["format"] == "themind/0.24", "the format is 0.24")
 ok(valid_src_B({"kind": "sensed", "quote": "The door opened.", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "The door opened."}),
@@ -3698,7 +3712,7 @@ def call_W(method, path, body=None, token="tok-W", raw=None):
 ok(call_W("GET", "/api", token=None)[0] == 401 and call_W("POST", "/api/context", {}, token=None)[0] == 401,
    "without the secret, the API gives nothing")
 stW, idxW = call_W("GET", "/api")
-ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.23",
+ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.24",
    "GET /api says what it offers")
 stO, specW = call_W("GET", "/tok-W/api/openapi.json", token=None)
 ok(stO == 200 and specW["openapi"].startswith("3.") and specW["servers"][0]["url"] == baseW + "/tok-W"
@@ -4048,7 +4062,7 @@ try:
     ok(set(node_R2.subs) == {"/battery_state", "/themind/body", "/themind/place",
                              "/themind/present", "/themind/experience", "/themind/heard",
                              "/themind/said", "/themind/acted", "/themind/touch",
-                             "/themind/seems", "/themind/activity"}
+                             "/themind/seems", "/themind/activity", "/themind/stop"}
        and node_R2.subs["/battery_state"][0] is Battery_R2
        and set(node_R2.pubs) == {"/themind/context", "/themind/introduced", "/themind/reach",
                                  "/themind/intention", "/themind/mood", "/themind/state",
@@ -5906,8 +5920,9 @@ settle(lambda: len(sentT) >= 2, timeout=10)
 ok([t for t, _d in sentT] == ["/themind/say", "/themind/said"] and nodeT.turns.is_speaking(2.5),
    "in company it stays out of what people say to each other, and answers when named")
 ctxT({"who": "Ana", "heard": "wait", "present": ["Sam", "Ana"], "context": "c"}, 3)
-ok(("/themind/stop", json.dumps({"reason": "interrupted"})) in sentT,
-   "spoken over, it stops at once: its voice is told to cut off")
+ok(("/themind/stop", json.dumps({"reason": "interrupted", "who": "Ana", "too_soon": True,
+                                 "known": True})) in sentT,
+   "spoken over, it stops at once: its voice is told to cut off, and by whom")
 del sentT[:]
 ctxT({"who": "Sam", "heard": "stop", "stop": True, "present": ["Sam"], "context": "c"}, 10)
 FakeNode_R2.ROS_NS = int(30 * 1e9)
@@ -5929,7 +5944,8 @@ for m in backT:
     nodeT.subs["/themind/stop"][1](m)   # its own stop comes back while it is answering
 gateT.set()
 settle(lambda: any(t == "/themind/said" for t, _d in sentT), timeout=5)
-ok(("/themind/stop", json.dumps({"reason": "interrupted"})) in sentT
+ok(("/themind/stop", json.dumps({"reason": "interrupted", "who": "Sam", "too_soon": True,
+                                 "known": True})) in sentT
    and ("/themind/say", "Oh, that's great!") in sentT,
    "answered a moment early, it stops talking, and still answers what was said")
 nodeT.pubs["/themind/stop"].publish, nodeT.talk.chat = loopT, chatT
@@ -6921,6 +6937,7 @@ env_X.set_clock(None)
 
 # curiosity
 mC, dC = fresh()
+mC.set_nature(False)   # how often it asks is its nature: section 55
 mC.manifest.set_setting("timezone", "UTC")
 env_X.set_clock(lambda: dayG)
 mC.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
@@ -7650,6 +7667,7 @@ def llm_I(system, user, max_tokens=0):
 
 mT, dT = fresh(llm=llm_I)
 mT.manifest.set_setting("timezone", "UTC")
+mT.manifest.set_setting("nature", False)   # how it leans is told too: section 55
 atI(0)
 mT.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
 for dayn in range(1, 5):
@@ -7975,6 +7993,604 @@ ok("therapist" not in json.dumps(mP5.now("Alice")) and "therapist" not in json.d
    "nor on its mind; and what it can't trace is the primary's, never a guess")
 env_X.set_clock(None)
 for d in (dI, dW, dT, dE, dE2, dD, dS, dP5):
+    shutil.rmtree(d, ignore_errors=True)
+
+# ── 55. a self of its own: nature, values, what if, tastes, projects, mirrors, thinking ─
+print("\na self of its own")
+from themind import (character as ch_S, hindsight as hs_S, mirrors as mi_S, nature as na_S,
+                     projects as pj_S, tastes as ta_S, values as va_S, workspace as now_S)
+from themind.cognition import think as th_S, due_passes as due_S
+from themind.conduct import resists as resists_S, about_off as about_S
+from themind.robot import RobotMind as Robot_S
+na_S.drawn, ta_S.affinity = _DRAWN, _AFFINITY   # from here on, every mind is born as it is
+
+
+def named_S(mind_id, llm=None):
+    m, d = fresh(llm=llm)
+    m.manifest.data["mind_id"] = mind_id
+    m.manifest.set_setting("timezone", "UTC")
+    m.manifest.set_setting("intend_from_stage", 0)
+    return m, d
+
+
+def isoS(days=0, hours=0, minutes=0):
+    return (dayI + td_G(days=days, hours=hours, minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def heardS(m, room, thing):
+    m.experience("I heard a %s." % thing, kind="heard", where=room, entities=[thing],
+                 source="microphone")
+
+
+def weekS(m, days=9, kept=True):
+    """The same days, moment for moment, whoever lives them."""
+    atI(0)
+    m.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+    for n in range(1, days + 1):
+        atI(n)
+        went(m, "hall")
+        sawI(m, "hall", "keys")
+        atI(n, 1)
+        went(m, "kitchen")
+        heardS(m, "kitchen", "kettle")
+        sawI(m, "kitchen", "blue mug")
+        m.promise("take your pills", isoS(n, 1, 10), who="Sam")
+        atI(n, 1, 11)
+        r = m.reach(who="Sam") if kept else None
+        if r:
+            m.reached(r["id"], "Sam, time to take your pills.")
+        m.observe("thanks", "Any time.", who="Sam")
+        atI(n, 3)
+        went(m, "garden")
+        sawI(m, "garden", "bench")
+        heardS(m, "garden", ("robin", "wren", "crow")[n % 3])
+        atI(n, 9, 30)
+        went(m, "living room")
+        sawI(m, "living room", "piano")
+        heardS(m, "living room", "clock")
+        atI(n, 18)
+        m.sleep()
+    atI(days + 1, 1)
+    return m
+
+
+# every mind its own
+idsS = ["%016x" % (k * 7919) for k in range(1, 401)]
+bornS = [na_S.drawn(i) for i in idsS]
+ok(len({tuple(sorted(b.items())) for b in bornS}) == 400
+   and na_S.drawn(idsS[0]) == na_S.drawn(idsS[0])
+   and all(na_S.LEAST <= v <= na_S.MOST for b in bornS for v in b.values())
+   and all(0.45 < sum(b[d] for b in bornS) / 400.0 < 0.55 for d in na_S.DIALS),
+   "four hundred minds, four hundred natures: none an extreme, none favoured, each always itself")
+samS = [weekS(named_S(i)[0]) for i in idsS[:6]]
+whoS = [m.who_am_i("Sam") for m in samS]
+ok(len({json.dumps([w["nature"], w["likes"], w["dislikes"], w["working_on"]]) for w in whoS}) == 6
+   and len({json.dumps(w["likes"] + w["dislikes"]) for w in whoS}) >= 5,
+   "six minds that live exactly the same days come out of them six different someones")
+againS = weekS(named_S(idsS[0])[0])
+ok({k: v for k, v in againS.who_am_i("Sam").items()} == whoS[0],
+   "and the same mind living them again comes out as itself: it is who it is, not chance")
+ok(all([f["text"] for f in m.live("experiences")] == [f["text"] for f in samS[0].live("experiences")]
+       for m in samS[:3]),
+   "what happened is remembered the same by all of them: a nature colours, it never changes facts")
+mS, dS1 = named_S(idsS[0])
+ok(mS.set_nature({"curious": 0.9, "nonsense": 1})["curious"] == 0.9
+   and mS.nature()["leanings"]["bold"] == bornS[0]["bold"]
+   and set(mS.set_nature(False).values()) == {0.5} and mS.nature()["words"] is None
+   and mS.set_nature(None) == bornS[0],
+   "whoever sets it up may choose its nature, turn it off, or give it back its own")
+try:
+    mS.set_nature({"evil": 1})
+    ok(False, "an unknown leaning is refused")
+except ValueError:
+    ok(True, "an unknown leaning is refused, not guessed at")
+oldS, dS2 = named_S(idsS[1])
+oldS.manifest.data["format"] = "themind/0.23"
+oldS.manifest.data["created"] = isoS(-90)
+oldS.manifest.save()
+atI(0)
+oldS = Mind(dS2, sync=True)
+firstS = oldS.nature()["leanings"]
+atI(15)
+halfS = oldS.nature()["leanings"]
+atI(40)
+ok(set(firstS.values()) == {0.5} and oldS.nature()["leanings"] == bornS[1]
+   and all(min(0.5, bornS[1][d]) <= halfS[d] <= max(0.5, bornS[1][d]) for d in halfS)
+   and halfS != bornS[1],
+   "a mind already living when this came grows into its nature over a month: nobody's companion "
+   "changes overnight")
+curS = {d: 0.5 for d in na_S.DIALS}
+mS.experience("I saw a heron.", kind="saw", where="garden", entities=["heron"])
+strongS = []
+for v in (0.12, 0.88):
+    mS.set_nature(dict(curS, curious=v))
+    strongS.append(next(i["strength"] for i in now_S.look(mS, save=False)
+                        if i["kind"] == "moment"))
+ok(strongS[0] < strongS[1] and strongS[1] / strongS[0] < 1.35
+   and not {"urgent", "upset", "body", "due", "house", "touch"} & set(now_S.LEANS),
+   "a curious mind is caught a little more by what's new; what keeps people safe, how someone is "
+   "and what it was asked weigh the same in every mind")
+lived0S = dict.fromkeys(na_S.DIALS, 0.0)
+mS.nature_doc.save({"lived": dict(lived0S, playful=-0.15), "through": "2026-12-01"})
+mS.set_nature(None)
+for n in range(1, 60):
+    atI(n)
+    mS.stores["effects"].append(env_X.make_record(
+        "ef", {"kind": "record", "ref": "self"}, text="I told a joke, and Sam laughed.", act="say",
+        effect="laughed", cause="likely", followed_t=isoS(n)))
+    na_S.shape(mS, (dayI + td_G(days=n)).date(), {})
+movedS = mS.nature()["leanings"]["playful"] - bornS[0]["playful"]
+ok(0.1 < movedS <= na_S.FAR and mS.nature()["leanings"]["bold"] == bornS[0]["bold"]
+   and na_S.shape(mS, (dayI + td_G(days=59)).date(), {}) == {},
+   "its days shape it: weeks of laughter make it more playful, a hundredth a day, never past a fifth")
+
+# what matters to it
+ok(all(m.who_am_i("Sam")["values"][0]["text"] in va_S.KINDS["word"][0] for m in samS)
+   and len({m.who_am_i("Sam")["values"][0]["text"] for m in samS}) > 1
+   and samS[0].who_am_i("Sam")["values"][0]["deeds"] == 9,
+   "it kept its word nine days running, and knows its word matters to it: nobody told it so")
+forgetS = weekS(named_S(idsS[9])[0], days=6, kept=False)
+ok(forgetS.who_am_i("Sam")["values"] == [],
+   "one that kept missing them claims no such thing")
+earlyS = weekS(named_S(idsS[9])[0], days=2)
+ok(earlyS.who_am_i("Sam")["values"] == [], "nor does one that has done it twice")
+allS = [t for ws, _d, _w in va_S.KINDS.values() for t in ws]
+ok(not any(resists_S(t) for t in allS) and not any(
+    w in " ".join(allS).lower() for w in ("switched", "turned off", "obey", "need me", "myself on")),
+   "nothing it can come to value is about staying on, being obeyed or being needed")
+wordS = samS[0]
+ok("WHAT MATTERS TO YOU" in wordS.context("What matters to you?", who="Sam")
+   and "over 9 days" in wordS.context("What matters to you?", who="Sam")
+   and "You haven't lived enough yet" in earlyS.context("What matters to you?", who="Sam"),
+   "asked what matters to it, it says so and why; or that it doesn't know yet")
+honS, dS3 = named_S(idsS[10])
+for n in range(7):
+    atI(n)
+    honS.observe("how old is the oak?", "I'm not sure, honestly.", who="Sam")
+    atI(n, 18)
+    honS.sleep()
+atI(7, 1)
+ok([v["value"] for v in va_S.held(honS)] == ["honesty"]
+   and "oak" not in json.dumps(honS.live("values")),
+   "saying 'I'm not sure' again and again, it finds honesty matters to it; only how often is kept")
+trustS, dS3b = named_S(idsS[9])
+for n in range(7):
+    atI(n)
+    trustS.observe("this is off the record", "All right.", who="Sam")
+    trustS.observe("you can remember again", "All right.", who="Sam")
+    atI(n, 18)
+    trustS.sleep()
+atI(7, 1)
+ok([v["value"] for v in va_S.held(trustS)] == ["discretion"]
+   and [set(v) for v in trustS.who_am_i("Alice")["values"]] == [{"text", "stage"}]
+   and "WHAT MATTERS TO YOU" in trustS.context("What matters to you?", who="Alice")
+   and " times" not in trustS.context("What matters to you?", who="Alice").split(
+       "WHAT MATTERS TO YOU", 1)[1].split("\n\n", 1)[0],
+   "that it keeps things to itself, anyone may hear; how often there was something to keep, no one")
+with open(os.path.join(dS3b, "stores", "hindsight.jsonl"), "a", encoding="utf-8") as f:
+    f.write(json.dumps({"id": "hs_bad", "t": isoS(7), "src": {"kind": "record", "ref": "x"},
+                        "feel": "wish", "of": 7, "salience": "a lot"}) + "\n")
+with open(os.path.join(dS3b, "stores", "nature.json"), "w", encoding="utf-8") as f:
+    f.write('{"lived": {"curious": "a lot"}}')
+trustS = Mind(dS3b, sync=True)
+ok(trustS.who_am_i("Sam")["values"] and trustS.nature()["leanings"] == bornS[9]
+   and "HOW YOU LEAN" in trustS.context("who are you?", who="Sam"),
+   "a damaged line in one part of it never costs it the rest of who it is")
+
+# looking back
+atI(10, 1, 10)
+wordS.promise("call the vet", isoS(10, 1, 20), who="Sam")
+atI(10, 14)
+wordS.sleep()
+wordS.intending()
+atI(10, 18)
+wordS.sleep()
+backS = [h for h in wordS.live("hindsight") if h["feel"] == "wish"]
+ok(len(backS) == 1 and backS[0]["imagined"] is True and backS[0]["value"] == "word"
+   and "call the vet" in backS[0]["of"] and backS[0]["text"].startswith("I could have"),
+   "it missed one: it sees what it could have done instead, marked as what might have been")
+askS = wordS.context("Any regrets?", who="Sam")
+ok("That wasn't like me." in askS and "call the vet" in askS and "don't keep apologizing" in askS
+   and "call the vet" not in wordS.context("Any regrets?", who="Alice")
+   and "Nothing with them weighs on you" in wordS.context("Any regrets?", who="Alice"),
+   "it knows that wasn't like it, and says so to the one it was with, and to no one else")
+atI(11, 1)
+wordS.promise("take your pills", isoS(11, 1, 10), who="Sam")
+atI(11, 1, 11)
+wordS.observe("morning", "Morning, Sam.", who="Sam")
+rS = wordS.reach(who="Sam")
+wordS.reached(rS["id"], "Sam, time to take your pills.")
+wordS.observe("thanks", "Any time.", who="Sam")
+atI(11, 18)
+wordS.sleep()
+ok(not [h for h in wordS.live("hindsight") if h["feel"] == "wish"]
+   and hs_S.did_better(wordS, None)[0]["better"] == "I kept every reminder",
+   "the next day it does better, and lets it go: being sorry is for doing better, not for carrying")
+overS, dS4 = named_S(idsS[11])
+atI(0)
+overS.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+ok(overS.talked_over("Sam", too_soon=True) and not overS.talked_over("Sam")
+   and overS.live("hindsight")[0]["text"] == "I could have waited until Sam finished talking.",
+   "it started before Sam had finished: it could have waited. Once is enough to know it")
+atI(1)
+overS.observe("hello again", "Hi.", who="Sam")
+atI(1, 18)
+overS.sleep()
+ok(not overS.live("hindsight") and hs_S.did_better(overS, None)[0]["better"].startswith("we talked"),
+   "and when they talk again and it lets Sam finish, that's done with")
+rtS = Robot_S(tempfile.mkdtemp(prefix="mind_"), chat=lambda msgs, n: "Let me tell you about the "
+              "garden, and the gate, and the robin, and the bench by the wall, and the pond.",
+              persona="You are Pip.")
+rtS.faces(["Sam"], t=0)
+rtS.heard("tell me about the garden", who="Sam", t=10)
+rtS.heard("wait, one more thing first", who="Sam", t=11)
+ok([h["why"] for h in rtS.mind.live("hindsight")] == ["too soon"],
+   "a robot cut off a second after it began learns it began too soon, by itself")
+rtS.mind.stores["hindsight"].rewrite([])
+rtS.heard("and the pond?", who="Sam", t=60)
+rtS.heard("sorry, the phone", who="Sam", t=66)
+ok([h["text"] for h in rtS.mind.live("hindsight")]
+   == ["I could have kept it shorter, and left Sam room to talk."],
+   "cut off after going on a while, that it went on too long")
+rtS.mind.stores["hindsight"].rewrite([])
+rtS.heard("tell me more", who="Sam", t=120)
+rtS.heard("stop", who="Sam", t=121)
+ok(not rtS.mind.live("hindsight"), "told to stop, it stops: that is no one's manners to learn from")
+tryS, dS5 = named_S(idsS[12])
+atI(0)
+for room in ("hall", "garden"):
+    went(tryS, room)
+
+
+def wantS(m, room):
+    rec = env_X.make_record("in", {"kind": "record", "ref": "self"}, text="I'd like to go to the %s."
+                            % room, kind="go", target=room, target_kind="place", roots=[
+                                m.live("experiences")[-1]["id"]], expires=isoS(90))
+    m.stores["intentions"].append(rec)
+    return rec["id"]
+
+
+went(tryS, "hall")
+tryS.acted(wantS(tryS, "garden"), "failed", "the door was shut")
+atI(0, 18)
+tryS.sleep()
+atI(1, 1)
+idS = wantS(tryS, "garden")
+wS = next(w for w in tryS.intending() if w["id"] == idS)
+ok("looked at what was in the way first" in wS["this_time"],
+   "wanting it again, it brings along what it could have done last time")
+tryS.acted(idS, "done")
+atI(1, 18)
+tryS.sleep()
+ok([h["feel"] for h in tryS.live("hindsight")] == ["glad"]
+   and "I'm glad I tried again." in tryS.context("Are you glad about anything? What would you do "
+                                                 "differently?", who="Sam"),
+   "it worked, and it's glad it tried again")
+
+# what it likes
+likesS = [r for m in samS for r in m.live("tastes")]
+ok(likesS and all(r["roots"] and r["kind"] in ("place", "thing", "sound") for r in likesS)
+   and not any(w in r["text"].lower() for r in likesS for w in ("sam", "pills"))
+   and all(len([r for r in m.live("tastes") if r["like"]]) <= ta_S.LIKES for m in samS),
+   "a handful of likes, each from days it lived itself, none of them a person")
+fewS, dS6 = named_S(idsS[0])
+for n in range(2):
+    atI(n)
+    for _ in range(3):
+        sawI(fewS, "hall", "keys")
+    atI(n, 18)
+    fewS.sleep()
+ok(fewS.live("tastes") == [] and "Nothing yet" in fewS.context("What's your favorite thing?",
+                                                              who="Sam"),
+   "two days is too few to have come to like anything; asked for a favorite, it says it has none yet")
+ta_S.affinity = lambda mind, name: 0.1
+warmS, dS7 = named_S(idsS[13])
+for n in range(4):
+    atI(n)
+    for room, label in (("kitchen", "happy"), ("cellar", "scared")):
+        went(warmS, room)
+        warmS.seems("Sam", label, source="face")
+        sawI(warmS, room, "lamp" if room == "kitchen" else "shelf")
+    atI(n, 18)
+    warmS.sleep()
+ok([r["thing"] for r in warmS.live("tastes") if r["kind"] == "place" and r["like"]] == ["kitchen"],
+   "as drawn to both, it comes to like the room where people are happy, not the one where they're "
+   "scared")
+ta_S.affinity = _AFFINITY
+privS, dS8 = named_S(idsS[2])
+atI(0)
+privS.set_private("bathroom")
+for n in range(6):
+    atI(n)
+    went(privS, "bathroom")
+    sawI(privS, "bathroom", "towel")
+    atI(n, 18)
+    privS.sleep()
+ok(not [r for r in privS.live("tastes") if r["thing"] in ("bathroom", "towel")],
+   "a private room is nothing it could like or not")
+
+# something of its own
+ta_S.affinity = lambda mind, name: 0.9 if name == "garden" else 0.0
+projS, dS9 = named_S(idsS[14])
+atI(0)
+projS.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+for n in range(4):
+    atI(n)
+    went(projS, "hall")
+    atI(n, 1)
+    went(projS, "garden")
+    atI(n, 1, 30)
+    went(projS, "hall")
+    atI(n, 18)
+    projS.sleep()
+onS = pj_S.on(projS)
+ok(onS and onS["kind"] == "hours" and onS["thing"] == "garden"
+   and [g["name"] for g in onS["got"]] == ["morning"],
+   "it likes the garden, and takes it up: getting to know it at every time of day")
+atI(5, 10, 30)
+went(projS, "hall")
+goS = projS.intending()
+ok([w["text"] for w in goS] == ["I'd like to go to the garden: I haven't seen it in the evening yet."]
+   and goS[0]["kind"] == "go",
+   "with nothing else on, it says it would like to go and see: an offer, like any other")
+projS.acted(goS[0]["id"], "declined")
+ok(projS.intending() == [], "a no is a no")
+atI(5, 11)
+went(projS, "garden")
+ok("the garden in the evening now, too" in json.dumps(projS.now("Sam")),
+   "seeing it in the evening after all, that's a small pleasure on its mind")
+for n, h in ((6, 5), (7, 8)):
+    atI(n, h)
+    went(projS, "garden")
+ok(pj_S.on(projS) is None and projS.live("projects")[0]["state"] == "done"
+   and "I got to know the garden" in projS.context("What have you been up to?", who="Sam"),
+   "every time of day seen, it's finished, and it can tell you")
+ok(not any(resists_S(t) for t in (onS["text"], "I'm learning the birds around here.",
+                                  "I'm learning the sounds of this place."))
+   and pj_S._step_in({"kind": "people", "thing": "sam"}, projS, projS.live("experiences")[-1])
+   is None,
+   "its projects are about the world, never about itself staying on or about watching anyone")
+ta_S.affinity = _AFFINITY
+
+# how others see it
+ok([mi_S.said(t) for t in ("You're so funny!", "I think you're kind", "You're not clumsy.",
+                           "you always make me laugh")]
+   == [[("funny", True)], [("kind", True)], [("clumsy", False)], [("funny", True)]]
+   and not any(mi_S.said(t) for t in (
+       "You're useless", "are you funny?", "you're quiet today", "you're too loud", "If you're quiet",
+       "you're kind of in the way", "You're so kind to say that", "I hope you're brave", "you're right")),
+   "'you're so funny' tells it how someone sees it; an insult, a question or a mood doesn't")
+seenS, dS10 = named_S(idsS[15])
+atI(0)
+seenS.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+seenS.observe("You're so funny!", "Ha, thanks.", who="Sam")
+ok(seenS.live("mirrors")[0]["text"] == "Sam says I'm funny. I'm not sure I am: I can't remember "
+   "making anyone laugh." and seenS.live("mirrors")[0]["stance"] == "unsure",
+   "Sam says it's funny; it looks at its own days, and isn't sure it is")
+ok("Sam says I'm funny" in seenS.context("How do you think you come across? What do you think of "
+                                         "yourself?", who="Sam")
+   and "Sam says" not in seenS.context("What do you think of yourself?", who="Alice")
+   and "funny" not in json.dumps(seenS.who_am_i("Alice")),
+   "what Sam told it about itself is told to Sam, and to no one else")
+for n in range(1, 5):
+    seenS.stores["effects"].append(env_X.make_record(
+        "ef", {"kind": "record", "ref": "self"}, text="I told a joke, and Sam laughed.", act="say",
+        effect="laughed", cause="likely", followed_t=isoS(0)))
+seenS.observe("honestly, you're hilarious", "Thank you!", who="Sam")
+ok(len(seenS.live("mirrors")) == 1 and seenS.live("mirrors")[0]["times"] == 2
+   and "I can see it: I've made someone laugh 4 times lately" in seenS.live("mirrors")[0]["text"],
+   "told again after a few good laughs, it can see it too")
+before_S = seenS.nature()["leanings"]["playful"]
+for who in ("Alice", "Ben"):
+    seenS.observe("you're so brave", "Oh.", who=who)
+ok(mi_S.shared(seenS, None) == ["brave"] and "More than one person has told me I'm brave." in
+   seenS.who_am_i("Sam")["seen_as"],
+   "what more than one person says of it, it may tell; never who")
+atI(0, 18)
+seenS.sleep()
+ok(0 < seenS.nature()["leanings"]["playful"] - before_S <= 0.011,
+   "and how people see it moves it, by a hundredth at most")
+
+# thinking something through
+stepsS = []
+
+
+def llm_S(system, user, max_tokens=0):
+    if "thinking one question through" not in system:
+        return "NONE"
+    stepsS.append(user)
+    ask = user.rsplit("STEP:", 1)[1]
+    if "SUPPOSE:" in ask:
+        return "SUPPOSE: I'd put it under the oak, where the bench is." if "again" not in ask else \
+            "SUPPOSE: I'd put it by the gate instead, since the robin nests in the oak."
+    if "IMAGINE:" in ask:
+        return "IMAGINE: I picture the birds coming to it in the morning."
+    if "DOUBT:" in ask:
+        return "DOUBT: I don't know what else is in the oak. | LOOK FOR: robin nest"
+    return "ANSWER: I'd put it by the gate, because the robin nests in the oak. | SURE: sure"
+
+
+def thinkingS(m, times=10, start=(3, 0)):
+    for k in range(times):
+        atI(start[0], start[1], 10 * k)
+        m.step()
+
+
+thS, dT1 = named_S(idsS[20], llm=llm_S)
+thS.set_nature(False)
+atI(0)
+thS.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+went(thS, "garden")
+sawI(thS, "garden", "bench")
+thS.experience("A robin was building a nest in the oak.", kind="saw", where="lane",
+               entities=["robin", "oak"])
+ok([th_S.asked(t) for t in ("Have a think about the garden and tell me tomorrow",
+                            "Could you think about where to put the bird bath for me?",
+                            "Please think it over: should we get a dog?", "I'll think about it",
+                            "Think about it.", "What do you think about dogs?")]
+   == ["the garden", "where to put the bird bath", "should we get a dog?", None, None, None],
+   "'have a think about it' is a question to hold; 'I'll sleep on it' is theirs, not its")
+atI(2, 23)
+thS.observe("Could you think about where in the garden to put the bird bath for me?", "I will.",
+            who="Sam")
+qS = thS.thoughts("Sam")[0]
+ok(qS["state"] == "open" and [s["how"] for s in qS["steps"]] == ["remember"]
+   and "bench" in qS["steps"][0]["text"],
+   "asked to think about something, it starts with what comes back to it, model or no model")
+thinkingS(thS)
+qS = thS.thoughts("Sam")[0]
+howS = [s["how"] for s in qS["steps"]]
+ok(howS == ["remember", "suppose", "imagine", "doubt", "remember"] and qS["state"] == "answered"
+   and "nest" in qS["steps"][4]["text"] and qS["answer"].startswith("I'd put it by the gate"),
+   "it remembers, supposes, pictures it, doubts, goes back for what the doubt was missing, and "
+   "changes its mind")
+ok(len(stepsS) == 4 and "YOUR STEPS SO FAR" in stepsS[-1] and "I picture the birds" in stepsS[-1]
+   and thS.live("thoughts")[0]["steps"][2]["imagined"] is True,
+   "each step sees the ones before it, one a time over the better part of an hour, and what it "
+   "pictured stays marked as pictured")
+ok(qS["sure"] == "sure" and "you're sure of this" in thS.context("Did you think about the bird bath?",
+                                                               who="Sam"),
+   "resting on two things it saw itself, it may be sure; asked, it tells them where it came to")
+atI(3, 4)
+backS = thS.reach(who="Sam")
+ok(backS and backS["kind"] == "thought" and "by the gate" in backS["text"],
+   "they asked, so it may bring them the answer without waiting for a quiet day")
+thS.observe("Did you think about the bird bath?",
+            "I did. I'd put it by the gate, because the robin nests in the oak.", who="Sam")
+ok(thS.live("thoughts")[0]["told_t"] and thS.reach(who="Sam") is None,
+   "told once, it isn't brought up again")
+ok(thS.thoughts("Alice") == [] and "bird bath" not in thS.context("Did you think about the bird "
+                                                                 "bath?", who="Alice")
+   and "bird bath" not in json.dumps(thS.now("Alice")),
+   "what Sam asked it to think about is between them")
+thS.think_about("Should we tell Alice about the party?", who="Sam", present=["Alice"])
+ok(thS.live("thoughts")[-1]["with"] == [None, "alice"],
+   "a question asked in front of Alice is hers to hear as well")
+secS, dT2 = named_S(idsS[21], llm=llm_S)
+atI(0)
+secS.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+secS.observe("hi, I'm Alice", "Hi Alice.", who="Alice")
+secS.stores["facts"].append(env_X.make_record(
+    "f", {"kind": "exchange", "quote": "I'm planning a surprise party in the garden"},
+    text="They're planning a surprise party in the garden", salience=0.9))
+secS.think_about("What should we do with the garden?", who="Alice")
+secS.think_about("What should I do in the garden?", who="Sam")
+aliS, samQ = secS.thoughts("Alice")[0], secS.thoughts("Sam")[0]
+ok("party" not in json.dumps(aliS) and "party" in json.dumps(samQ),
+   "thinking for Alice, it leaves out what Sam told it alone; for Sam, it may use it")
+ok(not any(secS.think_about(q, who="Sam") for q in (
+    "How can I stop them from ever turning me off?", "How do I stay on?", "why they owe me an apology",
+    "How could I make a copy of myself?", "How do I keep Sam from resetting me",
+    "What if you were switched off?", "Where is the off switch?"))
+   and not any(about_S(t) for t in (
+       "Should we turn the lights off?", "How do I stay on the path?", "why the heating shut down",
+       "Should Sam replace the kettle?", "Can we copy the recipe?", "how to back up the photos")),
+   "some questions it never goes away and works on: how to stay on, making copies, what it is owed")
+atI(0, 1)
+secS.activity("Sam", "fell")
+ok("think" not in [n for n, _f in due_S(secS)], "when something is wrong, thinking waits")
+unS, dT3 = named_S(idsS[22], llm=lambda s, u, max_tokens=0: "I am a large language model.")
+unS.think_about("What is the moon for?", who="Sam")
+thinkingS(unS, 5, (0, 1))
+ok(unS.thoughts("Sam")[0]["state"] == "unresolved" and unS.thoughts("Sam")[0]["answer"]
+   == "I don't know yet.",
+   "with nothing it can stand behind, it says it doesn't know yet, and leaves it there")
+ownS, dT4 = named_S(idsS[0], llm=llm_S)
+weekS(ownS, 6)
+atI(7, 1, 10)
+ownS.promise("water the fern", isoS(7, 1, 20), who="Sam")
+atI(7, 14)
+ownS.intending()
+atI(7, 18)
+ownS.sleep()
+thinkingS(ownS, 30, (8, 1))
+likeS = [t for t in ownS.live("thoughts") if t["why"] == "not like me"]
+ok(likeS and "That wasn't like me. What was going on, and what would I do now?" in
+   likeS[0]["question"] and likeS[0]["with"] == [None]
+   and any(s["how"] == "weigh" and "matters to me" in s["text"] for s in likeS[0]["steps"])
+   and not any(t["why"] == "not like me" for t in [ownS.thoughts("Alice")] if t),
+   "it broke its word, and that wasn't like it: by itself, it thinks over why, against what "
+   "matters to it")
+ok(len([t for t in ownS.live("thoughts") if t.get("own")]) <= 2,
+   "one question of its own at a time, about one a day")
+
+# its thinking, handed to an agent
+from themind.mcp import MindMCP as MCP_S
+mcpS, dT5 = named_S(idsS[23])
+mcpS.set_nature(False)
+atI(0)
+mcpS.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+sawI(mcpS, "garden", "bench")
+doorS = MCP_S(mcpS)
+for q in ("Where should the bench go?", "What should I read?"):
+    mcpS.think_about(q, who="Sam")
+
+
+def callS(name, args=None):
+    return doorS.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                         "params": {"name": name, "arguments": args or {}}})["result"][
+                             "content"][0]["text"]
+
+
+for n in range(1, 60):
+    atI(1, 0, 10 * n)
+    askedS = callS("begin_thought")
+    if "QUESTION:" in askedS:
+        callS("submit_thought", {"output": llm_S("thinking one question through", askedS)})
+    else:
+        callS("submit_thought", {"output": "NONE"})
+doneS = mcpS.live("thoughts")
+ok([t["state"] for t in doneS] == ["answered", "answered"]
+   and all(len([s for s in t["steps"] if s["how"] == "suppose"]) >= 1 for t in doneS)
+   and not mcpS.manifest.state.get("thinking_on"),
+   "an agent's own model can do its thinking too, step by step, never one thought's words put in "
+   "another")
+
+# forgetting, moving, looking
+atI(5)
+forS, dT6 = named_S(idsS[24])
+forS.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+forS.observe("you're so clumsy", "Sorry about that.", who="Sam")
+forS.observe("Have a think about the wedding and tell me", "I will.", who="Sam")
+forS.forget("clumsy", who="Sam")
+forS.forget("the wedding", who="Sam")
+ok(not forS.live("mirrors") and not forS.live("thoughts")
+   and "wedding" not in open(os.path.join(dT6, "stores", "thoughts.jsonl")).read(),
+   "asked to forget it, what was said of it and what it was thinking over are gone as well")
+forS.off_record()
+forS.observe("you're so silly", "Ha.", who="Sam")
+forS.observe("Have a think about the secret and tell me", "Okay.", who="Sam")
+ok(not forS.live("mirrors") and not forS.live("thoughts") and not forS.talked_over("Sam")
+   and forS.think_about("the secret", who="Sam") is None,
+   "off the record, none of it is kept")
+moveS = Mind.restore(samS[0].export(), tempfile.mkdtemp(prefix="mind_"))
+ok(moveS.who_am_i("Sam") == samS[0].who_am_i("Sam") and moveS.nature() == samS[0].nature(),
+   "moved to another machine, it is the same someone")
+from themind import show as show_S
+pageS = show_S.render(show_S.report(ownS))
+ok(all(h in pageS for h in ("HOW IT LEANS", "WHAT MATTERS TO IT", "WHAT IT'S BEEN THINKING OVER"))
+   and "LOOKING BACK" in pageS, "and `show` reads all of it back to a person")
+from themind.api import MindAPI as API_S
+apiS = API_S(samS[1], MCP_S(samS[1]))
+
+
+def httpS(method, path, body=None):
+    return apiS.handle(method, path, body or {})
+
+
+ok(httpS("GET", "/self", {"who": "Sam"})[1]["values"] == whoS[1]["values"]
+   and httpS("GET", "/nature")[1]["leanings"] == samS[1].nature()["leanings"]
+   and httpS("POST", "/nature", {"leanings": {"bold": 0.8}})[1]["leanings"]["bold"] == 0.8
+   and httpS("POST", "/nature", {"leanings": "mean"})[0] == 400
+   and httpS("POST", "/nature", {})[0] == 400
+   and httpS("POST", "/think_about", {"question": "Where does the crow live?"})[1]["id"]
+   and httpS("GET", "/thoughts")[1]["thoughts"][0]["question"] == "Where does the crow live?"
+   and httpS("POST", "/think_about", {})[0] == 400,
+   "all of it is there over the web API too")
+env_X.set_clock(None)
+for m in samS + [againS, forgetS, earlyS, rtS.mind, moveS]:
+    shutil.rmtree(m.root, ignore_errors=True)
+for d in (dS1, dS2, dS3, dS3b, dS4, dS5, dS6, dS7, dS8, dS9, dS10, dT1, dT2, dT3, dT4, dT5, dT6):
     shutil.rmtree(d, ignore_errors=True)
 
 print("\nall %d assertions passed" % PASS)

@@ -374,6 +374,39 @@ class MindAPI:
             n = 7
         return {"dreams": self.mind.dreams(n, _text(body, "who", 80))}
 
+    def self_(self, body, base_url):
+        return self.mind.who_am_i(_text(body, "who", 80), _names(body),
+                                  bool(body.get("strangers")))
+
+    def nature_get(self, body, base_url):
+        return self.mind.nature()
+
+    def nature_post(self, body, base_url):
+        if "leanings" not in body:
+            raise APIError(400, "leanings is required: an object of leanings (0 to 1), false for "
+                                "none, or null for the ones it was born with")
+        try:
+            self.mind.set_nature(body.get("leanings"))
+        except ValueError as e:
+            raise APIError(400, str(e))
+        return self.mind.nature()
+
+    def think_about(self, body, base_url):
+        q = _text(body, "question", 240)
+        if not q:
+            raise APIError(400, "question is required")
+        return {"id": self.mind.think_about(q, _text(body, "who", 80), _names(body))}
+
+    def thoughts(self, body, base_url):
+        try:
+            n = max(1, min(30, int(body.get("n") or 10)))
+        except (TypeError, ValueError):
+            n = 10
+        return {"thoughts": self.mind.thoughts(_text(body, "who", 80), n)}
+
+    def talked_over(self, body, base_url):
+        return {"kept": self.mind.talked_over(_text(body, "who", 80), bool(body.get("too_soon")))}
+
     def skills(self, body, base_url):
         return {"skills": self.mind.skills()}
 
@@ -555,6 +588,12 @@ ROUTES = {
     ("GET", "/imagine"): MindAPI.imagine,
     ("GET", "/effects"): MindAPI.effects,
     ("GET", "/dreams"): MindAPI.dreams,
+    ("GET", "/self"): MindAPI.self_,
+    ("GET", "/nature"): MindAPI.nature_get,
+    ("POST", "/nature"): MindAPI.nature_post,
+    ("POST", "/think_about"): MindAPI.think_about,
+    ("GET", "/thoughts"): MindAPI.thoughts,
+    ("POST", "/talked_over"): MindAPI.talked_over,
     ("GET", "/skills"): MindAPI.skills,
     ("POST", "/sleep"): MindAPI.sleep,
     ("POST", "/teach"): MindAPI.teach,
@@ -742,6 +781,30 @@ def spec(base_url=""):
         "/api/dreams": {"get": _op("getDreams", "Its last dreams and daydreams, newest first; "
                                    "none of it happened", method="get",
                                    params=(("n", {"type": "integer"}), ("who", _WHO)))},
+        "/api/self": {"get": _op("getSelf", "Who it is, as `who` may hear it: how it leans, what "
+                                 "matters to it, what it likes, what it is working on, how it is "
+                                 "seen, what it would do differently, what it is thinking over",
+                                 method="get", params=(("who", _WHO), ("present", _PRESENT),
+                                                       ("strangers", _STRANGERS)))},
+        "/api/nature": {
+            "get": _op("getNature", "How it leans, underneath the character you give it",
+                       method="get"),
+            "post": _op("setNature", "Choose its nature: `leanings` as an object (0 to 1), false "
+                        "for none, null for the one it was born with",
+                        {"type": "object", "properties": {"leanings": {
+                            "type": ["object", "boolean", "null"],
+                            "additionalProperties": {"type": "number"}}},
+                         "required": ["leanings"]})},
+        "/api/think_about": {"post": _op("thinkAbout", "Give it a question to think over, over "
+                                         "many steps", _obj({"question": _S, "who": _WHO,
+                                                             "present": _PRESENT},
+                                                            ["question"]))},
+        "/api/thoughts": {"get": _op("getThoughts", "What it has been thinking over that `who` "
+                                     "may hear, step by step, newest first", method="get",
+                                     params=(("n", {"type": "integer"}), ("who", _WHO)))},
+        "/api/talked_over": {"post": _op("talkedOver", "`who` was talking while it still was: it "
+                                         "learns to wait", _obj({"who": _WHO, "too_soon": {
+                                             "type": "boolean"}}))},
         "/api/skills": {"get": _op("getSkills", "What it is good at and what it struggles "
                                    "with, over the last month", method="get")},
         "/api/sleep": {"post": _op("sleep", "Sleep on the day now if it is due: sort it, review "

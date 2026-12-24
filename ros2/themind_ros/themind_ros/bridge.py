@@ -196,6 +196,7 @@ class Bridge(Node):
         self.mood_pub = self.create_publisher(String, "/themind/mood", 10)
         self.state_pub = self.create_publisher(String, "/themind/state", 10)
         self.stop_pub = self.create_publisher(String, "/themind/stop", 10)
+        self.create_subscription(String, "/themind/stop", self._on_interrupted, 10)
         self.attention_pub = self.create_publisher(String, "/themind/attention", 10)
         self.urgent_pub = self.create_publisher(String, "/themind/urgent", 10)
         self.expecting_pub = self.create_publisher(String, "/themind/expecting", 10)
@@ -280,6 +281,16 @@ class Bridge(Node):
 
     def _on_said(self, msg):
         self.senses.said(msg.data)
+
+    def _on_interrupted(self, msg):
+        """The talk node was talked over: that is how it learns to wait (1.27)."""
+        try:
+            d = json.loads(msg.data)
+        except ValueError:
+            return
+        if isinstance(d, dict) and d.get("reason") == "interrupted" and d.get("known"):
+            who = d.get("who")
+            self.mind.talked_over(who if isinstance(who, str) else None, bool(d.get("too_soon")))
 
     def _on_reach(self):
         offer = self.senses.reach()

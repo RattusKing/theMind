@@ -333,7 +333,8 @@ def moment(mind):
                 age_days(r.get("t")) * 1440.0 < DREAM_MINUTES for r in tonight):
             return None
         return drift(mind, "dream")
-    if mine and age_days(mine[-1].get("t")) * 24.0 < DAYDREAM_HOURS:
+    from ..nature import lean
+    if mine and age_days(mine[-1].get("t")) * 24.0 < DAYDREAM_HOURS / lean(mind, "thoughtful", 0.4):
         return None
     return drift(mind, "daydream")
 
