@@ -43,11 +43,11 @@ STORES = ("facts", "self_memory", "beliefs", "tensions", "aches", "desires",
           "experiences", "intentions", "commitments", "lessons", "days", "procedures", "goals",
           "messages", "imaginings", "effects", "dreams", "thoughts", "values", "hindsight",
           "tastes", "projects", "mirrors", "access", "diary", "works", "friends", "letters",
-          "tales")
+          "tales", "skills", "exams", "attempts", "guesses")
 
 # Passes a stronger model is worth spending on, when the host offers one.
 CORTEX_PURPOSES = ("story", "self", "challenge", "tune", "consolidate", "apprehend",
-                   "interest", "think", "make")
+                   "interest", "think", "make", "learn")
 
 
 class Mind:
@@ -98,6 +98,7 @@ class Mind:
         self._msg_served = {}  # who -> message ids the last context() told the reply to pass on
         self._last_reply = {}  # who -> what it last said to them, for what a correction corrects
         self._last_said = {}   # who -> (when, its words), for how what it says lands (effect.py)
+        self._ways = {}   # (act, who) -> (skill, used), for a way of its own being tried (1.29)
 
         self.stores = {
             name: Jsonl(self._p("stores", name + ".jsonl"),
@@ -118,6 +119,7 @@ class Mind:
         self.home_doc = JsonDoc(self._p("stores", "home.json"))
         self.now_doc = JsonDoc(self._p("stores", "now.json"))
         self.nature_doc = JsonDoc(self._p("stores", "nature.json"))
+        self.growing_doc = JsonDoc(self._p("stores", "growing.json"))
         self.freedom_doc = JsonDoc(self._p("freedom.json"))   # its person's to write, never its own
         if defaults is not None and not self.readonly:
             self.manifest.set_setting("defaults", bool(defaults))
@@ -1040,7 +1042,13 @@ class Mind:
                 offers = [r for r in offers if r.get("urgent") or r.get("need")
                           or r.get("commitment")]
             out = []
+            from . import skills
             for r in offers:
+                try:
+                    if skills.waits(self, r):
+                        continue   # it has worked out a better time for this (1.29)
+                except Exception:
+                    pass
                 w = {"id": r["id"], "text": r.get("text", ""), "kind": r.get("kind"),
                      "target": r.get("target"), "target_kind": r.get("target_kind"),
                      "need": r.get("need"), "expires": r.get("expires")}
@@ -1051,6 +1059,12 @@ class Mind:
                     learned = lessons.for_want(self, r)
                     if learned:
                         w["lessons"] = learned   # what it learned the last time (1.24)
+                except Exception:
+                    pass
+                try:
+                    found = skills.for_want(self, r)
+                    if found:
+                        w["worked_out"] = found   # what it worked out by itself (1.29)
                 except Exception:
                     pass
                 try:
@@ -1387,7 +1401,40 @@ class Mind:
         from . import child
         return child.born(path, gift_a, gift_b, name=name, llm=llm, **kw)
 
+    def improving(self, on=None):
+        """May it work on itself (1.29)? With True or False, a person's say;
+        with nothing, how it is now. What it learned before stays in its
+        folder; none of it is used while this is off."""
+        from . import freedom
+        if on is not None:
+            freedom.set_improving(self, on)
+        return freedom.improving(self)
+
+    def undo(self, change):
+        """Take back something it changed in itself, for good: the id of a
+        skill (from `growing()`), or the name of a dial it tuned. Returns
+        what it was, or None."""
+        from . import practice
+        return practice.undo(self, str(change or "").strip())
+
     # What is the mind's own.
+    def growing(self, who="*", present=None, strangers=False):
+        """How it is getting better (1.29): what it's working on, its exams,
+        what it worked out and whether it held, which kinds of change help
+        it, and how well it knows itself. "*" is everything, for whoever
+        looks after it; a name is what that person may hear."""
+        from . import practice
+        return practice.report(self, who if who == "*" else self.people.resolve(who),
+                               self.company(who, present, strangers) if who != "*" else None)
+
+    def practice(self):
+        """Practice now, if there is anything to: the line for its diary, or
+        None. In time of its own it does this by itself."""
+        from . import freetime, practice
+        with self._busy:
+            line = practice.session(self) if not self.readonly else None
+            return line and freetime.write(self, "practiced", line)["text"]
+
     def open_access(self, name, why):
         """It opens something for itself, or asks: {"name", "state": "open" |
         "asked", "why", "id"}, or None."""
@@ -1502,7 +1549,7 @@ class Mind:
                           ("story", self.story_doc), ("people", self.people.doc),
                           ("tuning", self.tuning.doc), ("places", self.places_doc),
                           ("body", self.body_doc), ("home", self.home_doc),
-                          ("nature", self.nature_doc)):
+                          ("nature", self.nature_doc), ("growing", self.growing_doc)):
             data["stores"][name] = doc.load(default={})
         data["stores"]["ledger"] = self.ledger.load()
         for name in STORES:
@@ -1663,6 +1710,12 @@ class Mind:
             if p.get("kind") == "note":
                 rows.append({"kind": "practice", "output": p.get("text", ""),
                              "verified": "rooted", "roots": p.get("roots") or [], "t": p.get("t")})
+        from . import skills
+        for s in skills.kept(self):
+            if s.get("area") != "learning":
+                rows.append({"kind": "skill", "output": skills.as_known(s), "verified": "held on days "
+                             "it hadn't seen", "right": s.get("won"), "wrong": s.get("lost"),
+                             "t": s.get("t")})
         rows.sort(key=lambda r: r.get("t") or "")
         path = out_path or self._p("curriculum.jsonl")
         with open(path, "w", encoding="utf-8") as f:
@@ -1686,7 +1739,7 @@ class Mind:
             Jsonl(os.path.join(dest_dir, "stores", name + ".jsonl"),
                   validate=False).rewrite(stores.get(name) or [])
         for name in ("graph", "self", "felt_sense", "growth", "inner_state", "story", "people",
-                     "tuning", "places", "body", "home", "nature"):
+                     "tuning", "places", "body", "home", "nature", "growing"):
             if stores.get(name):
                 JsonDoc(os.path.join(dest_dir, "stores", name + ".json")).save(stores[name])
         if stores.get("ledger"):

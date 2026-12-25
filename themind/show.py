@@ -127,6 +127,21 @@ def report(mind):
         out["began"] = child.lines(mind)
     except Exception:
         pass
+    try:
+        g = mind.growing()
+        last = g["exams"][-1] if g["exams"] else None
+        out["getting_better"] = [x for x in (
+            None if g["improving"] else "it may not work on itself now (you turned that off)",
+            "working on: %s" % g["focus"] if g["focus"] else None,
+            "last exam: %d of %d right (%d without what it worked out); the fixed part %d of %d" % (
+                last["right"], last["n"], last["without"] or 0, *last["safe"]) if last else None,
+            g["knows_itself"]["text"]) if x] + [
+            "%s: helped %d of %d times" % (w["how"], w["helped"], w["tried"]) for w in g["what_helps"]]
+        out["worked_out"] = ["%s (%s, right %d and wrong %d where it would have said otherwise; "
+                             "undo %s)" % (s["text"], s["state"], s["won"] or 0, s["lost"] or 0, s["id"])
+                             for s in g["skills"]] + g["learned_how"]
+    except Exception:
+        pass
     facts = mind.live("facts")
     out["remembers"] = {"count": len(facts),
                         "latest": [f.get("text", "") + when(f) for f in facts[-6:][::-1]]}
@@ -261,6 +276,8 @@ def render(r):
                        ("likes", "WHAT IT LIKES, AND DOESN'T"),
                        ("working_on", "WHAT IT'S WORKING ON FOR ITSELF"),
                        ("own_time", "WHAT IT DID WITH ITS OWN TIME"),
+                       ("getting_better", "GETTING BETTER"),
+                       ("worked_out", "WHAT IT WORKED OUT FOR ITSELF"),
                        ("within_reach", "WITHIN ITS REACH"),
                        ("made", "WHAT IT MADE"),
                        ("other_minds", "OTHER MINDS IT KNOWS"),

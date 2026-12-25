@@ -85,6 +85,13 @@ def did(mind, act, who, text, about=None, ref=None):
         fields["about"] = " ".join(str(about).split())[:120]
     if before:
         fields["before"] = before[0]["label"]
+    try:
+        from . import skills
+        way = skills.did(mind, act, who)   # a way of its own it went about it (1.29)
+        if way:
+            fields["way"] = way
+    except Exception:
+        pass
     rec = make_record("ef", {"kind": "record", "ref": ref or "self"}, salience=0.4,
                       roots=[ref] if ref else [], **fields)
     return rec["id"] if mind.stores["effects"].append(rec) else None
@@ -270,6 +277,15 @@ def hint(mind, who, act):
     it has gone before; or None. Never a reason to do it, or not to."""
     if act not in ("check", "encourage"):
         return None
+    try:
+        from . import skills
+        from .feelings import recent as felt
+        now_ = felt(mind, who, minutes=20.0)
+        found = skills.for_act(mind, who, act, now_[0]["label"] if now_ else None)
+        if found:
+            return found   # what it worked out says it more exactly (1.29)
+    except Exception:
+        pass
     n = tally(mind, who, act)
     what = "checking on them" if act == "check" else "a word of encouragement"
     last = [r for r in mind.live("effects") if r.get("act") == act and

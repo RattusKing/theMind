@@ -88,6 +88,9 @@ jobs:
       - name: two robots with time of their own - making, opening, writing to each other, a no, a stop
         shell: bash
         run: ros2/own_time_check.sh
+      - name: a robot that gets better by itself - its own exam, a way it worked out, taken back
+        shell: bash
+        run: ros2/learning_check.sh
 
   ros2-humble:
     # The same on ROS 2 Humble (Ubuntu 22.04, Python 3.10), the long-term
@@ -141,6 +144,9 @@ jobs:
       - name: two robots with time of their own - making, opening, writing to each other, a no, a stop
         shell: bash
         run: ros2/own_time_check.sh
+      - name: a robot that gets better by itself - its own exam, a way it worked out, taken back
+        shell: bash
+        run: ros2/learning_check.sh
 
   physics:
     # Gazebo, headless and faster than real time: a robot drives from the

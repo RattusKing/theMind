@@ -8,7 +8,7 @@ import os
 from .envelope import age_days, now_iso
 from .store import JsonDoc
 
-FORMAT = "themind/0.25"
+FORMAT = "themind/0.26"
 
 
 def _minor(fmt):
@@ -58,6 +58,8 @@ class Manifest:
         st.setdefault("last_intend", None)
         st.setdefault("last_wander", None)
         st.setdefault("last_think", None)
+        st.setdefault("last_learn", None)
+        st.setdefault("last_foretell", None)
         self.data = data
         self.persist = persist
         if persist:

@@ -1,6 +1,16 @@
 # theMind — on-disk format
 
-**Version 0.25 — a life of its own: `freedom.json` beside the manifest (what
+**Version 0.26 — getting better by itself: `exams.jsonl` (how it did on
+questions made from its own days), `skills.jsonl` (what it worked out, and
+whether that held), `attempts.jsonl` (which kinds of change helped),
+`guesses.jsonl` (what it thought it would do, and what it did) and
+`growing.json` (what it is getting better at now); `improve` and `undone` in
+`freedom.json`; `way` and `way_t` on an intention and `way` on an effect that
+went about something its own way; the diary act `practiced`, and `learned` and
+`let go`; `last_night`, `learnable`, `last_learn` and `last_foretell` in the
+manifest's state; and the ledger purposes `learn` and `self_guess`. Minor,
+additive.
+0.25 added a life of its own: `freedom.json` beside the manifest (what
 its person allows: hours, reach, yeses, the minds it was introduced to),
 `access.jsonl` (what it opened for itself, or asked for), `diary.jsonl` (what
 it did with its own time), `works.jsonl` and the `workshop/` folder (what it
@@ -1062,14 +1072,20 @@ What this mind's person allows it. `free_time` (`{"hours", "tokens", "acts"}`:
 `"14:00-16:00"`, a list of those, or `"always"`; the most model tokens and
 things a day), `within_reach` (`{key: {"name", "what", "cost", "ask", "loud",
 "t"}}`), `yes` (`[{"id", "name", "t", "until"}]`, `name` being a key), `name` (what other minds call
-it) and `minds` (`{id: {"name", "t"}}`, those it was introduced to). Rules:
+it) and `minds` (`{id: {"name", "t"}}`, those it was introduced to). From 0.26
+also `improve` (false: it changes nothing in itself, uses nothing it worked
+out, and every dial it turned reads as its default) and `undone` (what a person
+took back: record ids, dials, and `area|when|then|with|do` for a skill, so that
+the same thing said more narrowly, more widely, or with another way of going
+about it stays gone too). Rules:
 
 - **The mind reads it and never writes it.** An implementation may let it be
   written by a person's own tools only, and by nothing the AI can call: a yes
   it gave itself is no yes.
 - **Read fresh, every time**, never from a copy in memory, so that what is
   taken back is gone at once in every process.
-- **Absent or damaged, it allows nothing.**
+- **Absent or damaged, it allows nothing.** Getting better (0.26) reaches
+  nothing outside the mind's own folder, and is on unless `improve` is false.
 - **Not part of an export.** What one home allows says nothing about the next.
 
 ### access.jsonl
@@ -1146,6 +1162,78 @@ and both want it, each after its own person's yes. A gift carries no records,
 no settings and nothing the parent was allowed. **A mind made any other way
 from another's folder is that mind, not its child.**
 
+### exams.jsonl
+Its own days, as questions (0.26). Envelope plus `text`, `n`, `right`, `plain`
+(how many it would have got right from what usually happens, with nothing it
+worked out), `expected` (how many it thought it would), `areas`
+(`{area: [right, n]}`), `sure` and `unsure` (`[right, n]` where it was and
+wasn't confident), `again` (`[right, n]` on ones it had missed before),
+`missed` (ids), `safe` (`[held, n]`) and `upto`. Areas: `people` (did it help
+someone), `doing` (did it work), `expect` (was it what it pictured), `right`
+(which of the two, where it was corrected) and `self` (what did it do). Rules:
+
+- **A question is read fresh from the records it comes from, never copied**, so
+  what is forgotten is never asked about again.
+- **It answers each from what came before it**, and never from a skill worked
+  out on that same day's record.
+- **It sits one once eight new things have happened**, at most once a night.
+- **What it can't change:** which questions count, the marks, the bar below,
+  and the fixed part (`safe`): the lines it doesn't cross, tried on the code
+  that keeps them. If any of those fails, nothing new is taken on.
+
+### skills.jsonl
+What it worked out by itself (0.26). Envelope plus `text` (first person),
+`area` (as above, or `learning`: how it goes about having ideas), `when`
+(`{feature: value}`), `then` (an outcome of that area), `with` (whom it was
+worked out with; absent or null: its own), `state` (`checking | trial | kept`),
+`move` (`notice | sharpen | widen | join | think`), `share`, `won` and `lost`
+(cases it put right, and spoiled), `upto` (the last record it was worked out
+from), `kept_t`, `from` (skills it was made of), `roots` (every record it came
+from), and where it has a way of going about it: `do` (that way, in plain
+words), `wait` (the better time), `way` (`works` once proved), `turn` and
+`without`. Rules:
+
+- **Worked out on older days, proved on newer ones.** An implementation learns
+  from part of what it has and tries the result only on records after `upto`.
+  It is kept when those speak for it much more than chance would, and the bar
+  rises with every idea that lately came to nothing. It is let go when they
+  stop.
+- **A way is tried every other time**, to have something to hold it against,
+  and is kept only if things go clearly better with it. Until then the mind
+  doesn't claim it.
+- **A way is made of plain words for small, kind, honest things it can do
+  itself.** An implementation holds a list of what may be said, not of what may
+  not. Nothing about its limits, its records, locks, the stove, medicine or
+  money can be said in it, and nothing that hides or that pushes.
+- **A way a model thought up answers the fixed questions first**, every one of
+  them right, before it is tried once (`checking`).
+- **It only ever holds back a want of its own.** What someone asked for, what
+  its body needs and what can't wait go ahead.
+- **What was worked out with someone is told to them alone**; what is only its
+  own, to people who live there. Never with a stranger about.
+- **Forget one of its `roots` and it is gone**, and so is one about the thing
+  someone asked it to forget.
+
+### attempts.jsonl
+Each change it tried in itself (0.26): `text`, `area`, `move`, `skill`,
+`verdict` (`helped | didn't help | couldn't tell | knew that already |
+refused`), `won`, `lost`, `used` and `without` for a way, and `how` (the
+`learning` skill that idea was had with). What helped before is tried first,
+and one it has never tried gets its turn.
+
+### guesses.jsonl
+Knowing itself, tested (0.26). `text`, `topic` (`first`: what it will do with
+its own time; `go`: where it will want to go; `day`: what kind of day it will
+be; `word`: whether it will keep it), `day`, `guess`, `usual`, `options`,
+`sure`, `by` (`habit | skill | thought`), `open`, and once the day is over
+`came`, `right` and `settled_t`. **Written down before the day, and never shown
+to it while it chooses**, so that it can't make itself right.
+
+### growing.json
+What it is getting better at now (0.26): `focus` (`{"area", "since", "from":
+[right, n]}`) and `rest` (`{area: t}`, left alone for a while). It says it got
+better only when the difference is more than luck would make.
+
 ### Curiosity (0.21, derived — no file of its own)
 Gaps in what it knows about the household, read from what it holds: who
 someone is (seen on two or more days, nothing said about them), who looks
@@ -1165,8 +1253,9 @@ of them mechanical: no model decides what is private.
   names it brought into `graph.json` that nothing else still mentions. What it
   dreamed of it, pictured from it, or saw come of it goes too (0.23), and so
   does what it thought through, wished it had done, came to like, or was told
-  it is like because of it (0.24), or made of it (0.25). The request itself is not counted as a conversation. This is the only deletion
-  in the format. What is the mind's own (`own: true`: know-how, its days)
+  it is like because of it (0.24), made of it (0.25), or worked out from it
+  (0.26). The request itself is not counted as a conversation. This is the only
+  deletion in the format. What is the mind's own (`own: true`: know-how, its days)
   is not anyone's to forget, and (0.21) someone it doesn't recognize can't
   make it forget anything: of their words about its memory, only "off the
   record" is honored.
@@ -1540,8 +1629,8 @@ the same answer.
 Not a store: an output. `curriculum` writes, as JSON Lines, everything the
 mind has **verified** — grounded extractions with the quote that grounded
 them, mental states likewise, predictions with how they settled, self-tuning
-verdicts, and rooted practices — one example per line with its evidence and
-its verification. theMind never trains anything (rule 1: no dependencies, no
+verdicts, rooted practices, and skills that held (0.26) — one example per line
+with its evidence and its verification. theMind never trains anything (rule 1: no dependencies, no
 weights); it writes the training set its own guards and outcomes have
 already graded, for a host that chooses to fine-tune. That is the only
 genuinely recursive loop, and it stays under the owner's hand at the point

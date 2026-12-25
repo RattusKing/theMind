@@ -195,3 +195,28 @@ def minds(mind):
     m = doc(mind).get("minds")
     return {k: str(v.get("name") or "another mind") for k, v in m.items() if isinstance(v, dict)} \
         if isinstance(m, dict) else {}
+
+
+# ── changing itself (1.29) ───────────────────────────────────────────────────
+def improving(mind):
+    """May it work on itself? Yes, unless a person said no."""
+    return doc(mind).get("improve") is not False
+
+
+def set_improving(mind, on=True):
+    d = doc(mind)
+    d["improve"] = bool(on)
+    return _save(mind, d)
+
+
+def undone(mind):
+    """What a person took back: ids, and what makes a skill the same one."""
+    u = doc(mind).get("undone")
+    return {str(x) for x in u} if isinstance(u, list) else set()
+
+
+def undo(mind, *marks):
+    d = doc(mind)
+    d["undone"] = [x for x in (d.get("undone") if isinstance(d.get("undone"), list) else [])
+                   if x not in marks] + [m for m in marks if m]
+    return _save(mind, d)

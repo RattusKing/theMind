@@ -179,6 +179,9 @@ def forget_about(mind, topic, who=None):
         if key in (r.get("with") or []) and (matches(r) or matches({"text": " ".join(
                 [str(r.get("answer") or "")] + [s.get("text", "") for s in r.get("steps") or []])})):
             ids.add(r["id"])
+    for r in _everything(mind, "skills"):        # what it worked out from it (1.29)
+        if key in (r.get("with") or []) and matches(r):
+            ids.add(r["id"])
     for r in _everything(mind, "imaginings"):    # wasn't as it pictured (1.26)
         if any(key in (s.get("with") or []) and matches(s) for s in r.get("surprises") or []):
             ids.add(r["id"])

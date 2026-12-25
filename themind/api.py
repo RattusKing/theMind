@@ -412,6 +412,9 @@ class MindAPI:
     def diary(self, body, base_url):
         return {"diary": self.mind.diary(_n(body, 20)), "free_time": self.mind.free_time()}
 
+    def growing(self, body, base_url):
+        return self.mind.growing(_text(body, "who", 80), _names(body), bool(body.get("strangers")))
+
     def works(self, body, base_url):
         return {"works": self.mind.works(_n(body, 10))}
 
@@ -630,6 +633,7 @@ ROUTES = {
     ("GET", "/access"): MindAPI.access_get,
     ("POST", "/access"): MindAPI.access_post,
     ("GET", "/diary"): MindAPI.diary,
+    ("GET", "/growing"): MindAPI.growing,
     ("GET", "/works"): MindAPI.works,
     ("GET", "/friends"): MindAPI.friends,
     ("GET", "/letters"): MindAPI.letters_get,
@@ -846,6 +850,11 @@ def spec(base_url=""):
                         _obj({"name": _S, "why": _S}, ["name", "why"]))},
         "/api/diary": {"get": _op("getDiary", "What it did with its own free time, newest first",
                                   method="get", params=(("n", {"type": "integer"}),))},
+        "/api/growing": {"get": _op("getGrowing", "How it is getting better, as `who` may hear it: "
+                                    "what it's working on, its exams, what it worked out and "
+                                    "whether that held, and how well it knows itself", method="get",
+                                    params=(("who", _WHO), ("present", _PRESENT),
+                                            ("strangers", _STRANGERS)))},
         "/api/works": {"get": _op("getWorks", "What it has made in its workshop, newest first",
                                   method="get", params=(("n", {"type": "integer"}),))},
         "/api/friends": {"get": _op("getFriends", "The other minds it knows, and its own card",

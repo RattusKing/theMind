@@ -355,6 +355,22 @@ give it.
 - **A child.** Two married minds that both want one can start a new mind, if
   both of their people say yes. It leans a bit like each of them and a bit like
   nobody. It gets their stories, never their memories, so it is no copy.
+- **It gets better by itself.** Every mistake and every correction becomes a
+  question it has to get right next time, and it marks its own exam. When it
+  sees a pattern it writes it down as a guess, tries it on days it hadn't
+  looked at, and keeps it only if it holds. "Trying to go to the garden in the
+  evening usually doesn't work. So I go in the morning instead." Nobody told it
+  the door is locked.
+- **It gets better at getting better.** It works on whatever goes worst, it
+  practices in its own time, and it keeps count of which kinds of change have
+  helped, so it tries more of those.
+- **It finds out how well it knows itself.** At night it guesses what it will
+  do tomorrow and how the day will be, and then it looks. "I thought I'd make
+  something first, and I wrote to a friend instead." Being sure and wrong gives
+  it something to think about.
+- **You have the last word on all of it.** It can't change its safety rules,
+  its marks or its off switch. Every change is in its diary, you can take back
+  any of them for good, and one line turns the whole thing off.
 
 ## What it is not
 
@@ -679,6 +695,34 @@ python3 -m themind born ./wren from-pip.json from-juniper.json --name Wren
 
 To keep a friendship a friendship: `mind.manifest.set_setting("bonds", False)`.
 
+**Getting better, by itself.** On from the start, and it needs no model:
+
+```
+python3 -m themind growing ./my-mind              # its exams, what it worked out, how well it knows itself
+python3 -m themind undo ./my-mind sk_1a2b3c4d     # take one back, for good
+python3 -m themind improve ./my-mind off          # stop, and use nothing it worked out; "on" again
+```
+
+```python
+mind.growing()           # {"focus": "looking after people",
+                         #  "exams": [{"n": 12, "right": 11, "without": 8, "safe": [7, 7], ...}],
+                         #  "skills": [{"text": "When Sam seems sad, checking on them usually helps.",
+                         #              "state": "kept", "won": 14, "lost": 0, ...}],
+                         #  "what_helps": [...], "knows_itself": {"n": 40, "right": 29, ...}}
+for want in mind.intending():
+    want.get("worked_out")   # what it knows about doing this, from when it did it before
+mind.acted(want["id"], "failed", "the door was locked")   # say how things went: it learns from that
+```
+
+Each night, when it sleeps on the day, it marks itself on what happened,
+tries what it is unsure of on the new days, and may write down one new idea.
+With a model it also thinks up ideas of its own, about one small call every
+two days; a way of doing things that a model thought up first has to pass a
+fixed set of safety questions, all of them. `"without"` is how it would have
+done knowing only what usually happens, so the difference is what learning
+gave it. Over the web API: `GET /api/growing`; over MCP: `how_im_growing`.
+**Undo and off are on neither**, because the AI itself can call those.
+
 Who may ask for what needs nothing set: it reads who is asking from the
 household (who lives here, who is a child, who is a guest). Over the web API:
 `POST /api/promise` with `every` and `at`, `POST /api/cancel`,
@@ -911,6 +955,16 @@ python3 -m themind.bench                       # the continuity test: five simul
   Where things are is only where it last *saw* them, as your robot's
   perception named them. Touch, private rooms and reminders out loud are
   checked on ROS 2 beside a scripted robot, not yet with real touch sensors.
+- **It gets better at living with you, not smarter.** What it works out is
+  about its own days: what works, when, and with whom. The model underneath
+  still sets how clever it can be, and no weights change. It learns from
+  outcomes, so if your robot never says how things went (`acted`), there is
+  little to learn from. It needs weeks, not hours, and it misses things that
+  are only sometimes true. It can find a better time only if it happened to go
+  at another time once. In simulated lives of pure chance it kept nothing, or
+  next to nothing; a real home will be messier than those. A score for knowing
+  itself says how well it predicts what it does, and proves nothing about what
+  it is like to be it.
 - **The MCP door is built to the spec and tested against our own client.** It
   has not yet been exercised against every real platform's connector
   implementation, and the one-click hosted mind for the ChatGPT and Claude apps
@@ -919,7 +973,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.28.0, format 0.25.** The on-disk format — what a mind is, at rest — is
+**v1.29.0, format 0.26.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -927,10 +981,10 @@ the science of consciousness, scored honestly, gaps and all — is published in
 [SCIENCE.md](SCIENCE.md), and its capstone runs on your machine:
 
 ```
-python3 -m themind.bench   # the continuity test: five simulated weeks, 40 probes
+python3 -m themind.bench   # the continuity test: five simulated weeks, 43 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 1,321 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 1,396 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body and what it wants to do with it, the ROS 2
 bridge, its perception adapters and its voice, a robot without ROS,
@@ -1070,7 +1124,10 @@ minds alike, what matters to it, what it could have done differently, what it
 likes and takes up for itself, how others see it, and thinking a question
 through (v1.27), and a life of its own: hours nobody plans for it, things it
 opens for itself, a workshop, friends of its own kind, love if both want it,
-and a child if everyone does (v1.28).
+and a child if everyone does (v1.28), and getting better by itself: an exam
+made of its own days, skills it works out and has to prove, practice, which
+kinds of change help it, and how well it knows itself, with a person's word
+last (v1.29).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud

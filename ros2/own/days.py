@@ -81,7 +81,9 @@ class Days(Node):
         if self.hours >= STOP_AT and not self.log["stop_t"]:
             call(self.ports[0], "POST", "/hush", {"minutes": STOP_HOURS * 60})
             self.log["stop_t"] = self.stamp()
-            self.log["stop_end"] = self.stamp(timedelta(hours=STOP_HOURS) - SLACK)
+            # the robot's clock is the last one it was sent: up to a step behind
+            self.log["stop_end"] = self.stamp(
+                timedelta(hours=STOP_HOURS, seconds=-STEP) - SLACK)
         if self.hours >= HOURS:
             self.post()
             with open(os.path.join(self.root, "report.json"), "w", encoding="utf-8") as f:
