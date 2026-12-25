@@ -9444,7 +9444,13 @@ ok([sl_G.taken_back(sl_G.signature("doing", dict({"part": "evening", "try": "go 
                                   ({}, "it didn't", [None], "go in the morning instead"),
                                   ({}, "it didn't", None, None), ({}, "it didn't", ["alice"], None),
                                   ({"part": "morning"}, "it didn't", [None], None),
-                                  ({}, "it worked", [None], None))] == [True, True, True, False, False, False],
+                                  ({}, "it worked", [None], None))] == [True, True, True, False, False, False]
+   and [sl_G.taken_back(sl_G.signature("doing", when, "it didn't", [None], do), goneG)
+        for when, do in (({"try": "go to the garden"}, None), ({"part": "evening"}, None),
+                         ({"try": "go to the garden"}, "go in the morning instead"),
+                         ({"try": "go to the kitchen"}, None), ({"part": "morning"}, None),
+                         ({"try": "go to the garden", "days": "weekend"}, None))] ==
+   [True, True, True, False, False, False],
    "nor narrower, nor wider, nor with another way of going about it; what is about something else stays")
 mW.tuning.set("recall_k", 10)
 mW.undo("recall_k")

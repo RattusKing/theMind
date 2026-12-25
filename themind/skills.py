@@ -143,9 +143,11 @@ def taken_back(sig, gone):
     mine = sig.split("|")
     for mark in gone:
         m = mark.split("|")
-        if len(m) == 5 == len(mine) and m[1] and (m[0], m[2]) == (mine[0], mine[2]) and not m[4] and \
-                (m[3] == mine[3] or "*" in (m[3], mine[3])) and \
-                set(m[1].split(",")) <= set(mine[1].split(",")):
+        if len(m) != 5 or len(mine) != 5 or not m[1] or not mine[1] or m[4]:
+            continue
+        that, this = set(m[1].split(",")), set(mine[1].split(","))
+        if (m[0], m[2]) == (mine[0], mine[2]) and (that <= this or this <= that) and \
+                (m[3] == mine[3] or "*" in (m[3], mine[3])):
             return True
     return False
 
