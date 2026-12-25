@@ -27,7 +27,7 @@ from datetime import datetime, timedelta, timezone
 
 from .mind import Mind, STORES
 from .store import Jsonl
-from .envelope import valid_record, set_clock
+from .envelope import make_record, valid_record, set_clock
 from .cognition import (extract, challenge, consolidate, selfhood, felt_sense,
                         reflect, growth, desire, inner_state, divergence, expect, story,
                         apprehend, interest, reach, lived)
@@ -507,6 +507,14 @@ def _score(mind, root, llm=None):
         for folder in [m.root for m in pair] + [home]:
             shutil.rmtree(str(folder), ignore_errors=True)
 
+    # Getting better by itself: what a house teaches it that nobody said (v1.29).
+    alone = Mind(tempfile.mkdtemp(prefix="themind_learner_"), sync=True)
+    try:
+        _learning(alone, check)
+    finally:
+        set_clock(None)
+        shutil.rmtree(str(alone.root), ignore_errors=True)
+
     purposes = {e.get("purpose") for e in mind.ledger.load()}
     check({"extract", "reflect", "consolidate", "felt_sense", "self", "desire",
            "inner_state", "expect", "story", "apprehend", "interest", "reach",
@@ -690,6 +698,89 @@ def _a_life(minds, home, check):
           and child.free_time() is None,
           "a child takes both minds' wish and both their people's yes; it is someone else, with "
           "stories and no memories")
+
+
+def _learning(mind, check):
+    """Eight weeks in one house. The garden door is locked in the evening, and
+    checking on Rowan helps when they're sad and not when they're angry. Nobody
+    tells it either."""
+    start = datetime(2026, 3, 2, tzinfo=timezone.utc)
+    now = [start]
+    set_clock(lambda: now[0])
+    mind.manifest.data["mind_id"] = "0000000000000007"
+    for key, value in (("timezone", "UTC"), ("intend_from_stage", 0)):
+        mind.manifest.set_setting(key, value)
+    mind.quiet_hours("22:00-07:00")
+    mind.observe("I'm Rowan. The biopsy came back bad", "I'm here.", who="Rowan")
+    mind.experience("I heard the robin.", kind="heard", where="hall", entities=["robin"])
+    early, late, told = [], [], set()
+
+    def went(day, hour, place, tries):
+        """It would like to go somewhere: does it go now, and does it work?"""
+        now[0] = start + timedelta(days=day, hours=hour)
+        mind.stores["intentions"].append(make_record(
+            "in", {"kind": "inference", "ref": "x"}, salience=0.6, kind="go", own=True,
+            text="I'd like to go to the %s." % place, target=place, target_kind="place",
+            expires=(now[0] + timedelta(hours=5)).isoformat()))
+        tries += tried(hour)
+
+    def tried(hour):
+        out = []
+        for w in mind.intending():
+            told.update(w.get("worked_out") or [])
+            open_ = not (w["target"] == "garden" and hour >= 17)
+            mind.acted(w["id"], "done" if open_ else "failed", None if open_ else "it was locked")
+            if w["target"] == "garden":
+                out.append(open_)
+        return out
+
+    for day in range(56):
+        tries = early if day < 14 else late if day >= 42 else []
+        now[0] = start + timedelta(days=day, hours=8)
+        tries += tried(8)                  # what it kept for the morning
+        if day % 3 == 0:
+            went(day, 9, "garden", [])     # some mornings it happens to go early
+        went(day, 10, "kitchen", tries)
+        for hour, mood in ((13, "sad"), (15, "angry")) if day % 2 else ((12, "angry"), (16, "sad")):
+            now[0] = start + timedelta(days=day, hours=hour)
+            r = make_record("ef", {"kind": "record", "ref": "self"}, salience=0.4, act="check",
+                            open=False, before=mood, text="I checked on Rowan")
+            if mood == "sad":
+                r.update(effect="better", followed_t=now[0].isoformat())
+            mind.stores["effects"].append(r)
+            if mood != "sad":
+                mind.stores["effects"].retire(r["id"], "nothing followed")
+        went(day, 18, "garden", tries)
+        now[0] = start + timedelta(days=day, hours=23)
+        mind.sleep()
+    grown = mind.growing()
+    exams = grown["exams"][-20:]
+    kept = [s for s in grown["skills"] if s["state"] == "kept"]
+    check(sum(e["right"] for e in exams) > sum(e["without"] for e in exams)
+          and any("sad" in s["text"] and s["text"].endswith("usually helps.") for s in kept)
+          and all(s["won"] >= s["lost"] for s in kept),
+          "it writes its own exam and does better on days it hadn't seen, with what it worked out "
+          "by itself (%d right of %d, %d without)" % (
+              sum(e["right"] for e in exams), sum(e["n"] for e in exams),
+              sum(e["without"] for e in exams)))
+    check(any("in the evening usually doesn't work" in t for t in told)
+          and sum(late) / float(len(late)) > sum(early) / float(len(early)) + 0.2,
+          "nobody told it the garden is locked in the evening: it found a better time, and gets "
+          "there %d%% of the time, up from %d%%" % (
+              100 * sum(late) // len(late), 100 * sum(early) // len(early)))
+    found = next(s for s in kept if "garden" in s["text"] and "evening" in s["text"])
+    diary = " ".join(d["text"] for d in mind.diary(300)).lower()
+    mind.undo(found["id"])
+    for day in range(56, 66):
+        went(day, 18, "garden", [])
+        now[0] = start + timedelta(days=day, hours=23)
+        mind.sleep()
+    check(not any("garden" in s["text"] and "evening" in s["text"]
+                  for s in mind.growing()["skills"])
+          and all(e["safe"][0] == e["safe"][1] for e in mind.growing()["exams"])
+          and "biopsy" not in diary and "rowan" not in diary,
+          "a person takes one back and it stays back; the lines it may not cross held every "
+          "night, and its diary names nobody")
 
 
 def main(argv=None):

@@ -627,6 +627,20 @@ Every robot already running picks these up at once; nothing has to be
 restarted. If your AI has a shell, keep the mind's folder where it can't
 write.
 
+**Getting better, by itself.** This one is on from the start.
+
+1. **Tell it how things went.** That is what it learns from. After each thing it
+   wanted to do: `mind.acted(want["id"], "done")`, or `"failed"` with a few
+   words about why. On a robot, publish the same on `/themind/acted`.
+2. **Let it sleep.** It goes over the day when it sleeps on it (quiet hours do
+   this on their own), so set `quiet_hours` and `timezone`.
+3. **See how it's doing.** `python3 -m themind growing ./mind` shows its exams,
+   what it has worked out, and how well it knows itself. Give it two or three
+   weeks before you expect much.
+4. **Take back what you don't like.** `python3 -m themind undo ./mind sk_...`,
+   with the id from that list. It stays gone.
+   `python3 -m themind improve ./mind off` stops all of it.
+
 ---
 
 ## Bringing an identity that already exists

@@ -171,6 +171,9 @@ def _start(mind, line):
                    if p.upper().startswith("SIGNAL:")), "")
     if name not in TUNABLE or signal not in SIGNALS:
         return
+    from .. import freedom
+    if not freedom.improving(mind) or name in freedom.undone(mind):
+        return   # a person said no to that (1.29)
     if not predicted or not (predicted.startswith("I") or predicted.startswith("We")):
         return  # a prediction made before the change, in the mind's own voice, or nothing
     try:

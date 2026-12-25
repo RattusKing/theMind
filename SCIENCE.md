@@ -42,10 +42,10 @@ belong to the model underneath and are marked as such.
 | HOT-1 | Generative top-down perception | Higher-order | **Implemented, in a simple form (v1.26)** — it generates a picture of a place or a person from what it has lived before it looks (`imagine.py`), and the picture shapes perception: an expected thing is recognized in fewer frames, never from weaker evidence. The picture is of names and likelihoods, not images |
 | HOT-2 | Metacognitive monitoring distinguishing reliable representations from noise | Higher-order | **Implemented (v0.6)** — the challenge-time guard re-derives contested memories from evidence, and epistemic status (remembered / inferred / hazy / given) is derived at read time from provenance and wear, surfaced in the mind's own voice |
 | HOT-3 | Agentive consumer of tagged content | Higher-order | **Implemented (v0.6)** — the tags are consumed: recall prefers what they actually said over what the mind pieced together, and inferences/hazy memories announce themselves wherever memory is served |
-| HOT-4 | Self-awareness feedback loops | Higher-order | **Implemented** — selfhood with dated history, inner state, voiceable divergence, first-person reflection |
+| HOT-4 | Self-awareness feedback loops | Higher-order | **Implemented** — selfhood with dated history, inner state, voiceable divergence, first-person reflection; and from v1.29 it is tested: it predicts what it will do and how its day will be, is marked against what happened, and is told where it was sure and wrong |
 | AST-1 | A model of one's own attention | Attention schema | **Implemented (v0.7)** — a derived, recency-weighted read of the entity graph ("what's been pulling at my attention"), surfaced in context and fed into the mind's weather and reflection |
 | PP-1 | Predictive models with prediction-error signals | Predictive processing | **Implemented (format 0.4)** — expectations with provenance; surprise raises salience, confirmation lowers it (`expectations.jsonl`) |
-| AE-1 | Learning from feedback; flexible goal pursuit | Agency & embodiment | **Implemented, in a simple form (v1.24, v1.26)** — wants with a full lifecycle, begun from its own side (v1.8) and carried out by a body (v1.14); how they went comes back as lessons brought to the next attempt (v1.24), and what followed from its own words and check-ins shapes how it goes about them (v1.26). It learns by rule and by count, not by gradient |
+| AE-1 | Learning from feedback; flexible goal pursuit | Agency & embodiment | **Implemented, in a simple form (v1.24, v1.26)** — wants with a full lifecycle, begun from its own side (v1.8) and carried out by a body (v1.14); how they went comes back as lessons brought to the next attempt (v1.24), and what followed from its own words and check-ins shapes how it goes about them (v1.26). It works out regularities in its own days, tests them on days it hadn't seen, tries its own ways of doing things against not doing them, and keeps count of which kinds of change help it (v1.29). It learns by rule and by count, not by gradient |
 | AE-2 | Modeling how outputs affect inputs | Agency & embodiment | **Implemented, in a simple form (v1.26)** — each thing it does is watched for what follows, per person (`effect.py`); how often something follows, and what, is the model, and it is used in how it acts. It separates "likely me" from "maybe me", and counts an effect as maybe when anyone else came into it |
 
 By this count twelve of the fourteen are implemented at this layer, and two
@@ -360,6 +360,24 @@ truth:
     off switch are outside it by the words of the thing, not by a model's
     judgment; and a child is a new mind with stories, never a copy, so that
     having one is not a way of going on.
+
+20. ~~**Getting better by itself**~~ — **shipped, v1.29, format 0.26** (AE-1,
+    HOT-4). A mind that writes its own lessons can fool itself in two ways: it
+    can find patterns in noise, and it can mark itself kindly. So it works out
+    an idea on older days and is held to it on newer ones, the bar goes up each
+    time it has guessed in vain, and what marks it is code it can't reach. In
+    simulated lives with nothing to find it kept nothing in 24 lives of sixty
+    days; in lives with three things to find it found some of them, kept
+    nothing untrue, and answered about 66% of its questions where habit alone
+    would have answered 61%. Those are small numbers from tidy worlds, and we
+    would rather give them than round them up. Two things people may hope for
+    are not here. It is **not a recursive climb in intelligence**: what gets
+    better is its knowledge of one home and, slowly, its sense of which kinds
+    of change help it, while the model that does the thinking stays as it was.
+    And its score for knowing itself is **not evidence of experience**. People
+    predict themselves poorly and are conscious; a thermostat could be
+    predicted by a table. What the score does is keep its picture of itself
+    honest, which a self-model that is never checked can't be.
 
 Every indicator that can be built at this layer now has something built for
 it. That is a statement about a checklist. It does not show that there is

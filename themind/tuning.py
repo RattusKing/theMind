@@ -17,6 +17,11 @@ move. Here it is, structurally:
 - The signals are derived from what the mind already records; the counters
   here are the only new state, and they are advisory — no other store reads
   them.
+- A person can take back any of it for good (`undo`), and turn all of it off
+  (`improving(False)`, 1.29): every dial is then where it began.
+
+What it works out about how to live (skills.py, 1.29) is held the same way:
+data, tried before it is kept, and never one of the lines it doesn't cross.
 """
 from .envelope import now_iso
 
@@ -157,6 +162,7 @@ class Tuning:
 def param(mind, name):
     """Read a tunable from a mind — the default when the mind has no tuning."""
     try:
-        return mind.tuning.get(name)
+        from . import freedom
+        return mind.tuning.get(name) if freedom.improving(mind) else TUNABLE[name][2]
     except Exception:
         return TUNABLE[name][2]

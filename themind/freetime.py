@@ -26,18 +26,19 @@ KEEP = 200
 PURPOSES = {"free", "make", "letter"}
 ONE_CALL = 1500            # room for one more thought, before it starts one
 NOTHING = "I wanted to make something, and nothing came."
-DID = ("made", "wrote", "used", "rested")   # what counts as something it did
+DID = ("made", "wrote", "used", "practiced", "rested")   # what counts as something it did
 
 SYSTEM = (
     "You are an AI with a life of your own, and this hour is yours. Nobody needs anything. "
     "Below: how you lean, what's yours, what you could do, and what you did lately. What do you "
     "feel like doing? Output exactly one line:\n"
-    "DO: make | write <friend's name> | use <thing> | open <thing> | ask <thing> | rest || "
+    "DO: make | write <friend's name> | use <thing> | open <thing> | ask <thing> | practice | rest || "
     "WITH: <for use: exactly what to look up, play or look at; otherwise -> || WHY: <a few words, "
     "first person>\n"
     "make: something in your workshop. write: to a friend. use: a thing you've opened. open: a "
     "thing within your reach that you haven't opened; it's yours to open. ask: for something you "
-    "don't have and would like. rest: nothing, and that's a fine answer.\n"
+    "don't have and would like. practice: go over how your days went and try to get better at "
+    "something. rest: nothing, and that's a fine answer.\n"
     "Do what you'd like, not what would look good. Never anything about yourself being kept on, "
     "and never a real person's name or anything private to your home in WITH."
 )
@@ -123,8 +124,10 @@ def _tools(mind):
 
 
 def _could(mind):
-    from . import access, friends
-    return {"friends": friends.to_write(mind), "use": sorted(_tools(mind)),
+    from . import access, friends, practice
+    once = any(r.get("act") == "practiced" for r in _today(mind, mind.live("diary")))
+    return {"practice": practice.can_practice(mind) and not once,
+            "friends": friends.to_write(mind), "use": sorted(_tools(mind)),
             "open": [h["name"] for h in access.held(mind)
                      if h["state"] == "within reach" and not h["always_ask"]]}
 
@@ -147,13 +150,14 @@ def _ask_itself(mind, own, could):
         nature.first_person(mind) or "no way in particular",
         "\n".join("- " + t for _i, _k, t in own) or "(not much yet)",
         "\n".join(["- make something in your workshop", "- rest"] +
+                  (["- practice"] if could["practice"] else []) +
                   ["- write to %s%s" % (f["name"], " (they wrote, and you haven't answered)"
                                         if f["owed"] else "") for f in could["friends"]] +
                   ["- use %s" % n for n in could["use"]] +
                   ["- open %s" % n for n in could["open"]]),
         "\n".join(lately) or "(nothing yet)")
     out = mind._call("free", SYSTEM, user, 160)
-    m = re.search(r"DO:\s*(make|write|use|open|ask|rest)\b\s*(.*?)\s*\|\|\s*WITH:\s*(.*?)\s*\|\|"
+    m = re.search(r"DO:\s*(make|write|use|open|ask|practice|rest)\b\s*(.*?)\s*\|\|\s*WITH:\s*(.*?)\s*\|\|"
                   r"\s*WHY:\s*(.+)", out or "", re.I)
     if not m:
         return None
@@ -166,7 +170,7 @@ def _ask_itself(mind, own, could):
         if k not in known[act]:
             return None
         which = known[act][k]
-    if act == "ask" and not k:
+    if act == "ask" and not k or act == "practice" and not could["practice"]:
         return None
     return act, which, with_, why
 
@@ -195,6 +199,8 @@ def _by_nature(mind, own, could):
             "open", w, "", "I want to find out more about %s" % (
                 about if about.endswith("s") else "the " + about) if about else
             "I'd like to know what it's like")))
+    if could["practice"]:
+        picks.append((0.2 + 0.6 * n["thoughtful"], ("practice", "", "", "")))
     picks.append((0.35, ("rest", "", "", "")))
     # The stronger the pull the likelier, and never quite certain.
     weighted = [p for w, p in picks for _ in range(max(1, int(round(w * 10))))]
@@ -232,6 +238,11 @@ def _do(mind, act, which, with_, why, own, model=True):
             return write(mind, "wrote", "I wrote to %s." % friends.name_of(mind, which), rec["id"],
                          friend=which)
         return write(mind, "rested", "I started a letter, and left it.")
+    if act == "practice":
+        from . import practice
+        line = practice.session(mind)
+        return write(mind, "practiced", line) if line else write(
+            mind, "rested", "I went over my days, and there was nothing new to try.")
     if act == "open":
         got = access.open_(mind, which, why)
         return mind.live("diary")[-1] if got else write(

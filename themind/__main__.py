@@ -18,7 +18,7 @@ from .mind import Mind
 
 
 OWN = ("allow", "take-away", "yes", "no", "free-time", "diary", "card", "introduce", "child-gift",
-       "born")
+       "born", "growing", "undo", "improve")
 
 
 def _is_mind(path):
@@ -36,7 +36,7 @@ def _own(args):
             return 0
         if not _is_mind(args.mind):
             raise ValueError("not a mind folder (no manifest.json): %s" % args.mind)
-        mind = Mind(args.mind, readonly=args.cmd == "diary")
+        mind = Mind(args.mind, readonly=args.cmd in ("diary", "growing"))
         if args.cmd == "allow":
             mind.allow(args.name, args.what, cost=args.cost, ask=args.ask, loud=args.loud)
             need = next((h["always_ask"] for h in mind.access() if h["name"] == args.name), None)
@@ -63,6 +63,20 @@ def _own(args):
             for h in mind.access():
                 if h["state"] == "asked":
                     print("asking for %s: %s" % (h["name"], h["why"]))
+        elif args.cmd == "growing":
+            from .show import report
+            r = report(mind)
+            for line in (r.get("getting_better") or []) + (r.get("worked_out") or []) or [
+                    "nothing yet: not enough days to test itself on"]:
+                print(line)
+        elif args.cmd == "undo":
+            was = mind.undo(args.change)
+            if was is None:
+                raise ValueError("nothing by that name to undo (see `growing` for the ids)")
+            print("undone, and it won't come back: %s" % was)
+        elif args.cmd == "improve":
+            print("it may work on itself" if mind.improving(args.on == "on") else
+                  "it won't work on itself, and uses nothing it worked out")
         elif args.cmd == "card":
             if args.name:
                 mind.goes_by(args.name)
@@ -139,6 +153,14 @@ def main(argv=None):
     f.add_argument("--acts", type=int, default=None, help="the most things it does in a day")
     d = sub.add_parser("diary", help="what it did with its own time, and what it's asking for")
     d.add_argument("mind")
+    gr = sub.add_parser("growing", help="how it is getting better, and what it worked out")
+    gr.add_argument("mind")
+    un = sub.add_parser("undo", help="take back something it changed in itself, for good")
+    un.add_argument("mind")
+    un.add_argument("change", help="the id from `growing` (sk_...), or the name of a dial")
+    im = sub.add_parser("improve", help="may it work on itself?")
+    im.add_argument("mind")
+    im.add_argument("on", choices=("on", "off"))
     c = sub.add_parser("card", help="its card, to introduce it to another mind")
     c.add_argument("mind")
     c.add_argument("--name", default=None, help="what other minds call it")

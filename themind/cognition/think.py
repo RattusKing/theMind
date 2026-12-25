@@ -176,6 +176,12 @@ def _wonders(mind):
                        "do now?" % h.get("of", ""), [owner(h)], [h["id"]], h.get("of", ""))
     except Exception:
         pass
+    try:
+        from .. import selfknow
+        for g in selfknow.surprises(mind):   # it was sure, and it didn't know itself (1.29)
+            yield ("myself", "%s What does that say about me?" % g["text"], None, [g["id"]], g["text"])
+    except Exception:
+        pass
     for r in reversed(mind.live("reflections")):
         if r.get("kind") == "surprise" and age_days(r.get("t")) <= 3:
             yield ("surprise", "Why did this go differently than I expected? %s" % (

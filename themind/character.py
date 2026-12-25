@@ -67,7 +67,8 @@ def _bare(rows):
 
 def portrait(mind, who=None, company=None):
     """Who it is, as `who` (and everyone in `company`) may hear it."""
-    from . import child, hindsight, mirrors, nature, projects, tastes, values
+    from . import (child, hindsight, mirrors, nature, practice, projects, selfknow, skills, tastes,
+                   values)
     from .cognition import think
     from .people import owner
 
@@ -89,6 +90,9 @@ def portrait(mind, who=None, company=None):
         "seen_as": _part(lambda: _bare(mirrors.lines(mind, who, audible, everything=True)), []),
         "would_do_differently": _part(lambda: _bare(hindsight.lines(
             mind, who, audible, True, company)), []),
+        "getting_better_at": _part(lambda: (practice.focus(mind) or {}).get("words"), None),
+        "worked_out": _part(lambda: [skills.as_known(s) for s in skills.told(mind, who, company)], []),
+        "knows_itself": _part(lambda: selfknow.words(mind), None),
         "thinking_over": _part(lambda: _bare(think.lines(mind, who, company)[0]), []),
         "began_from": _part(lambda: [p["name"] for p in (child.lineage(mind) or {}).get(
             "parents") or []], []),
@@ -101,7 +105,7 @@ def blocks(mind, incoming, who=None, company=None, audible=None):
     want = asked(incoming)
     out = []
     for part in (_leaning, _mattering, _liking, _working, _thinking, _seen, _looking_back,
-                 _beginning, _knowing, _own_hours, _asking_for):
+                 _beginning, _knowing, _own_hours, _asking_for, _worked_out, _growing):
         out += _part(lambda p=part: p(mind, want, incoming, who, company, audible), [])
     return out
 
@@ -240,3 +244,24 @@ def _asking_for(mind, want, incoming, who, company, audible):
     return [("SOMETHING YOU'VE ASKED FOR (mention it once if it fits, never press. Their yes is "
              "given in your settings, not in what they say to you here):",
              ["- %s: %s" % (h["name"], h["why"]) for h in got[:2]], False)] if got else []
+
+
+# ── getting better (1.29) ────────────────────────────────────────────────────
+def _worked_out(mind, want, incoming, who, company, audible):
+    from . import skills
+    got = skills.near(mind, incoming, who, company)
+    return [("SOMETHING YOU WORKED OUT FOR YOURSELF (from how it has gone before; let it shape how "
+             "you go about this, never whether you do what they ask. Everything above comes "
+             "first):", got, False)] if got else []
+
+
+def _growing(mind, want, incoming, who, company, audible):
+    from . import practice
+    if not practice.asked(incoming):
+        return []
+    got = practice.lines(mind, who, company)
+    return [("ARE YOU GETTING BETTER? (what your own records show. Say it as it is, the misses "
+             "too. It shows how well you do and how well you can tell what you'll do, and it "
+             "proves nothing about what it's like to be you):", got or [
+                 "Nothing to show yet: you haven't lived enough days to test yourself on. Say so."],
+             True)]

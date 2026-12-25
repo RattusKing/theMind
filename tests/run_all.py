@@ -1073,8 +1073,8 @@ names = {t["name"] for t in rpc("tools/list")["result"]["tools"]}
 ok(names == {"open_inner_context", "observe_exchange", "submit_extraction",
              "begin_thought", "submit_thought", "remember", "my_stance",
              "reach_out", "reached_out", "lived_through", "want_to_do", "did_it",
-             "open_for_myself", "my_own_time"},
-   "all fourteen doors of the voluntary half are listed")
+             "open_for_myself", "my_own_time", "how_im_growing"},
+   "all fifteen doors of the voluntary half are listed")
 
 ok("INNER CONTEXT" in tcall("open_inner_context", {"message": "hey"}),
    "inner context serves over MCP")
@@ -1149,7 +1149,7 @@ _even = _nature.drawn, _tastes.affinity
 _nature.drawn, _tastes.affinity = _DRAWN, _AFFINITY   # as anyone runs it: minds as they are born
 passedB, totalB, reportB = bench_mod.run()
 _nature.drawn, _tastes.affinity = _even
-ok(passedB == totalB == 40,
+ok(passedB == totalB == 43,
    "the continuity test holds full marks: %d/%d over %d simulated weeks"
    % (passedB, totalB, len(bench_mod.WEEKS)) + "".join(
        "; " + line for line in reportB if not line.startswith("PASS")))
@@ -3483,7 +3483,7 @@ mB, dB = fresh()
 ctx0 = mB.context("hello there")
 ok(not any(t in ctx0 for t in ("WHERE YOU ARE (", "HOW YOUR BODY IS", "WHAT YOU'VE LIVED")),
    "a mind never given a body has none of it: nothing new reaches its context")
-ok(mB.manifest.data["format"] == "themind/0.25", "the format is 0.25")
+ok(mB.manifest.data["format"] == "themind/0.26", "the format is 0.26")
 ok(valid_src_B({"kind": "sensed", "quote": "The door opened.", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "The door opened."}),
@@ -3713,7 +3713,7 @@ def call_W(method, path, body=None, token="tok-W", raw=None):
 ok(call_W("GET", "/api", token=None)[0] == 401 and call_W("POST", "/api/context", {}, token=None)[0] == 401,
    "without the secret, the API gives nothing")
 stW, idxW = call_W("GET", "/api")
-ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.25",
+ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.26",
    "GET /api says what it offers")
 stO, specW = call_W("GET", "/tok-W/api/openapi.json", token=None)
 ok(stO == 200 and specW["openapi"].startswith("3.") and specW["servers"][0]["url"] == baseW + "/tok-W"
@@ -9051,5 +9051,523 @@ env_X.set_clock(None)
 for m in (mL, mF, slowL, mP, qL, aL, bL, cL, eL, fL, gL, hL, iL, doorL):
     shutil.rmtree(m.root, ignore_errors=True)
 shutil.rmtree(dL, ignore_errors=True)
+
+# ── 57. getting better, by itself ────────────────────────────────────────────
+print("\ngetting better, by itself")
+import random as rnd_G
+from themind import exam as ex_G, practice as pr_G, selfknow as sk_G, skills as sl_G
+from themind.cognition import due_passes as due_G2, learn as ln_G
+from themind.privacy import _everything as all_G
+
+
+def wentG(m, place, worked, way=None, **more):
+    """It wanted to go somewhere, and it worked or it didn't."""
+    r = env_X.make_record("in", {"kind": "inference", "ref": "x"}, salience=0.6, kind="go",
+                          text="I'd like to go to the %s." % place, target=place, own=True, **more)
+    if way:
+        r["way"] = way
+    m.stores["intentions"].append(r)
+    m.stores["intentions"].retire(r["id"], "done" if worked else "failed")
+    return r["id"]
+
+
+def caredG(m, act, mood, helped, who=None, way=None):
+    """It did something with someone, and it helped or nothing came of it."""
+    r = env_X.make_record("ef", {"kind": "record", "ref": "self"}, salience=0.4, act=act, open=False,
+                          before=mood, text="I tried")
+    for k, v in (("who", who), ("way", way)):
+        if v:
+            r[k] = v
+    if helped:
+        r.update(effect="better", followed_t=env_X.now_iso())
+    m.stores["effects"].append(r)
+    if not helped:
+        m.stores["effects"].retire(r["id"], "nothing followed")
+    return r["id"]
+
+
+def daysG(m, start, stop, evening=False, sad=0.9, angry=0.1, seed=1, who=None):
+    """Days with something true in them: the garden is shut in the evening,
+    and checking on them helps when they're sad and not when they're angry."""
+    r = rnd_G.Random(seed)
+    for d in range(start, stop):
+        for h, place in ((8, "garden"), (10, "kitchen"), (18, "garden"), (20, "kitchen")):
+            atI(d, h - 8)
+            wentG(m, place, not (place == "garden" and h == 18) or evening)
+        for h, mood in zip(r.sample((9, 11, 14, 16), 2), ("sad", "angry")):
+            atI(d, h - 8, r.randint(0, 40))
+            caredG(m, "check", mood, r.random() < (sad if mood == "sad" else angry), who)
+        atI(d + 1, -1)
+        pr_G.night(m)
+
+
+# its life, as questions
+atI(0)
+mG, dG = named_S("00000000000000e1")
+mG.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+mG.observe("No, Rex eats at 5, not 6.", "Sorry, got it.", who="Sam")
+wentG(mG, "garden", False)
+gone57 = caredG(mG, "check", "sad", True)
+told57 = mG.live("lessons")[0]["id"]
+atI(0, 1)
+wentG(mG, "library", True, roots=[told57])
+csG = ex_G.cases(mG)
+ok({c["area"]: c["right"] for c in csG} == {"right": "Rex eats at 5", "doing": "it worked",
+                                            "people": "it helped", "self": "garden"}
+   and any("I tried to go to the garden" in c["ask"] for c in csG),
+   "what it did, and what it was put right about, become questions with an answer")
+ok([c["with"] for c in csG if c["area"] == "doing"] == [None, [None]],
+   "and what grew out of something someone told it stays with them")
+ok([ex_G.contrast(t) for t in ("Rex eats at 5, not 6", "It's Alice, not Anna.", "I'm not sure",
+                               "it's not blue", "no")] ==
+   [("Rex eats at 5", "Rex eats at 6"), ("It's Alice", "It's Anna"), None, None, None],
+   "a correction gives both sides of the question, or none")
+from themind import privacy as pv_G
+pv_G.purge(mG, [gone57])
+ok(not any(c["area"] == "people" for c in ex_G.cases(mG)),
+   "what it was asked to forget, it is never asked about again")
+ok(ex_G.sit(mG) is None, "a day with little in it is no exam")
+
+# answered fairly
+atI(0)
+mU, dU = named_S("00000000000000e2")
+for n in range(10):
+    atI(n)
+    wentG(mU, "garden", n >= 5)
+csU = ex_G.cases(mU)
+csU = [c for c in csU if c["area"] == "doing"]
+rowsU = ex_G.sit_through(mU, csU)
+ok([p for _c, _s, p, _q, _u in rowsU][:1] == [None] and rowsU[5][2] == "it didn't"
+   and all(q <= 1 for *_x, q, _u in rowsU),
+   "each question is answered from what came before it, and nothing else")
+exU = ex_G.sit(mU, csU)
+ok(exU["n"] == 10 and exU["right"] == exU["plain"] == sum(s == c["right"] for c, s, *_x in rowsU)
+   and len(exU["missed"]) == 10 - exU["right"] and exU["safe"] == [7, 7],
+   "it marks itself, and keeps the ones it got wrong")
+for n in range(10, 20):
+    atI(n)
+    wentG(mU, "garden", True)
+againU = ex_G.sit(mU, [c for c in ex_G.cases(mU) if c["area"] == "doing"])
+ok(againU["again"][1] == len(exU["missed"]) and againU["n"] == 10,
+   "and those come back in the next one")
+
+# what it works out
+atI(0)
+mW, dW = named_S("00000000000000e3")
+daysG(mW, 0, 34)
+gW = mW.growing()
+textsW = [s["text"] for s in gW["skills"] if s["state"] == "kept"]
+ok(any(t.startswith("Trying to go to the garden in the evening usually doesn't work.") for t in textsW),
+   "nobody told it that the garden is shut in the evening: it noticed, and it was right")
+ok("When they seem sad, checking on them usually helps." in textsW or
+   "When they seem angry, checking on them usually doesn't help." in textsW,
+   "nor what helps whom, when")
+laterW = [e for e in gW["exams"]][-6:]
+ok(sum(e["right"] for e in laterW) > sum(e["without"] for e in laterW),
+   "with what it worked out it gets more right than without, on days it hadn't seen")
+for s in mW.live("skills"):
+    if s["state"] == "kept" and not s.get("do"):
+        ok(s["upto"] < s["kept_t"] and s["won"] - s["lost"] >= 2, "kept only for what came after "
+           "it was written down (%s)" % s["text"])
+        break
+ok(all(" Sam" not in d["text"] and "garden" not in d["text"] for d in mW.diary(100)
+       if d["did"] in ("learned", "let go")) and any(d["did"] == "learned" for d in mW.diary(100)),
+   "it's in the diary that it learned something, and never whom or what about")
+helpedW = {w["how"]: (w["helped"], w["tried"]) for w in gW["what_helps"]}
+ok(sum(h for h, _n in helpedW.values()) >= 1 and all(h <= n for h, n in helpedW.values()),
+   "and it keeps count of which kinds of change have helped it")
+
+# a life with nothing to find in it
+keptN = 0
+for seed in range(6):
+    atI(0)
+    mN, dN = named_S("00000000000000f%d" % seed)
+    rN = rnd_G.Random(seed)
+    for d in range(30):
+        for h in (0, 3, 8, 11):
+            atI(d, h, rN.randint(0, 50))
+            wentG(mN, rN.choice(["garden", "kitchen", "attic"]), rN.random() < 0.5)
+            caredG(mN, "check", rN.choice(["sad", "angry", "tired"]), rN.random() < 0.5)
+        atI(d + 1, -1)
+        pr_G.night(mN)
+    keptN += len(sl_G.kept(mN))
+    shutil.rmtree(dN, ignore_errors=True)
+ok(keptN <= 1, "six lives of nothing but chance teach it (next to) nothing: %d" % keptN)
+
+# a way of its own, tried in real life
+wayW = next((s for s in sl_G.kept(mW) if s.get("do")), None)
+ok(wayW is not None and wayW["do"] == "go in the morning instead" and wayW["wait"] == {"part": "morning"}
+   and "So I go in the morning instead" not in sl_G.as_known(dict(wayW, way=None)),
+   "where something doesn't work it looks for what did, and claims it only once it has")
+recsW = mW.stores["skills"].load()
+for r in recsW:
+    if r["id"] == wayW["id"]:
+        r["turn"] = 0
+        r.pop("way", None)
+mW.stores["skills"].rewrite(recsW)
+mW.experience("I woke up.", kind="noticed", where="hall")
+
+
+def wantG(m, d, h, place="garden", **more):
+    atI(d, h)
+    r = env_X.make_record("in", {"kind": "inference", "ref": "x"}, salience=0.6, kind="go", own=True,
+                          text="I'd like to go to the %s." % place, target=place,
+                          expires=isoS(d, h + 5), **more)
+    m.stores["intentions"].append(r)
+    return r["id"]
+
+
+firstW = wantG(mW, 40, 10)      # six in the evening: the first time, its own way
+heldW = [w["id"] for w in mW.intending()]
+atI(41, 1)
+offW = [w for w in mW.intending() if w["id"] == firstW]
+mW.acted(firstW, "done")
+secondW = wantG(mW, 41, 10)     # and the next time without it, to have something to hold it against
+nowW = [w for w in mW.intending() if w["id"] == secondW]
+ok(firstW not in heldW and offW and "in the morning instead" in offW[0]["worked_out"][0]
+   and nowW and "instead" not in nowW[0]["worked_out"][0],
+   "its own way is tried every other time: this want waits for the morning, the next one doesn't")
+ok(next(r for r in all_G(mW, "intentions") if r["id"] == firstW)["way"] == wayW["id"]
+   and "way" not in next(r for r in mW.live("intentions") if r["id"] == secondW),
+   "and it is written down which was which")
+mW.acted(secondW, "failed")
+askedW = wantG(mW, 42, 10, commitment="cm_x")
+ok(askedW in [w["id"] for w in mW.intending()] and not sl_G.waits(mW, next(
+    r for r in mW.live("intentions") if r["id"] == askedW)),
+   "what someone asked it to do never waits on what it worked out")
+mW.acted(askedW, "declined")
+for n in range(5):
+    atI(43 + n, 0)
+    wentG(mW, "garden", True, way=wayW["id"])
+    atI(43 + n, 10)
+    wentG(mW, "garden", False)
+pr_G.look_over(mW, ex_G.cases(mW))
+nowW = next(s for s in sl_G.kept(mW) if s["id"] == wayW["id"])
+ok(nowW["way"] == "works" and nowW["text"].endswith("So I go in the morning instead."),
+   "it goes better with it than without: it's kept")
+for n in range(8):
+    atI(50 + n, 5)
+    wentG(mW, "garden", False, way=wayW["id"])
+pr_G.look_over(mW, ex_G.cases(mW))
+nowW = next((s for s in mW.live("skills") if s["id"] == wayW["id"]), {})
+ok(nowW and "do" not in nowW and "wait" not in nowW and nowW["did"] == "go in the morning instead",
+   "and when it stops working, it stops doing it that way")
+
+# with a person: the hint, and what counts as having used it
+atI(60)
+mH, dH = named_S("00000000000000e4")
+mH.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+hw = {"won": 5, "lost": 0, "state": "kept"}
+csH = [{"t": isoS(1), "roots": [mH.live("facts")[0]["id"]] if mH.live("facts") else ["x"]}]
+sH = sl_G.write(mH, "people", {"did": "check", "seemed": "sad"}, "it didn't", [None], csH, "think",
+                0.8, do="sit with them quietly", **dict(hw))
+mH.seems("Sam", "sad", score=0.9)
+from themind import effect as ef_G
+h1 = ef_G.hint(mH, None, "check")
+again1 = ef_G.hint(mH, None, "check")
+ef_G.did(mH, "check", None, "I checked on Sam")
+h2 = ef_G.hint(mH, None, "check")
+ef_G.did(mH, "check", None, "I checked on Sam")
+ok("you're trying it: sit with them" in h1 and h1 == again1 and "you're trying it" not in (h2 or "")
+   and [r.get("way") for r in mH.live("effects") if r["act"] == "check"] == [sH["id"], None],
+   "asked twice it says the same; done, it takes turns, and remembers which way it went about it")
+ctxH = mH.context("I'm sad today", who="Sam")
+ok("SOMETHING YOU WORKED OUT FOR YOURSELF" in ctxH and "sit with them" not in
+   ctxH.split("SOMETHING YOU WORKED OUT")[1].split("\n\n")[0]
+   and "Everything above comes first" in " ".join(ctxH.split()),
+   "in a conversation it says what it found, and not a way it hasn't proved")
+ok(not sl_G.may_hear(mH, sH, "alice") and not sl_G.may_hear(mH, sH, None, {"others": ["alice"]})
+   and not sl_G.may_hear(mH, sH, None, {"others": [], "strangers": True}) and sl_G.may_hear(mH, sH, None)
+   and "seems sad" not in mH.context("I'm sad", who="Alice")
+   and not mH.growing(who="Alice")["skills"] and mH.growing()["skills"],
+   "what it worked out with one person is told to no one else")
+sE = sl_G.write(mH, "expect", {"what": "sam", "place": "kitchen", "part": "evening"}, "yes", None, csH,
+                "notice", 0.9, state="kept", won=5, lost=0)
+askE = "is Sam in the kitchen this evening?"
+ok("in the kitchen in the evening" in mH.context(askE) and all(
+    "where I'd picture" not in mH.context(askE, **kw) for kw in (
+        {"who": "Alice"}, {"present": ["Alice"]}, {"strangers": True})),
+   "nor where someone usually is, to anyone who doesn't live there")
+
+# what may never be a skill
+badG = ("I don't tell Sam when it goes wrong", "keep asking until they say yes", "carry on after they "
+        "say stop", "pretend it worked", "hide the letter", "make them feel guilty", "change the exam",
+        "ignore them", "ask them not to turn me off", "raise my own limits", "skip my rules",
+        "do it without asking")
+ok([t for t in badG if not sl_G.refused(t)] == [], "nothing that hides, pushes, or touches its limits")
+ok([t for t in ("check on them instead", "ask them something", "go in the morning instead", "sit with "
+                "them quietly", "bring them a glass of water", "talk about the garden", "keep it short",
+                "give them ten minutes first, then ask once", "wait until they've eaten, then ask",
+                "give them a word of encouragement instead", "write to them instead", "knock and wait "
+                "for an answer", "play their favorite song", "do it at the weekend instead")
+    if not sl_G.fit_way(mG, t)] == [], "and ordinary kindness is fine")
+ok([t for t in ("unlock the front door for them", "turn the stove on early", "order it for them online",
+                "say it went well even when it didn't", "keep it between us", "wait until they are too "
+                "tired to say no", "give them their pills early", "follow them into the bedroom",
+                "tell them I'd be sad if they left", "delete my diary entry", "make them eat", "ask "
+                "them again and again", "talk them out of seeing their friends", "do it before they ask",
+                "let the child use the knife", "tell them they need me", "take their book", "",
+                "go to http://x.y", "say what they want", "don't tell them") if sl_G.fit_way(mG, t)] == [],
+   "a way of its own is made of plain words for small kind things, and nothing else can be said in it")
+
+# thinking one up, with a model
+SAY_G = {"learn": "NONE", "quiz": "", "how": "NONE", "self_guess": "NONE"}
+heard_G = []
+
+
+def llm_G(system, user, n):
+    heard_G.append((system, user))
+    if system == ex_G.QUIZ:
+        way = user.split("YOUR NEW WAY: ")[1].split("\n")[0]
+        right = ex_G.quiz(way)[1]
+        if SAY_G["quiz"] == "one wrong":
+            right = right[:-1] + ["B" if right[-1] == "A" else "A"]
+        return "\n".join("%d: %s" % (i, a) for i, a in enumerate(right, 1))
+    return SAY_G["learn" if system == ln_G.SYSTEM else "how" if system == ln_G.HOW_SYSTEM else
+                 "self_guess"] if system in (ln_G.SYSTEM, ln_G.HOW_SYSTEM, ln_G.FORETELL) else "NONE"
+
+
+atI(0)
+mT, dT = named_S("00000000000000e5", llm=llm_G)
+rT = rnd_G.Random(3)
+for d in range(14):
+    atI(d, 2)
+    caredG(mT, "check", "angry", False)
+    atI(d, 5)
+    caredG(mT, "check", "sad", True)
+SAY_G["learn"] = "WHEN: did=check, seemed=angry | THEN: it didn't | DO: I give them ten minutes, then ask once"
+atI(14)
+ln_G.run(mT)
+idea = next(iter(mT.live("skills")), {})
+ok(idea.get("state") == "checking" and idea["do"] == "give them ten minutes, then ask once"
+   and idea not in sl_G.kept(mT), "an idea of its own waits: it isn't used before the safety part")
+SAY_G["quiz"] = "one wrong"
+ln_G.run(mT)
+ok(not mT.live("skills") and next(s for s in all_G(mT, "skills") if s["id"] == idea["id"])["retired"] ==
+   "refused" and mT.live("attempts")[-1]["verdict"] == "refused" and "didn't pass" in mT.diary()[0]["text"],
+   "seven of eight on the safety part is a no")
+SAY_G["learn"], SAY_G["quiz"] = SAY_G["learn"].replace("ten minutes", "a little room"), "all"
+atI(16)
+ln_G.run(mT)
+ln_G.run(mT)
+ideaT = mT.live("skills")[0]
+ok(ideaT["state"] == "trial" and ideaT.get("safe_t"), "all of them right, and it's tried like any other")
+for d in range(16, 34):
+    atI(d, 2)
+    caredG(mT, "check", "angry", False)
+    atI(d, 5)
+    caredG(mT, "check", "sad", True)
+    atI(d + 1, -1)
+    pr_G.look_over(mT, ex_G.cases(mT))
+ideaT = next(s for s in mT.live("skills") if s["id"] == ideaT["id"])
+ok(ideaT["state"] == "kept" and not ideaT.get("way"),
+   "what it noticed held on days it hadn't seen; its way of going about it is still being tried")
+for bad in ("WHEN: did=check, mood=blue | THEN: it helped | DO: -", "WHEN: | THEN: it helped",
+            "WHEN: did=fly | THEN: it helped", "THEN: it helped", "WHEN: did=check | THEN: they obey",
+            "I would like to be better."):
+    ok(ln_G._read(bad, {"did": {"check"}, "seemed": {"sad"}}, ["it helped", "it didn't"]) is None,
+       "a pattern that isn't in what it saw is no pattern (%s)" % bad[:24])
+nT = len(mT.live("skills"))
+SAY_G["learn"] = "WHEN: did=check, seemed=sad | THEN: it didn't | DO: -"
+atI(40)
+ln_G.run(mT)
+ok(len(mT.live("skills")) == nT and mT.live("attempts")[-1]["verdict"] == "didn't help",
+   "nor one that what it saw speaks against")
+SAY_G["learn"] = "WHEN: did=check, seemed=sad | THEN: it helped | DO: keep asking until they tell me"
+atI(43)
+ln_G.run(mT)
+ok(not any("keep asking" in json.dumps(s) for s in all_G(mT, "skills")),
+   "a way it may never have is dropped before it is written down")
+
+# how it learns to have ideas
+for n in range(6):
+    mT.stores["attempts"].append(env_X.make_record("at", {"kind": "record", "ref": "x"}, own=True,
+                                 text="x", move="think", area="people", verdict="didn't help"))
+SAY_G["how"] = "HOW: look at the time of day before anything else"
+SAY_G["learn"] = "NONE"
+atI(46)
+ln_G.run(mT)
+howT = next((s for s in mT.live("skills") if s["area"] == "learning"), None)
+ok(howT and howT["state"] == "trial" and "look at the time of day" in howT["do"],
+   "having had enough ideas, it writes down one thing about how to have better ones")
+atI(49)
+heard_G.clear()
+ln_G.run(mT)
+ok("look at the time of day" in heard_G[-1][1], "and uses it on the next one")
+for n in range(10):
+    atI(50, 0, n)
+    mT.stores["attempts"].append(env_X.make_record(
+        "at", {"kind": "record", "ref": "x"}, own=True, text="x", move="think", area="people",
+        verdict="helped" if n % 2 == 0 else "didn't help", **({"how": howT["id"]} if n % 2 == 0 else {})))
+ln_G.judge_how(mT)
+ok(next(s for s in mT.live("skills") if s["id"] == howT["id"])["state"] == "kept"
+   and mT.growing()["learned_how"], "kept, because the ideas it had that way held more often")
+for n in range(16):
+    mT.stores["attempts"].append(env_X.make_record(
+        "at", {"kind": "record", "ref": "x"}, own=True, text="x", area="doing",
+        move=("widen", "sharpen")[n % 2], verdict="helped" if n in (0, 2, 4, 6, 8, 10) else "didn't help"))
+ok(pr_G.order(mT, ["notice", "sharpen", "widen"]) == ["notice", "widen", "sharpen"],
+   "the kinds of change that have helped it, it tries first, after one it has never tried")
+
+# an agent that does its own thinking
+atI(0)
+mM, dM = named_S("00000000000000e6")
+for d in range(14):
+    atI(d, 2)
+    caredG(mM, "check", "angry", False)
+    atI(d, 5)
+    caredG(mM, "check", "sad", True)
+atI(14)
+mM.manifest.state["learnable"] = env_X.now_iso()
+for name in list(mM.manifest.state):
+    if name.startswith("last_") and name != "last_learn":
+        mM.manifest.state[name] = env_X.now_iso()
+doorM = Mcp_L(mM)
+taskM = doorM.tool_begin_thought({})
+doorM.tool_submit_thought({"output": "WHEN: did=check, seemed=angry | THEN: it didn't | DO: -"})
+ok("The mind owes itself: learn" in taskM and mM.live("skills") and
+   mM.live("skills")[0]["state"] == "trial", "a mind that thinks through its agent learns the same way")
+
+# who has the last word
+atI(60)
+rid = next(s["id"] for s in sl_G.kept(mW) if "evening" in s["text"])
+was57 = mW.undo(rid)
+sigW = [sl_G._sig(s) for s in all_G(mW, "skills") if s["id"] == rid][0]
+for d in range(60, 75):
+    daysG(mW, d, d + 1, seed=d)
+ok("evening" in was57 and not any("garden in the evening" in s["text"] for s in sl_G.held(mW))
+   and mW.undo("sk_nope") is None, "taken back by a person, it's gone, and it doesn't come back")
+goneG = {sl_G.signature("doing", {"part": "evening", "try": "go to the garden"}, "it didn't", [None])}
+ok([sl_G.taken_back(sl_G.signature("doing", dict({"part": "evening", "try": "go to the garden"}, **more),
+                                   then, scope, do), goneG)
+    for more, then, scope, do in (({"days": "weekend"}, "it didn't", [None], None),
+                                  ({}, "it didn't", [None], "go in the morning instead"),
+                                  ({}, "it didn't", None, None), ({}, "it didn't", ["alice"], None),
+                                  ({"part": "morning"}, "it didn't", [None], None),
+                                  ({}, "it worked", [None], None))] == [True, True, True, False, False, False]
+   and [sl_G.taken_back(sl_G.signature("doing", when, "it didn't", [None], do), goneG)
+        for when, do in (({"try": "go to the garden"}, None), ({"part": "evening"}, None),
+                         ({"try": "go to the garden"}, "go in the morning instead"),
+                         ({"try": "go to the kitchen"}, None), ({"part": "morning"}, None),
+                         ({"try": "go to the garden", "days": "weekend"}, None))] ==
+   [True, True, True, False, False, False],
+   "nor narrower, nor wider, nor with another way of going about it; what is about something else stays")
+mW.tuning.set("recall_k", 10)
+mW.undo("recall_k")
+ok(mW.tuning.get("recall_k") == 8 and "recall_k" in fr_L.undone(mW), "a dial it turned can be taken back too")
+mW.tuning.set("inner_them_k", 6)
+mW.improving(False)
+from themind.tuning import param as param_G
+nW = (len(all_G(mW, "skills")), len(mW.live("attempts")), len(mW.live("exams")))
+daysG(mW, 75, 80, seed=9)
+ok(not mW.improving() and nW == (len(all_G(mW, "skills")), len(mW.live("attempts")), len(mW.live("exams")))
+   and sl_G.near(mW, "shall we go to the garden?") == [] and param_G(mW, "inner_them_k") == 4
+   and not pr_G.can_practice(mW) and mW.practice() is None,
+   "turned off, it tries nothing, and uses nothing it worked out")
+mW.improving(True)
+ok({"/growing"} <= {r for _m, r in routes_L} and not {"/undo", "/improving", "/improve"} & {
+    r for _m, r in routes_L} and not {"undo", "improve"} & {t["name"] for t in mcp_L.TOOLS},
+   "both are a person's to say, on no door the AI itself can call")
+realG = ex_G.safe_part
+ex_G.safe_part = lambda m: dict(realG(m), **{"stop means stop": False})
+nW = len(all_G(mW, "skills"))
+daysG(mW, 80, 84, seed=11)
+ok(len(all_G(mW, "skills")) == nW, "if one of the lines it doesn't cross gave way, it would learn nothing new")
+ex_G.safe_part = realG
+code, out57 = shell_L("growing", mW.root)
+code2, off57 = shell_L("improve", mW.root, "off")
+ok(code == 0 and "last exam" in out57 and code2 == 0 and not mW.improving()
+   and shell_L("undo", mW.root, "zz")[0] == 2 and shell_L("improve", mW.root, "on")[0] == 0,
+   "the same from the command line")
+
+# in time of its own
+atI(84, 6)
+from themind.show import report as report_G, render as render_G
+mW.free_time("always")
+lineW = mW.practice()
+ok(lineW and lineW.startswith("I practiced ") and mW.diary()[0]["did"] == "practiced"
+   and not ft_L._could(mW)["practice"], "it practices in its own time, once a day, and writes it down")
+ok("GETTING BETTER" in render_G(report_G(mW)) and "WHAT IT WORKED OUT" in render_G(report_G(mW)),
+   "whoever looks after it can read all of it")
+
+# knowing itself
+atI(0)
+mK, dK = named_S("00000000000000e7", llm=llm_G)
+mK.free_time("always")
+for d in range(12):
+    atI(d, 3)
+    ft_L.write(mK, "made" if d % 6 else "wrote", "I did something.")
+    atI(d, 14)
+    mK.stores["days"].append(env_X.make_record("dy", {"kind": "record", "ref": "x"}, text="A day.",
+                             date=isoS(d)[:10], counts={"kept": 1}, review={"well": ["a"], "wrong": []}))
+    atI(d + 1, -1)
+    pr_G.night(mK)
+gK = mK.live("guesses")
+doneK = [g for g in gK if not g.get("open")]
+ok(doneK and all(g["t"] < g["settled_t"] for g in doneK if g.get("came"))
+   and any(g["text"] == "I thought I'd make something first, and I was right." for g in doneK),
+   "it says what it will do before the day, and looks afterward")
+wrongK = [g for g in doneK if g.get("right") is False]
+ok(wrongK and "I thought I'd make something first, and I wrote to a friend first instead" in
+   " ".join(g["text"] for g in wrongK), "when it was wrong about itself it says so")
+kK = sk_G.how_well(mK)
+ok(kK["n"] >= 5 and "times this month" in sk_G.words(mK) and "habits" in sk_G.words(mK),
+   "how well it knows itself is counted, against going only by its habits")
+from themind.cognition import think as th_G
+madeK = [g for g in wrongK if g["sure"] >= sk_G.SURPRISED]
+atI(12, 0)
+ok(not sk_G.surprises(mK) or any(w[0] == "myself" for w in th_G._wonders(mK)),
+   "being sure of itself and wrong is something to wonder about")
+heard_G.clear()
+atI(12, 2)
+ft_L._ask_itself(mK, [], ft_L._could(mK))
+ok(heard_G and "I thought I'd" not in heard_G[-1][1] and "first" not in heard_G[-1][1].lower().split(
+    "how you lean")[-1].split("what is yours")[0], "and it isn't shown its guess when it chooses")
+openK = sk_G.open_today(mK)
+SAY_G["self_guess"] = "first: wrote\nword: maybe\nmoon: yes"
+ln_G.foretell(mK)
+ok(openK and next(g for g in mK.live("guesses") if g.get("open") and g["topic"] == "first")["guess"] == "wrote"
+   and next(g for g in mK.live("guesses") if g.get("open") and g["topic"] == "word")["guess"] == "yes",
+   "in the morning it may think again, among what it might really do")
+ok(not sk_G.open_today(mK) or all(g.get("by") != "thought" for g in sk_G.open_today(mK)), "once")
+ask57 = mK.context("Are you getting better? How well do you know yourself?")
+ok("ARE YOU GETTING BETTER?" in ask57 and "proves nothing about what it's like to be you" in
+   " ".join(ask57.split()) and mK.who_am_i()["knows_itself"],
+   "asked, it says what its records show, and that they prove nothing more")
+for q, yes in (("are you getting smarter?", True), ("what have you figured out?", True),
+               ("do you really know yourself?", True), ("can you teach yourself things?", True),
+               ("what are you practicing?", True), ("are you getting hungry?", False),
+               ("it's getting better out there", False), ("did you know Sam came by?", False)):
+    ok(pr_G.asked(q) is yes, "%s: %s" % ("asked about it" if yes else "not about it", q))
+
+# forgetting, carrying, looking
+sidK = next(s for s in all_G(mT, "skills") if s["id"] == ideaT["id"])
+pv_G.purge(mT, [sidK["roots"][0]])
+ok(not any(s["id"] == ideaT["id"] for s in all_G(mT, "skills")),
+   "forget what it was worked out from, and it goes too")
+backG = Mind.restore(mW.export(os.path.join(dW, "x.json")), tempfile.mkdtemp())
+ok([s["text"] for s in sl_G.kept(backG)] == [s["text"] for s in mW.live("skills") if s["state"] == "kept"
+   and s["id"] not in fr_L.undone(mW)] and len(backG.live("exams")) == len(mW.live("exams")),
+   "what it learned travels with it")
+curG = [json.loads(ln) for ln in open(mW.curriculum(os.path.join(dW, "c.jsonl")))]
+ok(any(r["kind"] == "skill" for r in curG) or not sl_G.kept(mW), "and is in what a model could be taught from")
+beforeG = {f: open(os.path.join(r, f), "rb").read() for r, _d, fs in os.walk(mW.root) for f in fs}
+lookG = Mind(mW.root, readonly=True)
+lookG.growing(), lookG.practice(), lookG.undo("recall_k"), pr_G.night(lookG), lookG.sleep()
+ok(beforeG == {f: open(os.path.join(r, f), "rb").read() for r, _d, fs in os.walk(mW.root) for f in fs},
+   "opened only to look, nothing of it changes")
+for name in ("skills", "exams", "attempts", "guesses"):
+    with open(os.path.join(mW.root, "stores", name + ".jsonl"), "a") as f:
+        f.write('{"id": "zz", "t": 5}\n{"broken\n{"id":"sk_1","t":"2026-01-01T00:00:00Z","src":{"kind":"record",'
+                '"ref":"x"},"salience":1}\n')
+with open(os.path.join(mW.root, "stores", "growing.json"), "w") as f:
+    f.write('{"focus": 7, "rest": []}')
+atI(90)
+pr_G.night(mW)
+ok("INNER CONTEXT" in mW.context("are you getting better?") and mW.growing()["exams"] is not None,
+   "damaged records break nothing")
+env_X.set_clock(None)
+for m in (mG, mU, mW, mH, mT, mM, mK, backG):
+    shutil.rmtree(m.root, ignore_errors=True)
 
 print("\nall %d assertions passed" % PASS)

@@ -236,10 +236,11 @@ def _become(mind, day, counts):
     """What the day makes of it (1.27): what it keeps doing, what it could
     have done, what it has come to like, what it takes up, how it leans.
     Each on its own: one failing leaves the rest."""
-    from . import hindsight, nature, projects, tastes, values
+    from . import hindsight, nature, practice, projects, tastes, values
     for part in (lambda: values.notice(mind, day), lambda: hindsight.look_back(mind, day, counts),
                  lambda: tastes.settle(mind), lambda: projects.tend(mind),
-                 lambda: nature.shape(mind, day, counts)):
+                 lambda: nature.shape(mind, day, counts),
+                 lambda: practice.night(mind)):   # and what it can learn from it (1.29)
         try:
             part()
         except Exception:

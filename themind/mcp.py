@@ -337,6 +337,11 @@ class MindMCP:
                  for f in self.mind.friends()]
         return "\n".join(rows) or "Nothing yet."
 
+    def tool_how_im_growing(self, args):
+        from . import practice
+        return "\n".join(practice.lines(self.mind, self.mind.people.resolve(args.get("who")))) or \
+            "Nothing to show yet: not enough days to test yourself on."
+
     def tool_did_it(self, args):
         outcome = str(args.get("outcome") or "").strip().lower()
         if outcome not in ("done", "declined", "failed"):
@@ -506,6 +511,13 @@ TOOLS = [
      "description": "Your own diary: what you did with your free time, what you've made, and "
                     "the other minds you know.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
+    {"name": "how_im_growing",
+     "description": "How you're getting better: what you're working on, how your last exam went, "
+                    "what you've worked out by yourself, and how well you know yourself.",
+     "inputSchema": {"type": "object", "properties": {
+         "who": {"type": "string", "description": "who you're telling, when it isn't the person "
+                                                  "you usually talk with"}},
+         "additionalProperties": False}},
     {"name": "reached_out",
      "description": "After you sent what reach_out offered: record it, with exactly what you "
                     "sent. You will then wait to be answered before writing first again.",
