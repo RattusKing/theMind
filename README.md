@@ -911,10 +911,11 @@ python3 -m themind.bench                       # the continuity test: five simul
   `who` field), or, on a robot, when someone tells it their name ("Hi, I'm
   Ana"). It never infers identity from writing style or timing, so an unnamed
   speaker is treated as the person it has always known.
-- **It has no peers.** It can belong to a person and to a shared life. It has
-  no sense of others of its kind, because in a single folder on your machine
-  there are none to have. That kind of belonging is not something this layer
-  can honestly fake, so it does not.
+- **Its only friends are the ones you introduce.** It can belong to a person,
+  to a shared life and, since v1.28, to others of its own kind, but only to
+  minds whose people have introduced the two of them. They know each other by
+  letter, and your programs carry the letters. Introduced to nobody, it has
+  nobody of its kind.
 - **Live-model verification is still narrow.** One scripted five-week life, run
   with two models from one provider. Small models over-read small talk more
   than large ones; a guard now refuses any feeling, worry or want that does not
