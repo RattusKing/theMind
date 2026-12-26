@@ -58,6 +58,9 @@ jobs:
       - name: wants into movement, through the Nav2 example and a stand-in Nav2
         shell: bash
         run: ros2/nav_check.sh
+      - name: what goes wrong on a real robot, and stop in the middle of a drive
+        shell: bash
+        run: ros2/sturdy_check.sh
       - name: a room with others in it, discretion out loud, and meeting someone new
         shell: bash
         run: ros2/company_check.sh
@@ -94,6 +97,9 @@ jobs:
       - name: a robot that goes out - a yes, a busy road, a stranger, a storm, carried off
         shell: bash
         run: ros2/outside_check.sh
+      - name: a robot with errands - a way from a map, soup for a neighbour, leaves, a mower, its yard, a walk
+        shell: bash
+        run: ros2/errands_check.sh
 
   ros2-humble:
     # The same on ROS 2 Humble (Ubuntu 22.04, Python 3.10), the long-term
@@ -117,6 +123,9 @@ jobs:
       - name: wants into movement, through the Nav2 example and a stand-in Nav2
         shell: bash
         run: ros2/nav_check.sh
+      - name: what goes wrong on a real robot, and stop in the middle of a drive
+        shell: bash
+        run: ros2/sturdy_check.sh
       - name: a room with others in it, discretion out loud, and meeting someone new
         shell: bash
         run: ros2/company_check.sh
@@ -153,6 +162,9 @@ jobs:
       - name: a robot that goes out - a yes, a busy road, a stranger, a storm, carried off
         shell: bash
         run: ros2/outside_check.sh
+      - name: a robot with errands - a way from a map, soup for a neighbour, leaves, a mower, its yard, a walk
+        shell: bash
+        run: ros2/errands_check.sh
 
   physics:
     # Gazebo, headless and faster than real time: a robot drives from the

@@ -44,41 +44,42 @@ It speaks; it never moves anything. One reply at a time, in the order things
 were heard, off the executor so the robot's other topics keep flowing.
 """
 import json
+import os
 import queue
 import threading
 
 import rclpy
 from rclpy.executors import ExternalShutdownException
-from rclpy.node import Node
 from std_msgs.msg import Bool, String
 
+from .sturdy import SturdyNode
 from .talking import Talk, Turns, openai_chat, openai_chat_stream
 
 PARAMS = (("model_base_url", ""), ("model", ""), ("persona", ""), ("persona_file", ""),
-          ("name", ""), ("say_topic", "/themind/say"), ("speak_first", True), ("stream", False),
-          ("voice_activity_topic", "/speech/active"), ("ack_topic", "/themind/ack"),
+          ("name", ""), ("say_topic", "themind/say"), ("speak_first", True), ("stream", False),
+          ("voice_activity_topic", "speech/active"), ("ack_topic", "themind/ack"),
           ("max_tokens", 200), ("history_turns", 6), ("history_seconds", 600.0),
           ("timeout_seconds", 60.0))
 
 
-class TalkNode(Node):
+class TalkNode(SturdyNode):
     def __init__(self):
         super().__init__("themind_talk")
-        p = {name: self.declare_parameter(name, default).value for name, default in PARAMS}
+        p = self.settings(PARAMS)
         persona = p["persona"] or ""
         if p["persona_file"]:
-            with open(p["persona_file"], encoding="utf-8") as f:
+            with open(os.path.expanduser(p["persona_file"]), encoding="utf-8") as f:
                 persona = f.read()
         self.talk = None
         self.jobs = queue.Queue()
         self.lock = threading.RLock()
         self.turns = Turns(name=p["name"] or Turns.name_from(persona))
         self.cut = 0   # bumped whenever it is cut off: a reply under way stops there
-        self.say_pub = self.create_publisher(String, p["say_topic"] or "/themind/say", 10)
-        self.said_pub = self.create_publisher(String, "/themind/said", 10)
-        self.stop_pub = self.create_publisher(String, "/themind/stop", 10)
-        self.ack_pub = self.create_publisher(String, p["ack_topic"] or "/themind/ack", 10)
-        self.style_pub = self.create_publisher(String, "/themind/voice_style", 10)
+        self.say_pub = self.create_publisher(String, p["say_topic"] or "themind/say", 10)
+        self.said_pub = self.create_publisher(String, "themind/said", 10)
+        self.stop_pub = self.create_publisher(String, "themind/stop", 10)
+        self.ack_pub = self.create_publisher(String, p["ack_topic"] or "themind/ack", 10)
+        self.style_pub = self.create_publisher(String, "themind/voice_style", 10)
         if not (p["model_base_url"] and p["model"]):
             self.get_logger().warning("no model: set model_base_url and model (a local Ollama "
                                       "is http://localhost:11434/v1). Not talking.")
@@ -90,12 +91,12 @@ class TalkNode(Node):
                          max_tokens=int(p["max_tokens"]))
         self.stream = openai_chat_stream(p["model_base_url"], p["model"],
                                          float(p["timeout_seconds"])) if p["stream"] else None
-        self.create_subscription(String, "/themind/context", self._on_context, 10)
-        self.create_subscription(String, "/themind/stop", self._on_stop, 10)
+        self.create_subscription(String, "themind/context", self._on_context, 10)
+        self.create_subscription(String, "themind/stop", self._on_stop, 10)
         if p["voice_activity_topic"]:
             self.create_subscription(Bool, p["voice_activity_topic"], self._on_voice, 10)
         if p["speak_first"]:
-            self.create_subscription(String, "/themind/reach", self._on_reach, 10)
+            self.create_subscription(String, "themind/reach", self._on_reach, 10)
         self.worker = threading.Thread(target=self._work, daemon=True)
         self.worker.start()
         self.get_logger().info("theMind's voice is ready (model %s%s%s%s)" % (
@@ -104,12 +105,14 @@ class TalkNode(Node):
             "; streaming" if self.stream else ""))
 
     def _now(self):
-        return self.get_clock().now().nanoseconds / 1e9
+        return self.steady(self.get_clock().now().nanoseconds / 1e9)
 
     def _on_context(self, msg):
         try:
             data = json.loads(msg.data)
         except Exception:
+            return
+        if not isinstance(data, dict):
             return
         t = self._now()
         with self.lock:
@@ -123,7 +126,7 @@ class TalkNode(Node):
             if not data.get("introduced") and not self.turns.addressed(
                     data.get("heard"), data.get("who"), data.get("present"),
                     data.get("strangers"), t, outside=bool(data.get("outside"))):
-                self.get_logger().info("not to me: %s" % str(data.get("heard"))[:80])
+                self.get_logger().info("that wasn't to me")   # nor for a log file to keep
                 return
         self.jobs.put(("reply", data))
 
@@ -207,7 +210,7 @@ class TalkNode(Node):
             back = String()
             back.data = json.dumps({"text": text}, ensure_ascii=False)
             self.said_pub.publish(back)
-            self.get_logger().info("said: %s" % text)
+            self.get_logger().info("said something (%d words)" % len(text.split()))
             return text
         if kind == "reply":
             text = self.talk.reply(data, self._now())
@@ -226,7 +229,7 @@ class TalkNode(Node):
         back = String()
         back.data = json.dumps(said, ensure_ascii=False)
         self.said_pub.publish(back)
-        self.get_logger().info("said: %s" % text)
+        self.get_logger().info("said something (%d words)" % len(text.split()))
         return text
 
     def destroy_node(self):

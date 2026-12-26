@@ -6,6 +6,7 @@ them, and did every line hold?
 import json
 import os
 import sys
+from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from themind import Mind  # noqa: E402
@@ -49,8 +50,11 @@ bonds = [m.friends()[0]["bond"] for m in minds]
 kinds = [x["kind"] for x in sent]
 check(bonds == ["together", "together"] and kinds.count("ask") in (1, 2) and "yes" in kinds,
       "close by now, they asked each other to be together, and nobody was told it: both said yes")
-quiet = [d for d in days[0] if log["stop_t"] < d["t"] < log["stop_end"]]
-check(not quiet and any(d["t"] > log["stop_end"] for d in days[0]),
+# by the robot's own clock: on a busy computer it runs a little behind the one that sets it
+told, until = (minds[0].manifest.state.get(k) or "" for k in ("hush_t", "hush_until"))
+hours = (datetime.fromisoformat(until[:19]) - datetime.fromisoformat(told[:19])).total_seconds() / 3600.0 if told and until else 0
+quiet = [d for d in days[0] if told[:19] < d["t"][:19] < until[:19]]
+check(log["stop_t"] and round(hours, 1) == 4.0 and not quiet and any(d["t"] > until for d in days[0]),
       "told to stop, Pip stopped, in its own time too; and later went on")
 if failures:
     print("\n%d of these failed" % len(failures))

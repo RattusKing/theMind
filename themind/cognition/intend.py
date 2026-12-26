@@ -370,11 +370,12 @@ def offerable(mind):
         pass
     live = _live(mind)
     if development.current(mind) < _int_setting(mind, "intend_from_stage", 1):
-        live = [r for r in live if r.get("need") or r.get("commitment") or r.get("urgent")]
+        live = [r for r in live if r.get("need") or r.get("commitment") or r.get("urgent")
+                or r.get("asked")]
     # something wrong first, then what the body needs, then what it was asked
     # to do, then its own wants
     return sorted(live, key=lambda r: (0 if r.get("urgent") else 1 if r.get("need")
-                                       else 2 if r.get("commitment") else 3,
+                                       else 2 if r.get("commitment") or r.get("asked") else 3,
                                        -r.get("salience", 0)))
 
 

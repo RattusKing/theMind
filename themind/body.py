@@ -280,6 +280,12 @@ def _record(mind, text, quote, kind, where, present, source, intensity, entities
             home.sensed(mind, text, where)   # "The kettle is on." (1.25)
         except Exception:
             pass
+        try:
+            from . import garden
+            if kind != "heard":
+                garden.sensed(mind, text)    # "I watered the roses.", "The roses look droopy." (1.31)
+        except Exception:
+            pass
     # As it happens, not looking back (`at`): was it as pictured? did it do that? (1.26)
     for faculty in ("imagine", "effect", "project") if age_days(rec.get("t")) * 1440.0 < 5.0 \
             else ():

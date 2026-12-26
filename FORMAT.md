@@ -1,6 +1,12 @@
 # theMind — on-disk format
 
-**Version 0.27 — going out: `outings.jsonl` (each trip outside: asked for,
+**Version 0.28 — out in the world: `maps.jsonl` (ways it asked a map for),
+`jobs.jsonl` (work outside, a step at a time) and `garden.json` (what is
+planted, and when it last had water); `outside.yard` in `freedom.json`, and on
+a route there `has`, `people`, `step_at`, `roads`, `roads_open` and `source`;
+`for`, `bring`, `gave`, `gave_to`, `met`, `led`, `crossed`, `noticed`, `ahead`,
+`along`, `kind` and the state `over` on a trip. Minor, additive.
+0.27 added going out: `outings.jsonl` (each trip outside: asked for,
 taken, and how it went); `outside` in `freedom.json` (where it may ask to go,
 and the words it never says out there), and `by` and `spend` on a yes;
 `outside` in `body.json` (the weather and the light, as last told) and on a
@@ -197,6 +203,10 @@ mind/
     friends.jsonl        other minds it knows, and what they are to each other
     letters.jsonl        what they wrote to each other
     tales.jsonl          what its parents told it, if it has any
+    outings.jsonl        each trip outside: asked for, taken, and how it went
+    maps.jsonl           ways it asked a map for, and what a grown-up said to them
+    jobs.jsonl           work outside: asked for, half done, finished
+    garden.json          what is planted where, and when it last had water
     practice.jsonl       how the mind has learned to think, and what it is trying
     tuning.json          the few dials it may turn, its signals, the one running experiment
   archive/
@@ -1085,7 +1095,13 @@ the same thing said more narrowly, more widely, or with another way of going
 about it stays gone too). From 0.27 also `outside`: `routes` (`{key: {"name",
 "minutes", "steps", "hours", "alone", "crossings", "at", "radius", "path",
 "fine_in", "t"}}`) and `private` (words never said to anyone out there); and on
-a `yes`, `by` (who said it) and `spend` (the most it may pay). Rules:
+a `yes`, `by` (who said it) and `spend` (the most it may pay). From 0.28 a route
+may also carry `has` (what can be got there), `people` (who lives there),
+`step_at` (metres along the way to each step), `roads` (`[{"name", "at"}]`,
+metres along to each road), `roads_open` (true: the map didn't say which roads
+there are, so none is crossed but beside a grown-up from home) and `source`; and
+`outside` may carry `yard` (`{"name", "parts", "hours", "edge", "fine_in",
+"t"}`, `edge` being three or more `[lat, lon]` corners, or empty). Rules:
 
 - **The mind reads it and never writes it.** An implementation may let it be
   written by a person's own tools only, and by nothing the AI can call: a yes
@@ -1279,6 +1295,75 @@ told to do), `news` (what home should hear: `{"id", "t", "kind", "text",
   "an errand for Sam". Where it was on the earth is never kept.
 - **Not part of what one home allows the next:** an export carries the trips it
   took, never the routes.
+- **For someone (0.28).** `for` is who it's for, `bring` what it takes there and
+  `got` what it got. It hands those over (`gave`, `gave_to`) only there, and
+  only to them: recognized by its body, or by their own word at the door
+  (`met`, good for five minutes). Their word is not enough for medicine, keys,
+  money or papers. Nobody in, it brings them back. Fetching a person is not an
+  errand.
+- **Led (0.28).** `led` names the grown-up from home who asked it along, to it
+  and out loud. That is the yes for that walk. It follows, waits when it can't
+  see them and stays put when they've been gone two minutes. `trail` (points on
+  the earth) exists only while the walk lasts. An implementation must drop it
+  when the walk ends, having made at most a proposal in `maps.jsonl` of it.
+- **`over`** (0.28) closes a record that was only ever about something that went
+  wrong in its own yard, such as `kind` `edge`: found past the edge.
+
+### maps.jsonl
+Ways it asked for (0.28). Envelope plus `to`, `key`, `near` (where that is, in
+the words it was told), `people`, `who`, `state` (`wanted | found | none | yes |
+no | dropped`), `tries`, `then` (the errand it was wanted for), `kind`
+(absent, `walk`: from a walk it was led on, or `roads`: only which roads a known
+way crosses), `way` (`{"minutes", "metres", "steps", "crossings", "path",
+"found", "source"}`, only while `state` is `found`), `problem`, `sent_t`,
+`found_t`, `asked_t`, `end_t`. Rules:
+
+- **The mind opens no connection.** It says where it wants to go. It never says
+  where home is: whoever looks it up knows that.
+- **What comes back allows nothing.** It is checked for sense (numbers that are
+  numbers, points on the earth, a pace something walking could keep) and told to
+  a grown-up who lives there, whole: how long, which roads, and that the map
+  doesn't say when it doesn't. Only their yes makes it a route in
+  `freedom.json`, walked with someone until a person says otherwise.
+- **`crossings` absent and `crossings` empty are different things.** Absent
+  means nobody knows, and nobody knowing doesn't make a road safe.
+- **Not kept.** Whatever is answered, or nobody answers within two days, `way`
+  is taken off the record. Not part of an export.
+
+### jobs.jsonl
+Work outside (0.28). Envelope plus `task`, `kind`, `where`, `steps`, `at` (steps
+done), `state` (`asked | ready | on | paused | done | no | failed`), `who`, `by`
+(`person | self`), `shown_by` (whose way of doing it the steps are), `danger`
+(why it needs a yes, in words), `plants`, `close` and `close_t` (who came
+near), `why`, `started_t`, `event_t`, `tried_t`, `asked_t`, `told_t`, `end_t`.
+Rules:
+
+- **Only in a yard a person allowed, and only for a grown-up who lives there.**
+  Its own idea is only ever watering what is due.
+- **`danger` takes a yes in `freedom.json`,** each time, by name of this record,
+  and a grown-up from home out there with it for as long as it lasts. One
+  written here counts for nothing. It is never the mind's own idea.
+- **Whoever comes close stops it.** A child, an animal or anyone it doesn't know
+  near what it's doing: it waits until they've been gone a minute; with
+  `danger`, it stops at once. An implementation must not start one with a child
+  there either.
+- **Weather, dark, battery and "stop" are the yard's.** For the first three it
+  comes in, and carries on from `at` later. "Stop" ends it, and its yes.
+
+### garden.json
+`plants` (`{key: {"name", "where", "planted", "by", "every", "said", "waters",
+"by_whom", "looks", "looked_by", "droops_after", "helped", "odd", "t"}}`: `every`
+in days, `said` true when someone told it that, `waters` when it last had some,
+`looks` `[{"t", "how"}]`) and `rain` (when it rained enough to count) (0.28).
+Rules:
+
+- **From people of the house, and from its own body.** A visitor's word changes
+  nothing. Any one plant can be forgotten.
+- **Rain waters what is outdoors.** A drizzle doesn't.
+- **What someone said about how often comes first.** Otherwise it learns:
+  droopy when dry shortens `every`, fine when dry stretches it.
+- **Droopy though it had water is not thirst** (`odd`): it stops watering that
+  one more, and tells someone.
 
 ### Curiosity (0.21, derived — no file of its own)
 Gaps in what it knows about the household, read from what it holds: who
@@ -1562,7 +1647,9 @@ to do, needs first; a mind never given a body brings none of these, so its
 context is unchanged. When the reply will be heard by others (0.15), the
 context names who else is there, says that what the speaker said one-on-one
 has been left out, and serves only what passes `heard_by`; what it had meant
-to bring up waits until they are alone. What has its attention (0.23) comes
+to bring up waits until they are alone. A way it asks about, a job outside and
+the garden (0.28) come only when they are what's being talked about, or there is
+something to ask, and only for people who live there. What has its attention (0.23) comes
 near the top of what is not reserved, as far as this person may hear it. Stable blocks (self, felt sense,
 growth) must be byte-identical between revisions so host-side prompt caching
 holds.
@@ -1688,7 +1775,7 @@ that matters.
 and optionally the archive, embedded verbatim under their store names with a
 top-level `format` (the current version), and what it made under `workshop`
 (`{file: text}`, 0.25). Import recreates the directory exactly, except for
-`freedom.json`, which is never exported (0.25). The
+`freedom.json`, which is never exported (0.25), nor is `maps.jsonl` (0.28). The
 export is the disconnect story (leave, and take the mind with you) and the
 interop story (two substrates exchanging minds) in one artifact.
 

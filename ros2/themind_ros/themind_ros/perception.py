@@ -67,27 +67,27 @@ import json
 
 import rclpy
 from rclpy.executors import ExternalShutdownException
-from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from std_msgs.msg import String
 
 from .adapters import (Zones, Sightings, Presence, Speech, Sounds, Expressions, VoiceTone,
                        Activities, parse_label, parse_names, parse_expressions)
+from .sturdy import SturdyNode
 
 PARAMS = (
-    ("zones", ""), ("pose_topic", "/odom"), ("pose_type", "odometry"), ("settle_seconds", 1.0),
-    ("detections_topic", "/detections"), ("detections_type", "2d"), ("min_score", 0.5),
+    ("zones", ""), ("pose_topic", "odom"), ("pose_type", "odometry"), ("settle_seconds", 1.0),
+    ("detections_topic", "detections"), ("detections_type", "2d"), ("min_score", 0.5),
     ("min_frames", 3), ("seen_window_seconds", 2.0), ("seen_cooldown_seconds", 1800.0),
     ("ignore_labels", ""),
-    ("faces_topic", "/themind/faces"), ("faces_type", "names"), ("present_seconds", 1.0),
+    ("faces_topic", "themind/faces"), ("faces_type", "names"), ("present_seconds", 1.0),
     ("gone_seconds", 15.0),
-    ("speech_topic", "/speech/text"), ("speaker_topic", "/speech/speaker"),
+    ("speech_topic", "speech/text"), ("speaker_topic", "speech/speaker"),
     ("speaker_window_seconds", 3.0),
-    ("sounds_topic", "/audio/label"), ("sound_min_score", 0.5),
+    ("sounds_topic", "audio/label"), ("sound_min_score", 0.5),
     ("sound_cooldown_seconds", 600.0),
-    ("expressions_topic", "/faces/expression"), ("voice_emotion_topic", "/speech/emotion"),
+    ("expressions_topic", "faces/expression"), ("voice_emotion_topic", "speech/emotion"),
     ("feeling_min_score", 0.5), ("expression_hold_seconds", 1.5),
-    ("activities_topic", "/people/activity"),
+    ("activities_topic", "people/activity"),
 )
 
 
@@ -101,24 +101,36 @@ def _labels(msg):
     return out
 
 
-class Perception(Node):
+def _no_warnings():
+    """For the subscription that asks for what was said before it started: a
+    localizer that doesn't keep that is no problem worth a warning."""
+    try:
+        from rclpy.event_handler import SubscriptionEventCallbacks
+    except ImportError:
+        from rclpy.qos_event import SubscriptionEventCallbacks   # Humble
+    return SubscriptionEventCallbacks(use_default_callbacks=False)
+
+
+class Perception(SturdyNode):
     def __init__(self):
         super().__init__("themind_perception")
-        p = {name: self.declare_parameter(name, default).value for name, default in PARAMS}
+        p = self.settings(PARAMS)
         self.p = p
         self.where = None
+        self.latest = {}       # publisher: what it said last, for whoever starts listening later
+        self.frame_seen = False
         self.wired = []
-        self.place_pub = self.create_publisher(String, "/themind/place", 10)
-        self.present_pub = self.create_publisher(String, "/themind/present", 10)
-        self.experience_pub = self.create_publisher(String, "/themind/experience", 10)
-        self.heard_pub = self.create_publisher(String, "/themind/heard", 10)
-        self.seems_pub = self.create_publisher(String, "/themind/seems", 10)
-        self.activity_pub = self.create_publisher(String, "/themind/activity", 10)
+        self.place_pub = self.create_publisher(String, "themind/place", 10)
+        self.present_pub = self.create_publisher(String, "themind/present", 10)
+        self.experience_pub = self.create_publisher(String, "themind/experience", 10)
+        self.heard_pub = self.create_publisher(String, "themind/heard", 10)
+        self.seems_pub = self.create_publisher(String, "themind/seems", 10)
+        self.activity_pub = self.create_publisher(String, "themind/activity", 10)
         # Wherever the place comes from (its zones, or another node), it is
         # where sightings and sounds are counted.
-        self.create_subscription(String, "/themind/place", self._on_place, 10)
-        self.create_subscription(String, "/themind/introduced", self._on_introduced, 10)
-        self.create_subscription(String, "/themind/expecting", self._on_expecting, 10)
+        self.create_subscription(String, "themind/place", self._on_place, 10)
+        self.create_subscription(String, "themind/introduced", self._on_introduced, 10)
+        self.create_subscription(String, "themind/expecting", self._on_expecting, 10)
 
         self.zones = None
         if p["zones"] and p["pose_topic"]:
@@ -133,6 +145,12 @@ class Perception(Node):
             self.create_subscription(PoseMsg, p["pose_topic"], self._on_pose,
                                      qos_profile_sensor_data if PoseMsg.__name__ == "Odometry"
                                      else 10)
+            if PoseMsg.__name__ != "Odometry":
+                # AMCL says where it is only when that changes, and keeps the last for whoever
+                # asks: a robot parked since before this node started is still somewhere.
+                self.create_subscription(PoseMsg, p["pose_topic"], self._on_pose, QoSProfile(
+                    depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
+                    reliability=ReliabilityPolicy.RELIABLE), event_callbacks=_no_warnings())
             # A localizer like AMCL goes quiet while the robot stands still:
             # once a second, the last pose still says where it is.
             self.create_timer(1.0, self._on_zones_tick)
@@ -166,9 +184,9 @@ class Perception(Node):
             self.create_subscription(String, p["speech_topic"], self._on_speech, 10)
             if p["speaker_topic"]:
                 self.create_subscription(String, p["speaker_topic"], self._on_speaker, 10)
-            self.create_subscription(String, "/themind/said", self._on_said, 10)
+            self.create_subscription(String, "themind/said", self._on_said, 10)
             # what it is about to say, sentence by sentence when the voice streams
-            self.create_subscription(String, "/themind/say", self._on_say, 10)
+            self.create_subscription(String, "themind/say", self._on_say, 10)
             self.wired.append("speech from %s" % p["speech_topic"])
 
         floor = float(p["feeling_min_score"])
@@ -192,6 +210,8 @@ class Perception(Node):
         if p["sounds_topic"]:
             self.create_subscription(String, p["sounds_topic"], self._on_sound, 10)
             self.wired.append("sounds from %s" % p["sounds_topic"])
+        if self.wired:
+            self.create_timer(1.0, self._on_newcomers)
         self.get_logger().info("theMind's perception is listening: %s" % (
             "; ".join(self.wired) or "nothing (every topic is off)"))
 
@@ -208,16 +228,39 @@ class Perception(Node):
             return None
 
     def _now(self):
-        return self.get_clock().now().nanoseconds / 1e9
+        return self.steady(self.get_clock().now().nanoseconds / 1e9)
 
     def _publish(self, pub, data):
         msg = String()
         msg.data = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
+        msg.data = msg.data.encode("utf-8", "replace").decode("utf-8")   # half an emoji can't be sent
         pub.publish(msg)
+
+    def _still_so(self, pub, data):
+        """Where it is and who is there are said once, when they change. A mind
+        that starts after that, or starts again, has to be told too."""
+        self.latest[pub] = {"said": data, "ears": pub.get_subscription_count(), "again": 0}
+        self._publish(pub, data)
+
+    def _on_newcomers(self):
+        for pub, last in self.latest.items():
+            ears = pub.get_subscription_count()
+            if ears > last["ears"]:
+                last["again"] = 3   # more than once: it may not be ready to hear the first
+            last["ears"] = ears
+            if last["again"] and (pub is not self.place_pub or last["said"] == self.where):
+                last["again"] -= 1
+                self._publish(pub, last["said"])
 
     # ── where ────────────────────────────────────────────────────────────────
     def _on_pose(self, msg):
         pose = msg.pose.pose if hasattr(msg.pose, "pose") else msg.pose
+        if not self.frame_seen:
+            self.frame_seen = True
+            if str(msg.header.frame_id).strip("/").split("/")[-1] == "odom":
+                self.get_logger().info("places are read from a pose in the odom frame, which drifts as a robot "
+                                       "drives. If yours has a localizer, use its pose: pose_topic:=/amcl_pose "
+                                       "pose_type:=covariance")
         self._placed(self.zones.feed(pose.position.x, pose.position.y, self._now()))
 
     def _on_zones_tick(self):
@@ -226,7 +269,7 @@ class Perception(Node):
     def _placed(self, name):
         if name:
             self.where = name
-            self._publish(self.place_pub, name)
+            self._still_so(self.place_pub, name)
 
     def _on_place(self, msg):
         name = " ".join((msg.data or "").split())[:60]
@@ -259,8 +302,8 @@ class Perception(Node):
 
     def _present(self, names):
         if names is not None:
-            self._publish(self.present_pub, {"names": names, "strangers": True}
-                          if self.presence.strangers else names)
+            self._still_so(self.present_pub, {"names": names, "strangers": True}
+                           if self.presence.strangers else names)
 
     def _on_introduced(self, msg):
         try:

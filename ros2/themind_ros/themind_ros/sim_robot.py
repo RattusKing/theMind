@@ -22,17 +22,17 @@ from std_msgs.msg import String
 # (seconds after start, topic, payload). The battery is its own message type.
 MORNING = [
     (1.0, "battery", 0.9),
-    (1.5, "/themind/place", "kitchen"),
-    (2.0, "/themind/experience", {"text": "The kettle whistled.", "kind": "heard",
+    (1.5, "themind/place", "kitchen"),
+    (2.0, "themind/experience", {"text": "The kettle whistled.", "kind": "heard",
                                   "source": "microphone"}),
-    (3.0, "/themind/present", ["Sam"]),
-    (4.0, "/themind/heard", {"who": "Sam", "text": "Morning! I start my new job at the "
+    (3.0, "themind/present", ["Sam"]),
+    (4.0, "themind/heard", {"who": "Sam", "text": "Morning! I start my new job at the "
                                                    "bakery today and I'm nervous."}),
-    (7.0, "/themind/place", "garden"),
-    (7.5, "/themind/experience", {"text": "Frost on the garden path.", "kind": "saw",
+    (7.0, "themind/place", "garden"),
+    (7.5, "themind/experience", {"text": "Frost on the garden path.", "kind": "saw",
                                   "source": "camera"}),
     (8.0, "battery", 0.12),
-    (9.0, "/themind/present", []),
+    (9.0, "themind/present", []),
     (11.0, "battery", 0.95),
 ]
 REPLY = "Good luck at the bakery today. You'll be great."
@@ -45,13 +45,13 @@ class SimRobot(Node):
         super().__init__("sim_robot")
         self.report_path = self.declare_parameter("report", "").value
         self.pubs = {}
-        self.battery = self.create_publisher(BatteryState, "/battery_state",
+        self.battery = self.create_publisher(BatteryState, "battery_state",
                                              qos_profile_sensor_data)
-        self.said = self.create_publisher(String, "/themind/said", 10)
-        self.create_subscription(String, "/themind/context", self._on_context, 10)
-        self.create_subscription(String, "/themind/state", self._on_state, 10)
-        self.create_subscription(String, "/themind/intention", self._on_intention, 10)
-        self._pub("/themind/acted")
+        self.said = self.create_publisher(String, "themind/said", 10)
+        self.create_subscription(String, "themind/context", self._on_context, 10)
+        self.create_subscription(String, "themind/state", self._on_state, 10)
+        self.create_subscription(String, "themind/intention", self._on_intention, 10)
+        self._pub("themind/acted")
         self.got = {"context": None, "states": [], "replied": False, "intentions": []}
         for _at, topic, _payload in MORNING:
             if topic != "battery":
@@ -112,7 +112,7 @@ class SimRobot(Node):
             out.data = json.dumps({"id": data["id"], "outcome": "done", "note": CHARGED})
         else:
             out.data = json.dumps({"id": data["id"], "outcome": "declined"})
-        self._pub("/themind/acted").publish(out)
+        self._pub("themind/acted").publish(out)
         self.get_logger().info("it wanted: %s (%s)" % (data.get("text"), "done" if data.get(
             "need") == "energy" else "declined"))
 

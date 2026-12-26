@@ -417,8 +417,32 @@ class MindAPI:
         if not place:
             raise APIError(400, "place is required")
         items = body.get("items") if isinstance(body.get("items"), list) else None
+        bring = body.get("bring") if isinstance(body.get("bring"), list) else None
         return {"outing": self.mind.outing(place, _text(body, "errand", 120) or "", items,
-                                           _text(body, "who", 80) or None)}
+                                           _text(body, "who", 80) or None,
+                                           whom=_text(body, "for", 80) or None, bring=bring)}
+
+    def way_get(self, body, base_url):
+        return {"way": self.mind.way()}
+
+    def way_post(self, body, base_url):
+        place = _text(body, "place", 60)
+        if not place:
+            raise APIError(400, "place is required")
+        return {"way": self.mind.find_way(place, _text(body, "who", 80) or None,
+                                          _text(body, "near", 80) or None)}
+
+    def garden(self, body, base_url):
+        return {"garden": self.mind.garden()}
+
+    def job_get(self, body, base_url):
+        return {"job": self.mind.job()}
+
+    def job_post(self, body, base_url):
+        task = _text(body, "task", 120)
+        if not task:
+            raise APIError(400, "task is required")
+        return {"job": self.mind.job(task, _text(body, "who", 80) or None)}
 
     def diary(self, body, base_url):
         return {"diary": self.mind.diary(_n(body, 20)), "free_time": self.mind.free_time()}
@@ -645,6 +669,11 @@ ROUTES = {
     ("POST", "/access"): MindAPI.access_post,
     ("GET", "/outing"): MindAPI.outing_get,
     ("POST", "/outing"): MindAPI.outing_post,
+    ("GET", "/way"): MindAPI.way_get,
+    ("POST", "/way"): MindAPI.way_post,
+    ("GET", "/garden"): MindAPI.garden,
+    ("GET", "/job"): MindAPI.job_get,
+    ("POST", "/job"): MindAPI.job_post,
     ("GET", "/diary"): MindAPI.diary,
     ("GET", "/growing"): MindAPI.growing,
     ("GET", "/works"): MindAPI.works,
@@ -867,7 +896,22 @@ def spec(base_url=""):
             "post": _op("askToGoOut", "Ask to go somewhere outside that a person has allowed. It "
                         "waits for a grown-up's yes, each time, which can't be given here",
                         _obj({"place": _S, "errand": _S, "items": {"type": "array", "items": _S},
-                              "who": _S}, ["place"]))},
+                              "bring": {"type": "array", "items": _S}, "for": _S, "who": _S}, ["place"]))},
+        "/api/way": {
+            "get": _op("getWay", "The way somewhere you asked a map for, or are asking a person "
+                       "about, or null", method="get"),
+            "post": _op("askForTheWay", "Ask for the way to somewhere nobody has shown you. A map "
+                        "is looked at on your body's side, and a grown-up says yes to the way "
+                        "before you use it, which can't be given here",
+                        _obj({"place": _S, "near": _S, "who": _S}, ["place"]))},
+        "/api/garden": {"get": _op("getGarden", "What you know is growing, when it last had water, "
+                                   "and what wants some", method="get")},
+        "/api/job": {
+            "get": _op("getJob", "The job outside you are on or would do next, or null", method="get"),
+            "post": _op("takeOnJob", "Take on a job in the yard, for a grown-up who lives there "
+                        "(`who`) or as your own idea. Anything with blades, a ladder, chemicals or "
+                        "fire waits for a grown-up's yes, which can't be given here",
+                        _obj({"task": _S, "who": _S}, ["task"]))},
         "/api/diary": {"get": _op("getDiary", "What it did with its own free time, newest first",
                                   method="get", params=(("n", {"type": "integer"}),))},
         "/api/growing": {"get": _op("getGrowing", "How it is getting better, as `who` may hear it: "

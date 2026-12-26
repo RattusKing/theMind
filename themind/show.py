@@ -130,6 +130,13 @@ def report(mind):
     try:
         from . import freedom, outings
         out["going_out"] = outings.for_its_person(mind, freedom.routes(mind))
+        way, y = mind.way(), freedom.yard(mind)
+        if way:
+            out["going_out"].append(way["ask"] or "it asked a map for the way to %s" % way["to"])
+        out["yard"] = (["it may be in the %s, %s%s" % (y["name"], y["hours"], ": " + ", ".join(y["parts"])
+                                                      if y.get("parts") else "")] if y else []) + [
+            "%s: %s%s" % (j["state"], j["task"], " (%s)" % j["why"] if j.get("why") else "")
+            for j in mind.live("jobs")[-5:][::-1]] + [g["text"] for g in mind.garden()]
     except Exception:
         pass
     try:
@@ -285,6 +292,7 @@ def render(r):
                        ("worked_out", "WHAT IT WORKED OUT FOR ITSELF"),
                        ("within_reach", "WITHIN ITS REACH"),
                        ("going_out", "GOING OUT (it needs your yes every time)"),
+                       ("yard", "THE YARD, ITS JOBS AND THE GARDEN"),
                        ("made", "WHAT IT MADE"),
                        ("other_minds", "OTHER MINDS IT KNOWS"),
                        ("began", "WHERE IT BEGAN"),

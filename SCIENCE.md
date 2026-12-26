@@ -388,6 +388,15 @@ truth:
     what got in the way last time. It adds no indicator. It gives the ones about
     a body, and about minding one's surroundings, a harder place to be tested,
     and so far that place has been a simulation.
+22. ~~**Out in the world**~~ — **shipped, v1.31, format 0.28** (AE-1, AE-2).
+    Errands for someone, a way asked of a map, ground of its own to look after,
+    and walks with the people it knows. What is learned here is learned the way
+    the rest is, by watching what came of it: how often the tomatoes need
+    water, that this time it wasn't water, which roads there were on the way.
+    What a map says is kept apart from what it has seen, as something it was
+    told. The deciding is rules again, for the same reason as before. It adds no
+    indicator either. It gives a body more to do and more to notice, which is
+    where any learning it does has to come from.
 
 Every indicator that can be built at this layer now has something built for
 it. That is a statement about a checklist. It does not show that there is

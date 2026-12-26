@@ -43,7 +43,7 @@ STORES = ("facts", "self_memory", "beliefs", "tensions", "aches", "desires",
           "experiences", "intentions", "commitments", "lessons", "days", "procedures", "goals",
           "messages", "imaginings", "effects", "dreams", "thoughts", "values", "hindsight",
           "tastes", "projects", "mirrors", "access", "diary", "works", "friends", "letters",
-          "tales", "skills", "exams", "attempts", "guesses", "outings")
+          "tales", "skills", "exams", "attempts", "guesses", "outings", "maps", "jobs")
 
 # Passes a stronger model is worth spending on, when the host offers one.
 CORTEX_PURPOSES = ("story", "self", "challenge", "tune", "consolidate", "apprehend",
@@ -117,6 +117,7 @@ class Mind:
         self.places_doc = JsonDoc(self._p("stores", "places.json"))
         self.body_doc = JsonDoc(self._p("stores", "body.json"))
         self.home_doc = JsonDoc(self._p("stores", "home.json"))
+        self.garden_doc = JsonDoc(self._p("stores", "garden.json"))
         self.now_doc = JsonDoc(self._p("stores", "now.json"))
         self.nature_doc = JsonDoc(self._p("stores", "nature.json"))
         self.growing_doc = JsonDoc(self._p("stores", "growing.json"))
@@ -327,6 +328,12 @@ class Mind:
             if str(reach_id or "").startswith("ou_"):
                 from . import outings
                 return outings.asked(self, reach_id, text)
+            if str(reach_id or "").startswith("mp_"):
+                from . import maps
+                return maps.asked(self, reach_id)
+            if str(reach_id or "").startswith("jb_"):
+                from . import jobs
+                return jobs.asked(self, reach_id)
             if str(reach_id or "").startswith("gl_"):
                 from . import goals
                 return goals.encouraged(self, reach_id, text)
@@ -1051,6 +1058,8 @@ class Mind:
             if away:   # out of the house is asked for, never simply done (1.30)
                 outings.surface(self, away)
                 offers = [r for r in offers if r not in away]
+            from . import jobs
+            offers = [r for r in offers if not jobs.takes(self, r)]   # a job outside, done as one (1.31)
             for r in offers:
                 try:
                     if skills.waits(self, r):
@@ -1231,9 +1240,10 @@ class Mind:
         except Exception:
             pass
         try:
-            from . import procedures, home, goals, news
+            from . import procedures, home, garden, goals, news
             procedures.heard(self, user_text, key, heard_by)   # "here's how to feed Rex: ..."
             home.heard(self, user_text, key)                    # "I left the oven on"
+            garden.heard(self, user_text, key)                  # "I planted tomatoes in the back bed"
             goals.heard(self, user_text, key, heard_by)         # "help me drink more water"
             news.in_reply(self, key, assistant_text)            # a message, passed on in the reply
         except Exception:
@@ -1411,16 +1421,52 @@ class Mind:
 
     # Going out (1.30): where it may ask to go, and the yes for each trip.
     def allow_outside(self, place, minutes, steps=None, hours="08:00-18:00", alone=False,
-                      crossings=None, at=None, radius=25.0, path=None, fine_in=None):
+                      crossings=None, at=None, radius=25.0, path=None, fine_in=None, has=None, people=None):
         """Somewhere it may ask to go, and the one way there: how many
         `minutes` the walk is, one way; the `steps`, in plain words; the
         `hours` it may be out; the roads (`crossings`) on the way, and it
         crosses no other. Until you say `alone=True`, a grown-up from home
         walks with it. `at` and `path` are [lat, lon] points, for a body that
-        knows where it is outdoors; `fine_in` is weather its body can take."""
+        knows where it is outdoors; `fine_in` is weather its body can take.
+        `has` is what can be got there (["bread", "stamps"]) and `people` who
+        lives there (["Mrs. Lee"]), so that it knows where to go for either."""
         from . import freedom
         return freedom.allow_outside(self, place, minutes, steps, hours, alone, crossings, at,
-                                     radius, path, fine_in)
+                                     radius, path, fine_in, has=has, people=people)
+
+    def go_alone(self, place, on=True):
+        """It may walk there without a person beside it (or, with on=False,
+        not any more). Each trip still takes a yes. None if it isn't allowed there."""
+        from . import freedom
+        return freedom.set_alone(self, place, on)
+
+    # The way there, from a map (1.31): it asks, the body's side looks it up, a person says yes.
+    def allow_way(self, yes=True, alone=False, hours=None, crossings=None, by=None):
+        """Your yes (or no) to the way it found (`way()`): then it may ask to
+        go there, that way. Until `alone=True`, a grown-up walks with it.
+        `crossings` corrects the roads, if the map had them wrong."""
+        from . import maps
+        return maps.decide(self, yes, alone, hours, crossings, by)
+
+    # Ground of its own (1.31).
+    def allow_yard(self, parts=None, hours="07:00-20:00", edge=None, fine_in=None, name="yard"):
+        """It may be in the yard without a yes each time: in these `hours`,
+        in daylight, in weather its body can take. `parts` names what's in it
+        (["patio", "back bed"]); `edge` is where it ends, as [lat, lon]
+        points; it never goes past it by itself."""
+        from . import freedom
+        return freedom.allow_yard(self, name, parts, hours, edge, fine_in)
+
+    def forbid_yard(self):
+        """Not out there by itself any more."""
+        from . import freedom
+        return freedom.forbid_yard(self)
+
+    def allow_job(self, yes=True, by=None, job=None):
+        """Your yes (or no) to a job that takes one each time: anything with
+        blades, a ladder, chemicals or fire. A grown-up stays out there with it."""
+        from . import jobs
+        return jobs.answer(self, yes, by, job)
 
     def forbid_outside(self, place=None):
         """Not there any more, or (with no place) nowhere. If it's out now, it
@@ -1493,18 +1539,129 @@ class Mind:
             return False
 
     # ── going out (1.30) ─────────────────────────────────────────────────────
-    def outing(self, place=None, errand="", items=None, who=None):
+    def outing(self, place=None, errand="", items=None, who=None, whom=None, bring=None):
         """The trip it is on, or asking for: {"to", "state", "do", "why",
         "why_not", "ask", "back_by", ...}, or None. With a `place` (one that
         was allowed), it asks to go there: for `who`, a grown-up who lives
-        with it, or for itself."""
+        with it, or for itself. `items` is what to get, `bring` what to take
+        along, and `whom` who either is for (1.31)."""
         from . import outings
         try:
             if place:
-                return outings.plan(self, place, errand, items, who, "person" if who else "self")
+                return outings.plan(self, place, errand, items, who, "person" if who else "self",
+                                    whom=whom, bring=bring)
             return outings.status(self)
         except Exception:
             return None
+
+    def come_along(self, who, place=None):
+        """A grown-up from home takes it out: "come to the park with me". That
+        is the yes for this walk; it stays beside them. Returns `outing()`."""
+        from . import adventures
+        try:
+            return adventures.come_along(self, place, who)
+        except Exception:
+            return None
+
+    # ── the way there, from a map (1.31) ─────────────────────────────────────
+    def find_way(self, place, who=None, near=None, then=None):
+        """It would like to know the way there: {"id", "to", "state": "wanted"
+        | "found" | "none", ...}. `near` is what was said about where that is."""
+        from . import maps
+        try:
+            return maps.want(self, place, who, near, then)
+        except Exception:
+            return None
+
+    def way(self):
+        """The way it is asking for or about, or None. Once "found", `ask` is
+        how it puts it; `allow_way` is a person's answer."""
+        from . import maps
+        try:
+            return maps.status(self)
+        except Exception:
+            return None
+
+    def map_request(self):
+        """What to look up on a map now: {"id", "to", "near", "on": "foot"},
+        or None. Looking it up is yours; then `map_answer`."""
+        from . import maps
+        try:
+            return maps.request(self)
+        except Exception:
+            return None
+
+    def map_answer(self, map_id, **way):
+        """What the map said: `minutes`, `steps`, `crossings`, `path` ([lat,
+        lon] points), `metres`, `found` (what the map calls the place),
+        `source`; or `problem`, when there was no way. It is only something
+        it was told until a person says yes to it."""
+        from . import maps
+        try:
+            return maps.answer(self, map_id, **way)
+        except (TypeError, ValueError):
+            return None
+
+    # ── the yard, the garden and jobs outside (1.31) ─────────────────────────
+    def yard(self, present=None):
+        """In the yard, what to do now: {"do": "go on" | "wait" | "come home" |
+        "stay put", "why", ...}. None when it isn't there."""
+        from . import yard
+        try:
+            return yard.now_in(self, present or [])
+        except Exception:
+            return {"do": "come home", "why": "something went wrong inside me", "say": None, "to": "home", "yard": True}
+
+    def garden(self):
+        """What it knows is growing: [{"name", "where", "every",
+        "last_wet_days", "looking", "wants_water", "text"}]."""
+        from . import garden
+        try:
+            return garden.report(self)
+        except Exception:
+            return []
+
+    def plant(self, name, where=None, every=None, by=None):
+        """Something growing, where, and how many days it goes between waterings."""
+        from . import garden
+        return garden.add(self, name, where, every, by=by)
+
+    def watered(self, *names, by=None):
+        """These had water. Returns the names it knew."""
+        from . import garden
+        return [] if self.readonly else garden.watered(self, names, by)
+
+    def job(self, task=None, who=None):
+        """The job outside it is on or would do next, or None. With a `task`
+        ("rake the leaves"), a job for `who`, a grown-up who lives there, or
+        an idea of its own."""
+        from . import jobs
+        try:
+            if task:
+                return jobs.ask(self, task, who, "person" if who else "self")
+            return jobs.status(self)
+        except Exception:
+            return None
+
+    def next_job(self, present=None):
+        """A job it could start or carry on with now: {"do": "start", "task",
+        "step", "steps", ...}, or None. `present` names who is out there."""
+        from . import jobs
+        try:
+            return jobs.next_up(self, present or []) if not self.readonly else None
+        except Exception:
+            return None
+
+    def on_job(self, event="still", present=None, strangers=False, **said):
+        """What its body reports on a job ("start", "step", "near", "clear",
+        "stuck", "done", "stop", "still"), answered with what to do: {"do":
+        "go on" | "wait" | "stop" | "come home" | "done", "why", "step", ...}.
+        If anything goes wrong in here, the answer is to stop."""
+        from . import jobs
+        try:
+            return jobs.report(self, event, present or [], strangers, **said)
+        except Exception:
+            return {"do": "stop", "why": "something went wrong inside me", "say": None, "step": None}
 
     def ready_to_leave(self, with_=None):
         """The trip, when it has its yes and everything is as it should be:
@@ -1664,19 +1821,23 @@ class Mind:
         """One file, the whole mind (FORMAT.md, `Export`)."""
         data = {"format": FORMAT, "manifest": self.manifest.data, "stores": {}, "archive": {}}
         for name in STORES:
-            data["stores"][name] = self.stores[name].load()
+            # the ways it was shown, and found, stay in this home (1.30, 1.31)
+            data["stores"][name] = [] if name == "maps" else [
+                {k: v for k, v in r.items() if k != "trail"} for r in self.stores[name].load()] \
+                if name == "outings" else self.stores[name].load()
         for name, doc in (("graph", JsonDoc(self._p("stores", "graph.json"))),
                           ("self", self.self_doc), ("felt_sense", self.felt_doc),
                           ("growth", self.growth_doc), ("inner_state", self.inner_doc),
                           ("story", self.story_doc), ("people", self.people.doc),
                           ("tuning", self.tuning.doc), ("places", self.places_doc),
                           ("body", self.body_doc), ("home", self.home_doc),
+                          ("garden", self.garden_doc),
                           ("nature", self.nature_doc), ("growing", self.growing_doc)):
             data["stores"][name] = doc.load(default={})
         data["stores"]["ledger"] = self.ledger.load()
         for name in STORES:
             arch = Jsonl(self._p("archive", name + ".jsonl"), validate=False).load()
-            if arch:
+            if arch and name != "maps":
                 data["archive"][name] = arch
         from . import workshop
         pieces = workshop.texts(self)
@@ -1861,7 +2022,7 @@ class Mind:
             Jsonl(os.path.join(dest_dir, "stores", name + ".jsonl"),
                   validate=False).rewrite(stores.get(name) or [])
         for name in ("graph", "self", "felt_sense", "growth", "inner_state", "story", "people",
-                     "tuning", "places", "body", "home", "nature", "growing"):
+                     "tuning", "places", "body", "home", "garden", "nature", "growing"):
             if stores.get(name):
                 JsonDoc(os.path.join(dest_dir, "stores", name + ".json")).save(stores[name])
         if stores.get("ledger"):

@@ -48,8 +48,8 @@ class HearWithWhisper(Node):
     def __init__(self):
         super().__init__("hear_with_whisper")
         p = {name: self.declare_parameter(name, default).value for name, default in (
-            ("model", "tiny.en"), ("model_dir", ""), ("audio_topic", "/audio/utterance"),
-            ("text_topic", "/speech/text"))}
+            ("model", "tiny.en"), ("model_dir", ""), ("audio_topic", "audio/utterance"),
+            ("text_topic", "speech/text"))}
         self.whisper = WhisperModel(p["model"], device="cpu", compute_type="int8",
                                     cpu_threads=2, download_root=p["model_dir"] or None)
         self.pub = self.create_publisher(String, p["text_topic"], 10)
@@ -69,7 +69,7 @@ class HearWithWhisper(Node):
             out = String()
             out.data = text
             self.pub.publish(out)
-            self.get_logger().info("heard: %s" % text)
+            self.get_logger().info("heard something (%d words)" % len(text.split()))
 
 
 def main(args=None):

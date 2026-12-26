@@ -137,7 +137,9 @@ As written, it drives to the middle of a zone for a `go` to a room on your
 map, to the `dock` zone when the mind needs to charge, declines a place that
 is not on the map, and leaves everything else (look, do, rest) to your other
 code (`decline_others:=true` to decline those too). One goal at a time, in
-order; it waits for Nav2 to be up. It is not part of the package on purpose:
+order; it waits for Nav2 to be up, and lets go of a want that is out of date by
+the time it could go. Told to stop (`/themind/stop`, or Ctrl-C), it cancels the
+drive under way and forgets the rest. It is not part of the package on purpose:
 **it moves your robot**, so read it and make it yours. theMind itself still
 never moves anything. It needs `nav2_msgs` and Nav2 running; Nav2 does the
 driving and avoids what is in the way.
@@ -163,7 +165,7 @@ ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind perception:=tru
 
 | It listens to | Type | It becomes |
 | --- | --- | --- |
-| `/odom` (`pose_topic`) | `nav_msgs/Odometry`; or `geometry_msgs/PoseWithCovarianceStamped` (AMCL) with `pose_type:=covariance`, or `PoseStamped` with `pose_type:=pose` | `/themind/place`, once it has settled for a second in a zone from your zones file. A corridor between zones is no place: it is still where it was. A localizer that goes quiet while the robot stands still (AMCL does) is fine: the last pose still places it, and a recording replayed on a loop keeps its places |
+| `/odom` (`pose_topic`) | `nav_msgs/Odometry`; or `geometry_msgs/PoseWithCovarianceStamped` (AMCL) with `pose_type:=covariance`, or `PoseStamped` with `pose_type:=pose` | `/themind/place`, once it has settled for a second in a zone from your zones file. A corridor between zones is no place: it is still where it was. A localizer that goes quiet while the robot stands still (AMCL does) is fine: the last pose still places it, also when it was given before this node started, and a recording replayed on a loop keeps its places. Odometry alone drifts as a robot drives: if yours has a localizer, use its pose |
 | `/detections` | `vision_msgs/Detection2DArray` (or `Detection3DArray` with `detections_type:=3d`) | `/themind/experience` "I saw the cup.": once a label has held above `min_score` (0.5) for `min_frames` (3) frames within `seen_window_seconds` (2), then not again in the same place for half an hour |
 | `/themind/faces` | `std_msgs/String`: `["Sam", "Ana"]`; or a `Detection2DArray` whose class ids are names, with `faces_type:=detections` | `/themind/present`: someone recognized for a second is there, and leaves after 15 seconds unseen |
 | `/speech/text`, `/speech/speaker` | `std_msgs/String`: what speech-to-text heard, and who speaker recognition says spoke | `/themind/heard` `{"who", "text"}`, named only if the speaker was recognized within 3 seconds |
@@ -525,6 +527,54 @@ with traffic: a child who can't send it, Sam who can, a busy road, a stranger
 who asks where it lives, money, a storm, and someone who carries it off. It
 takes about a minute and a half. It is a simulation, not a street.
 
+## Errands, the yard and jobs
+
+**A way from a map.** Sent somewhere nobody has shown it, it publishes
+`/themind/map_request`: `{"id", "to": "bakery", "near": "on Mill Road", "on":
+"foot"}`. Look it up on the map you use and answer on `/themind/map`:
+
+```
+{"id": "mp_...", "minutes": 7, "steps": [{"text": "left on Elm Street", "metres": 60}],
+ "crossings": [{"name": "Elm Street", "metres": 100}], "path": [[51.5, -0.1], ...], "found": "Mill Road Bakery"}
+```
+
+or `{"id": ..., "problem": "no way there on foot"}`. Leave `crossings` out when
+your map doesn't say, and don't guess: `[]` means there are none. A grown-up
+says yes to the way before it may ask to go. `ros2/examples/ask_a_map.py` does
+this with a router and a place search of your choosing (the OSRM and Nominatim
+web APIs), or with a file of your own places. It has no default service, because
+asking for a way tells that service where your home is.
+
+**Handing something over.** `{"event": "give", "item": "soup", "who": "Mrs.
+Lee"}` on `/themind/outside`, before letting go of it. The answer is `give` or
+`don't give`. Send `who` only when your robot recognizes them. Otherwise it goes
+by what they say, which is enough for soup and not for medicine, keys or money. `{"event":
+"nobody"}` when nobody opens.
+
+**The yard.** `allow-yard` names its parts (`patio`); report them on
+`/themind/place` as usual. `/themind/outing` says `come home` (with `"yard":
+true`) when the rain or the dark comes, and `stay put` past its edge.
+
+**Jobs.** `/themind/job` says `start` when it could begin. Answer on
+`/themind/job_report`:
+
+| what | when |
+|---|---|
+| `{"event": "start"}`, `"step"`, `"done"` | as it begins, finishes a step, finishes it all |
+| `{"event": "near", "who": "Leo"}`, `"clear"` | someone or something comes close, and is gone |
+| `{"event": "stuck", "why": "the rake broke"}` | it can't |
+| `{"event": "stop"}` | your robot stopped it |
+
+`wait` means hold still. `stop` means the tool, at once. **Your robot's own
+emergency stop has to act before any of this does**, and never wait for it.
+
+`ros2/errands_check.sh` runs a day of it on real ROS 2 in under a minute: a
+bakery nobody had shown it, looked up by `ask_a_map.py` on a small map service
+on the same computer; soup for a neighbour, and someone else at her door;
+leaves, with a child and a shower in the way; a mower that stops when the child
+comes out; the edge of the yard; tomatoes; and a walk on which it loses sight of
+Sam. It runs on Jazzy and Humble, on every change.
+
 ## Awake: what it pictures, what's on its mind, its effect, its dreams
 
 - **It pictures a room before it looks.** Things seen in a place on three or
@@ -631,18 +681,30 @@ name, so showing it gives nothing of anyone's away. The same is in
 
 ## Parameters
 
+Write them the way you would say them: `think_seconds:=300` and
+`think_seconds:=300.0` are the same. One it can't read stops the node with a
+sentence that says what to write. A phone number needs quotes ROS can see, or
+it is read as a number and loses its first zeros:
+`"emergency_contact:='020 7946 0000'"`. They are read once, at the start:
+`ros2 param set` on a running node says no.
+
+Every one of them is an argument of `themind.launch.py` too, by the same name.
+
 | Name | Default | |
 | --- | --- | --- |
-| `mind` | `~/themind-mind` | the mind's folder |
+| `mind` | `~/themind-mind` | the mind's folder; `~` is the home folder |
 | `api_port` | `6464` | the web API and MCP door, on the same mind (0 turns it off) |
-| `api_token` | | require a secret on the web API |
+| `api_token` | | require a secret on the web API. Better in the node's environment, as `THEMIND_TOKEN`: a command line can be read by anyone logged in to the robot |
 | `model_base_url`, `model` | | an OpenAI-compatible endpoint it may think with |
 | `think_seconds` | `300` | its heartbeat: one owed thought this often, when it has a model, and sleeping on the day, with or without one |
 | `reach_seconds` | `60` | how often it checks for something to bring up first |
 | `intend_seconds` | `10` | how often it checks for something it would like to do |
 | `mood_seconds` | `5` | how often it checks whether its mood has changed |
 | `state_seconds` | `10` | how often it publishes its state |
-| `battery_topic` | `/battery_state` | where your battery reports |
+| `battery_topic` | `battery_state` | where your battery reports |
+| `fix_topic` | `fix` | where your GPS reports (`sensor_msgs/NavSatFix`), for when it is out |
+| `outing_seconds` | `1` | how often it looks at how a trip outside is going |
+| `outside_places` | | places that count as outside, comma separated: `patio, driveway` |
 | `attention_seconds` | `0.5` | how often it checks whom to look at (0 turns it off) |
 | `can`, `cannot` | | what its body can and can't do, comma separated, in the words a request would use: `go upstairs, lift heavy things` |
 | `emergency_contact` | | who it suggests calling when something is wrong: `Sam, on 555-0100` |
@@ -651,6 +713,34 @@ name, so showing it gives nothing of anyone's away. The same is in
 | `timezone` | the machine's | the household's clock, for "remind me at 6" and rhythms: `Europe/London` |
 | `quiet_hours` | | the household's night, when it starts nothing on its own: `22:00-07:00` |
 | `pets` | | the family's animals, `name:kind`, comma separated: `Rex:dog, Milo:cat` |
+
+## Keeping it to your robot
+
+- **Keep its topics on the robot.** ROS 2 lets anyone on the same network
+  listen to every topic and publish on them, and these carry what is said at
+  home. If all of its nodes run on the robot itself, set
+  `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` (Jazzy) or `ROS_LOCALHOST_ONLY=1`
+  (Humble) for all of them. If they don't, give the robot a network of its own,
+  or use SROS 2.
+- **Two robots on one network** need a name each, or each hears the other's
+  house: `namespace:=pip` puts everything under `/pip`
+  (`/pip/themind/heard`).
+- **What people say isn't in the logs.** Its nodes log that something was
+  heard or said, never the words: a log file is one place "forget that"
+  can't reach. Keep your own nodes to that too.
+- **`/themind/stop` is not an emergency stop.** It is a voice being obeyed, as
+  soon as it is heard and through whatever hears it. Yours has to work without
+  any of this.
+
+`ros2/sturdy_check.sh` in the repository tries what goes wrong on a real robot
+(nodes that start in the wrong order, settings written every which way,
+messages that make no sense, two robots on one network, "stop" in the middle of
+a drive), on Jazzy and Humble, on every change.
+
+When something is wrong, it says so in the log and carries on: a message it
+can't handle, a model that doesn't answer, a folder it can't write to. That
+last one is in `/themind/state` too, as `trouble`, because a robot that isn't
+remembering looks just like one that is.
 
 ## Try it without a robot
 

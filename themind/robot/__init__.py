@@ -163,6 +163,22 @@ class RobotMind:
         """What it's like outside: conditions("light rain", dark=False)."""
         return self.mind.conditions(weather, dark)
 
+    # ── the way there, and jobs in the yard (1.31) ───────────────────────────
+    def map_answer(self, map_id, **way):
+        """What your map said about a "map" event: map_answer(id, minutes=9,
+        steps=[...], crossings=["Elm Street"], path=[[lat, lon], ...],
+        found="Mill Road Bakery"), or map_answer(id, problem="no way found").
+        A grown-up still has to say yes to it."""
+        return self.senses.map_answer(dict(way, id=map_id))
+
+    def on_job(self, event, **said):
+        """What your robot reports on a job outside, answered with what to do:
+        on_job("start"), on_job("step") when a step is done, on_job("near",
+        who="a child") when anyone comes close, on_job("clear"),
+        on_job("stuck", why="the rake broke"), on_job("done"). The answer's
+        `do` is "go on", "wait", "stop", "come home" or "done"."""
+        return self.senses.on_job(dict(said, event=event))
+
     def seen(self, detections, t=None, source="camera"):
         """One frame from an object detector: [(label, score), ...]. Returns
         what it saw, once each, as words."""
@@ -317,7 +333,9 @@ class RobotMind:
         someone came or left ("present"), something it brings up first
         ("say", with a model), something it would like to do ("intention"),
         a trip outside ("outing", with what to `do`), something to send home
-        from one ("home", with the words and whether it's urgent), how it is
+        from one ("home", with the words and whether it's urgent), a job in the
+        yard ("job", with what to `do`; answer with `on_job`), a way to look
+        up on a map ("map"; answer with `map_answer`), how it is
         ("mood"), whom to look at and why ("look"), something wrong ("urgent": a fall, a call for help, an alarm; first in the
         list, raised again every two minutes until `acted`), and "stop"
         (told to stop, or interrupted: cut the voice off now, and drop
@@ -352,6 +370,12 @@ class RobotMind:
             events.append({"type": "outing", "outing": way})
         for n in self.senses.news_home():
             events.append(dict(n, type="home"))
+        job = self.senses.job_now()   # a job outside it could start, or what to do on one (1.31)
+        if job:
+            events.append({"type": "job", "job": job})
+        look_up = self.senses.map_request()   # a way to look up on whatever map you use
+        if look_up:
+            events.append({"type": "map", "map": look_up})
         if self._due("mood", t):
             m = self.senses.mood()
             if m:
