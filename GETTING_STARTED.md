@@ -659,6 +659,28 @@ write.
    may spend. "Yes, up to ten dollars" is enough. It asks again next time.
 6. **Call it back** whenever you like: `python3 -m themind call-home ./mind`.
 
+**Errands, the yard and the garden.** Once going out works:
+
+1. **Send it to someone.** `python3 -m themind allow-outside ./mind "Mrs. Lee's"
+   4 --person "Mrs. Lee"`, and then "Take this soup to Mrs. Lee."
+2. **Give it a map, if you like.** Asked to go somewhere nobody has shown it,
+   it asks for the way in a `map` event (`/themind/map_request`). Answer from
+   whichever map you use with `robot.map_answer(...)`, or start from
+   `ros2/examples/ask_a_map.py`. It tells you the way it found, and you say
+   yes to it or not. Whatever map service you use will know where you live.
+3. **Say where your yard ends.** `python3 -m themind allow-yard ./mind --part
+   patio --part "back bed"`. Add three or more `--edge` corners if your robot
+   has GPS. It may be out there without asking, in daylight and dry weather.
+4. **Tell it about the garden,** out loud: "I planted tomatoes in the back
+   bed." "The roses need water every three days." "The tomatoes look droopy."
+5. **Give it jobs.** "Can you rake the leaves?" Show it how you like it done:
+   "Here's how to take the bins out: first..., then...". A mower or a ladder
+   needs your yes each time, and you out there with it.
+6. **Take it along.** "Do you want to come to the park with me?"
+
+`python3 -m themind outside ./mind` shows all of it. `forbid-outside` and
+`forbid-yard` take it back.
+
 ---
 
 ## Bringing an identity that already exists

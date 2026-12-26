@@ -332,8 +332,9 @@ class MindMCP:
     def tool_go_out(self, args):
         place = str(args.get("place") or "")
         items = args.get("items") if isinstance(args.get("items"), list) else None
-        t = self.mind.outing(place, str(args.get("errand") or ""), items, args.get("who")) if place \
-            else self.mind.outing()
+        bring = args.get("bring") if isinstance(args.get("bring"), list) else None
+        t = self.mind.outing(place, str(args.get("errand") or ""), items, args.get("who"),
+                             whom=args.get("for"), bring=bring) if place else self.mind.outing()
         if t is None:
             from .freedom import routes
             return "Nothing planned%s. You may ask to go to: %s." % (
@@ -344,6 +345,35 @@ class MindMCP:
             return "%s%s" % (t.get("ask") or "You have a yes for going to %s." % t["to"], (
                 " Before you can: %s." % "; ".join(t["why_not"])) if t.get("why_not") else "")
         return "You're out (%s, %s): %s." % (t["to"], t["state"], t.get("why") or "on your way")
+
+    def tool_find_the_way(self, args):
+        place = str(args.get("place") or "")
+        w = self.mind.find_way(place, args.get("who"), args.get("near")) if place else self.mind.way()
+        if w is None:
+            from .freedom import key, routes
+            if key(place) in routes(self.mind):
+                return "You know a way there already."
+            return "You aren't asking for any way now." if not place else \
+                "You can't ask for that. A grown-up who lives there can, or can show you."
+        return w["ask"] or {"wanted": "You've asked for the way to %s. Your body's side looks it up; then a "
+                                      "grown-up says yes or no to it." % w["to"],
+                            "none": "There was no way found to %s." % w["to"]}.get(w["state"], w["state"])
+
+    def tool_outside_jobs(self, args):
+        task = str(args.get("task") or "")
+        rows = []
+        if task:
+            j = self.mind.job(task, args.get("who"))
+            if j is None:
+                return "You can't take that on: a grown-up who lives there asks for it, and says first where the yard ends."
+            rows.append(j.get("ask") or "You'll do it: %s." % j["task"])
+        j = self.mind.job()
+        if j and not task:
+            rows.append("%s: %s%s" % (j["state"], j["task"], " (%s)" % "; ".join(j["why_not"]) if j.get("why_not") else ""))
+        elif j and j.get("why_not"):
+            rows.append("Before you can: %s." % "; ".join(j["why_not"]))
+        rows += ["- " + g["text"] for g in self.mind.garden()[:12]]
+        return "\n".join(rows) or "No jobs outside, and nothing growing that you know of."
 
     def tool_my_own_time(self, args):
         rows = ["- %s: %s" % ((d["t"] or "")[:16].replace("T", " "), d["text"])
@@ -531,6 +561,23 @@ TOOLS = [
          "place": {"type": "string", "description": "where, such as \"store\""},
          "errand": {"type": "string", "description": "what for, such as \"to post the letter\""},
          "items": {"type": "array", "items": {"type": "string"}, "description": "things to get"},
+         "bring": {"type": "array", "items": {"type": "string"}, "description": "things to take there"},
+         "for": {"type": "string", "description": "who it's for, such as \"Grandma\""},
+         "who": {"type": "string", "description": "who asked you to, if someone did"}},
+         "additionalProperties": False}},
+    {"name": "find_the_way",
+     "description": "Ask a map for the way to somewhere nobody has shown you, or, with no place, "
+                    "see what became of it. A grown-up says yes to the way before you use it.",
+     "inputSchema": {"type": "object", "properties": {
+         "place": {"type": "string", "description": "where, such as \"the bakery\""},
+         "near": {"type": "string", "description": "what was said about where it is: \"on Mill Road\""},
+         "who": {"type": "string", "description": "who asked you to go, if someone did"}},
+         "additionalProperties": False}},
+    {"name": "outside_jobs",
+     "description": "Your jobs in the yard, and what's growing and wants water. With a task "
+                    "(\"rake the leaves\"), take one on.",
+     "inputSchema": {"type": "object", "properties": {
+         "task": {"type": "string", "description": "the job, in plain words"},
          "who": {"type": "string", "description": "who asked you to, if someone did"}},
          "additionalProperties": False}},
     {"name": "my_own_time",

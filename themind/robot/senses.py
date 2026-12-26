@@ -123,6 +123,8 @@ class Senses:
         self.way = None           # what it was last told to do on a trip
         self.checked = None       # when it last looked whether it could leave
         self.lost_way = None      # outside, and never told it could be
+        self.job = None           # what it was last told to do on a job outside (1.31)
+        self.job_checked = None   # when it last looked whether it could start one
 
     def _source(self, topic):
         return "%s:%s" % (self.prefix, topic) if topic else self.prefix
@@ -162,11 +164,22 @@ class Senses:
         name = " ".join(str(name or "").split())[:60]
         if not name or name == self.where:
             return None
-        from .. import outings
-        if name.lower() in self.beyond or outings.is_outside(self.mind, name):
+        from .. import outings, yard
+        own = yard.is_yard(self.mind, name)   # outside, and home (1.31)
+        if not own and (name.lower() in self.beyond or outings.is_outside(self.mind, name)):
             return self._out_at(name)
-        if outings.been_out(self.mind):   # a room of the house, after the street: it's home
-            self.outside({"event": "home"}, told=False)
+        trip = outings.out(self.mind)
+        if outings.been_out(self.mind) and not (own and trip and trip["state"] != "back"):
+            self.outside({"event": "home"}, told=False)   # a room of the house, after the street
+        elif own and trip:   # through its yard, on the way out
+            self.where = name
+            return None
+        elif not own:
+            yard.left(self.mind)
+            if (self.way or {}).get("yard"):
+                self.way = None
+            if not trip:
+                outings.back_inside(self.mind)
         self.where = name
         moved = "I was carried to %s." if self.lifted else "I arrived at %s."
         return self.mind.experience(moved % _at_place(name), kind="arrived",
@@ -233,12 +246,32 @@ class Senses:
             self.way = got
             same = before and got and all(before.get(k) == got.get(k) for k in ("do", "why", "to"))
             return None if same else got
-        if self.way and self.way.get("do") not in (None, "leave", "stay", "home"):   # it got home
+        if self.way and not self.way.get("yard") and \
+                self.way.get("do") not in (None, "leave", "stay", "home"):   # it got home
             self.way = {"do": "home", "why": "I'm home", "to": "home"}
             return self.way
+        if not self.on_a_job():   # in its own yard: may it still be there? (1.31)
+            y, before = self.mind.yard(self.present), self.way if (self.way or {}).get("yard") else None
+            if y is not None:
+                self.way = y
+                if before is None and y["do"] == "go on" or before and (before["do"], before["why"]) == (y["do"], y["why"]):
+                    return self._could_leave() if y["do"] == "go on" else None
+                return y
+            if before:   # indoors again; or it was told not to be out there any more
+                from ..freedom import yard as its_yard
+                if its_yard(self.mind) is None:
+                    self.way = {"do": "come home", "why": "I'm not allowed out there any more", "say": None,
+                                "to": "home", "yard": True}
+                    return None if before["do"] == "come home" else self.way
+                self.way = None
         if self.lost_way:   # somewhere outside it never set out for
             got, self.lost_way = self.lost_way, None
             return got
+        return self._could_leave()
+
+    def _could_leave(self):
+        if self.on_a_job():
+            return None   # one thing at a time: it finishes the leaves first
         t = _clock_now()
         if self.checked is not None and 0 <= (t - self.checked).total_seconds() < 5.0:
             return None
@@ -256,6 +289,67 @@ class Senses:
 
     def news_home(self):
         return self.mind.news_home()
+
+    # ── the way there, and jobs in the yard (1.31) ───────────────────────────
+    def map_request(self):
+        """The way it would like looked up now, for whatever map the robot uses."""
+        return self.mind.map_request()
+
+    def map_answer(self, text):
+        """What the map said: {"id", "minutes", "steps", "crossings", "path",
+        "found", "source"}, or {"id", "problem"}."""
+        data = _payload(text) if isinstance(text, str) else dict(text)
+        if not data or not isinstance(data.get("id"), str):
+            return None
+        keep = ("minutes", "steps", "crossings", "path", "at", "metres", "found", "source", "problem")
+        return self.mind.map_answer(data["id"], **{k: data[k] for k in keep if k in data})
+
+    def on_a_job(self):
+        from .. import jobs
+        try:
+            return jobs.on(self.mind) is not None
+        except Exception:
+            return False
+
+    def on_job(self, text):
+        """What the body reports on a job: {"event": "start" | "step" | "near"
+        | "clear" | "stuck" | "done" | "stop", ...}. Returns what to do."""
+        data = _payload(text) if isinstance(text, str) else dict(text)
+        event = data.pop("event", None) or data.pop("text", None) if data else None
+        if not isinstance(event, str):
+            return None
+        said = {k: v for k, v in data.items() if k in ("who", "what", "why")}
+        got = self.mind.on_job(event, self.present, self.strangers, **said)
+        if got is not None:
+            self.job = got
+        return got
+
+    def job_now(self):
+        """A job it could start, or what to do on the one it's on, when that
+        has changed. Asked about once a second."""
+        if self.out():
+            return None
+        if self.on_a_job():
+            before = self.job
+            got = self.mind.on_job("still", self.present, self.strangers)
+            self.job = got
+            same = before and got and all(before.get(k) == got.get(k) for k in ("id", "do", "why", "step"))
+            return None if same else got
+        t = _clock_now()
+        if self.job_checked is not None and 0 <= (t - self.job_checked).total_seconds() < 5.0:
+            return None
+        self.job_checked = t
+        go = self.mind.next_job(self.present)
+        offered = self.job if (self.job or {}).get("do") == "start" else None
+        if go is None:
+            if offered:
+                self.job = None
+                return {"id": offered["id"], "do": "stay", "why": "not any more", "task": offered["task"]}
+            return None
+        if offered and offered["id"] == go["id"]:
+            return None
+        self.job = go
+        return go
 
     def people(self, value, topic="/themind/present"):
         """Who is in the room now, from whatever recognizes them: a list of
@@ -524,10 +618,16 @@ class Senses:
         # a voice in the street, with nobody it knows beside it, is a stranger's
         strangers = self.strangers or (out_now and whose is None)
         if whose and not out_now and answer is None:
-            try:
-                going = outings.heard_request(self.mind, said, whose)
+            from .. import jobs
+            try:   # "rake the leaves" is for the yard, not a trip (1.31)
+                if jobs.heard(self.mind, said, whose, self.present) is None:
+                    going = outings.heard_request(self.mind, said, whose, self.present)
             except Exception:
                 pass
+        if out_now and whose is None:   # "Hello, I'm Mrs. Lee" (1.31)
+            name = outings.says_who(self.mind, said)
+            if name:
+                self.outside({"event": "met", "name": name, "said": True}, told=False)
         met = None
         intro = None if out_now and not outings.may_decide(self.mind, whose) else introduction(said)
         if intro:
@@ -619,6 +719,12 @@ class Senses:
         if may and may["id"] != self.offered:
             self.offered = may["id"]
             return dict(may, style=self.mind.style(may.get("who"), self.present, self.strangers))
+        from .. import jobs, maps   # "I found a way to the bakery", "the leaves are done" (1.31)
+        for more in (maps.offer(self.mind, self.present, self.strangers),
+                     jobs.offer(self.mind, self.present, self.strangers)):
+            if more and more["id"] != self.offered:
+                self.offered = more["id"]
+                return dict(more, style=self.mind.style(more.get("who"), self.present, self.strangers))
         if len(self.present) != 1 or self.strangers:
             return None
         care = self.mind.care(self.present, self.strangers)
@@ -701,10 +807,11 @@ class Senses:
         like to do, if anything."""
         spot = self.mind.place()
         w = self.mind.intend()
-        trip = self.mind.outing()
+        trip, job = self.mind.outing(), self.mind.job()
         return {"where": (spot or {}).get("name") or self.where, "present": list(self.present),
                 "outing": {k: trip.get(k) for k in ("to", "state", "do", "why", "back_by")}
                 if trip else None,
+                "job": {k: job.get(k) for k in ("task", "state", "step", "why_not")} if job else None,
                 "strangers": self.strangers,
                 "body": [{"signal": n.replace("body ", "", 1), "level": lv, "note": note}
                          for n, lv, note in self.mind.sense_body({})],

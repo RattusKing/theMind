@@ -99,7 +99,8 @@ def forget_errand(mind, rec):
     """What a trip under way was for, forgotten. False if it isn't under way."""
     if rec.get("state") not in OUT:
         return False
-    rec.update(errand="", items=[], got=[], missed=[], text="I'd like to go to %s." % _the(rec["to"]))
+    rec.update({"for": None})
+    rec.update(errand="", items=[], got=[], missed=[], bring=[], gave=[], text="I'd like to go to %s." % _the(rec["to"]))
     for n in rec.get("news") or []:
         n["text"], n["done"] = "I'm out.", True
     _write(mind, rec)
@@ -107,6 +108,9 @@ def forget_errand(mind, rec):
 
 
 def _route(mind, rec):
+    if rec.get("led"):   # someone from home is taking it along (1.31)
+        from . import adventures
+        return adventures.way(rec)
     return freedom.routes(mind).get(rec.get("key"))
 
 
@@ -169,12 +173,12 @@ def _errand_for(mind, rec, who, company=None):
     return " on an errand for %s" % name if name and rec.get("errand") else ""
 
 
-def _as_errand(errand, items):
+def _as_errand(errand, items, whom=None, bring=None):
     e = " ".join(str(errand or "").split()).strip(" .!?")[:120]
     items = [" ".join(str(i).split())[:60] for i in items or [] if str(i).strip()][:20]
-    if not e and items:
-        e = "for " + (items[0] if len(items) == 1 else
-                      ", ".join(items[:-1]) + " and " + items[-1])
+    if not e and (items or bring):
+        from .errands import words
+        e = words("", items, whom, bring or ())
     elif e and not re.match(r"(?:for|to|with|because)\b", e, re.I):
         e = "to " + e
     return e, items
@@ -249,6 +253,8 @@ def conditions(mind, weather=None, dark=None):
     if _able(mind) and (weather is not None or dark is not None):
         if weather is not None:
             st["weather"], st["weather_t"] = " ".join(str(weather).split())[:60], now_iso()
+            from . import garden
+            garden.weather(mind, weather)   # rain waters what's outdoors (1.31)
         if dark is not None:
             st["dark"], st["dark_t"] = bool(dark), now_iso()
         doc["outside"] = st
@@ -289,6 +295,9 @@ def check(mind, rec, with_=None):
     """Everything looked at before it leaves: {"ok", "why_not": [...],
     "minutes" (there, and there and back), "back_by", "steps"}."""
     from . import abilities, conduct, quiet, wellbeing
+    if rec.get("led"):
+        from . import adventures
+        return adventures.check(mind, rec, with_)
     why, route = [], _route(mind, rec)
     if route is None:
         return {"ok": False, "why_not": ["nobody has said I may go to %s" % _the(rec["to"])],
@@ -322,6 +331,8 @@ def check(mind, rec, with_=None):
     alone = not _escorts(mind, with_ if with_ is not None else rec.get("with") or [])
     if alone and not route.get("alone"):
         why.append("someone from home needs to walk with me")
+    if alone and route.get("alone") and route.get("roads_open"):
+        why.append("nobody has said which roads I may cross on the way")
     if alone and route.get("alone") and around["weather"] is None:
         why.append("I don't know what the weather is like")
     level, need = _energy(mind), 2 * walk * _rate(mind, route["name"]) + RESERVE
@@ -358,9 +369,11 @@ def may_decide(mind, name):
 
 
 # ── asking ───────────────────────────────────────────────────────────────────
-def plan(mind, place, errand="", items=None, who=None, by="person", want=None):
-    """It would like to go (for someone, or for itself), so it asks. Returns
-    `status`, or None: nobody has allowed that place, or it's already out."""
+def plan(mind, place, errand="", items=None, who=None, by="person", want=None, whom=None, bring=None):
+    """It would like to go (for someone, or for itself), so it asks. `whom`
+    is who the things are for, and `bring` what it takes there to hand over
+    to them (1.31). Returns `status`, or None: nobody has allowed that place,
+    or it's already out."""
     route = freedom.routes(mind).get(freedom.key(place))
     from . import privacy
     if route is None or not _able(mind) or out(mind) or privacy.off_record(mind):
@@ -371,7 +384,13 @@ def plan(mind, place, errand="", items=None, who=None, by="person", want=None):
         from . import conduct
         if conduct.resists(errand) or conduct.about_off(errand):
             return None
-    errand, items = _as_errand(errand, items)
+    bring = [" ".join(str(i).split())[:60] for i in bring or [] if str(i).strip()][:10]
+    whom = " ".join(str(whom or "").split())[:60] or None
+    if bring and not whom:
+        whom = (route.get("people") or [None])[0]
+        if whom is None:
+            return None   # to hand over, and nobody it's for
+    errand, items = _as_errand(errand, items, whom, bring)
     old = current(mind)
     key = mind.people.resolve(who) if who else None
     if old and old["key"] == freedom.key(place) and (old.get("errand") or "") == errand:
@@ -385,6 +404,10 @@ def plan(mind, place, errand="", items=None, who=None, by="person", want=None):
                                                         (" " + errand) if errand else ""),
                       key=freedom.key(place), to=route["name"], errand=errand, items=items,
                       got=[], who=key, by=by, state="asked", news=[], trouble=[])
+    if whom:
+        rec["for"] = whom
+    if bring:
+        rec.update(bring=bring, gave=[])
     if by == "self":
         rec["own"] = True
     if want:
@@ -397,6 +420,9 @@ def plan(mind, place, errand="", items=None, who=None, by="person", want=None):
 
 def ask_words(mind, rec, who=None, company=None):
     """How it asks `who`, in one breath: where, why, how long, what it needs."""
+    if rec.get("led"):
+        from . import adventures
+        return adventures.words(mind, rec)
     c, route = check(mind, rec), _route(mind, rec)
     if route is None:
         return None
@@ -419,17 +445,26 @@ def offer(mind, present, strangers=False, messages=None):
     "kind": "outing", "who", "messages"}, or None. Asked once."""
     from . import conduct, quiet
     rec = current(mind)
+    if rec is None:   # nothing planned: it may ask to go out together again (1.31)
+        from . import adventures
+        rec = adventures.again(mind, present, strangers)
     if rec is None or rec["state"] != "asked" or rec.get("asked_t") or strangers or \
             _ready(mind, rec) or conduct.hushed(mind) or quiet.now_quiet(mind):
         return None
     who = next(iter(_escorts(mind, present)), None)
     if who is None or _not_yet(check(mind, rec)):
         return None
-    words = ask_words(mind, rec, mind.people.resolve(who), mind.company(who, present))
+    return to_say(rec["id"], ask_words(mind, rec, mind.people.resolve(who), mind.company(who, present)),
+                  who, "outing", messages)
+
+
+def to_say(rec_id, words, who, kind, messages=None):
+    """Something to ask or tell one person out loud, for a body to say."""
     system = ("You want to ask %s something out loud, now. Ask it in your own way, in one or two "
               "short sentences, and keep every fact. Take whatever they say; never press. What "
-              "you want to ask: %s" % (who, words))
-    return {"id": rec["id"], "text": words, "kind": "outing", "who": who,
+              "you want to ask: %s" % (who, words)) if "?" in words else (
+        "You want to tell %s something out loud, now, in one short sentence of your own, with every fact: %s" % (who, words))
+    return {"id": rec_id, "text": words, "kind": kind, "who": who,
             "messages": list(messages or []) + [{"role": "system", "content": system},
                                                 {"role": "user", "content": "(You start.)"}]}
 
@@ -464,6 +499,8 @@ def let_go(mind, yes=True, spend=None, by=None, outing=None):
         spend = None
     freedom.take_back(mind, _yes_name(rec))
     freedom.say_yes(mind, _yes_name(rec), YES_HOURS, by=by, spend=spend)
+    if rec.get("led") and by and may_decide(mind, by):
+        rec["led"] = by   # whoever said yes is who it's going with
     rec["state"] = "ready"
     _write(mind, rec)
     return status(mind, rec)
@@ -489,69 +526,93 @@ _AMOUNT = re.compile(r"[$€£]\s?(\d{1,4}(?:[.,]\d\d?)?)|\b(\d{1,4}(?:[.,]\d\d?
                      r"quid)\b|\b(?:up\s+to|spend|no\s+more\s+than|at\s+most)\s+(\d{1,4}(?:[.,]\d\d?)?)\b", re.I)
 
 
-def heard_answer(mind, text, who):
-    """A grown-up from home answering, out loud, what it asked a moment ago.
+def plain_answer(text):
+    """(True, False or None, the amount said) for an answer to what it asked.
     Only a plain yes counts: with a "but", an "if" or a "not" in it, it is
-    something to talk about, not a yes. Returns True, False or None."""
-    rec = current(mind)
-    if rec is None or rec["state"] != "asked" or not may_decide(mind, who) or \
-            not rec.get("asked_t") or _minutes(rec["asked_t"]) > SAY_YES_MINUTES:
-        return None
+    something to talk about, not a yes."""
     text = " ".join(str(text or "").split())
     if len(text.split()) > 25 or "?" in text:
-        return None
+        return None, None
     m = _AMOUNT.search(text)
     plain = _AMOUNT.sub(" ", re.sub(r"\bno\s+(?:more\s+than|problem|worries)\b", " ", text, flags=re.I))
     if re.match(r"^\W*(?:no|nope|not\s+(?:now|today)|don'?t\s+go|stay\s+(?:here|home))\b", plain, re.I):
-        let_go(mind, False, by=who)
-        return False
+        return False, None
     if _NO.search(plain) or not (_YES.search(plain) or _GO.search(plain)):
+        return None, None
+    return True, next((g for g in m.groups() if g), None).replace(",", ".") if m else None
+
+
+def heard_answer(mind, text, who):
+    """A grown-up from home answering, out loud, what it asked a moment ago:
+    about a trip, a way it found or a job (1.31), whichever it asked last.
+    Returns True, False or None."""
+    from . import jobs, maps
+    if not may_decide(mind, who):
         return None
-    amount = next((g for g in m.groups() if g), None).replace(",", ".") if m else None
-    let_go(mind, True, spend=amount, by=who)
-    return True
-
-
-_ASKS = re.compile(
-    r"\b(?:(?:go|walk|run|head|pop|nip|swing|drive)\s+(?:over\s+|down\s+|out\s+|by\s+|round\s+)?(?:to\s+)?|get\s+to\s+)"
-    r"(?P<to>%s)\b(?:\s+(?:and|to)\s+(?P<do>[^.?!]{2,100}))?"
-    r"|\b(?P<get>(?:get|buy|fetch|grab|pick\s+up|bring)\s+[^.?!]{2,80}?)\s+(?:from|at)\s+(?P<at>%s)\b", re.I)
+    trip, way = current(mind), maps.current(mind)
+    waiting = [(r["asked_t"], kind) for r, kind in (
+        (trip if trip and trip["state"] == "asked" else None, "trip"),
+        (way if way and way["state"] == "found" else None, "way"),
+        (next((j for j in jobs._live(mind) if j["state"] == "asked" and j.get("asked_t")), None), "job"))
+        if r and r.get("asked_t") and _minutes(r["asked_t"]) <= SAY_YES_MINUTES]
+    if not waiting:
+        return None
+    yes, amount = plain_answer(text)
+    if yes is None:
+        return None
+    kind = max(waiting)[1]
+    if kind == "trip":
+        let_go(mind, yes, spend=amount, by=who)
+    elif kind == "job":
+        jobs.answer(mind, yes, by=who, job=max((j for j in jobs._live(mind) if j["state"] == "asked" and j.get("asked_t")),
+                                              key=lambda j: j["asked_t"])["id"])
+    else:
+        maps.decide(mind, yes, by=who)
+        new = current(mind)
+        if yes and new is not None and new["state"] == "asked" and not new.get("asked_t"):
+            new["asked_t"] = now_iso()   # what it wanted the way for: its answer is that ask
+            _write(mind, new)
+    return yes
 
 
 def requested(mind, text):
-    """(place, errand) if this is about going to somewhere it may ask to go."""
-    names = {v["name"]: k for k, v in freedom.routes(mind).items()}
-    if not names or not text:
+    """What was asked for, when it means going out to somewhere it may ask to
+    go: `errands.parse`, with a "place"; or None."""
+    if not text:
         return None
-    alt = "|".join(r"(?:(?:the|our|that)\s+)?" + re.escape(n) for n in
-                   sorted(names, key=len, reverse=True))
-    m = re.search(_ASKS.pattern % (alt, alt), str(text), re.I)
-    if not m:
+    from . import errands
+    try:
+        got = errands.parse(mind, text)
+    except Exception:
         return None
-    said = re.sub(r"^(?:the|our|that)\s+", "", (m.group("to") or m.group("at")), flags=re.I)
-    place = next(n for n in names if n.lower() == said.lower() or n.lower() == (
-        m.group("to") or m.group("at")).lower())
-    do = (m.group("do") or m.group("get") or "").strip(" ,")
-    do = re.sub(r"\s+(?:please|for\s+(?:me|us)|now|today)\b.*$", "", do, flags=re.I)
-    return place, do
+    return got if got and got["place"] and not got["not_mine"] else None
 
 
-_ITEM = re.compile(r"^(?:get|buy|fetch|grab|pick\s+up|bring)\s+(?:me\s+|us\s+)?(?:back\s+)?(?:some\s+|a\s+|an\s+|the\s+)?"
-                   r"(?P<what>.+)$", re.I)
-
-
-def heard_request(mind, text, who):
+def heard_request(mind, text, who, present=None):
     """Someone from home asked it to go somewhere: it makes the plan, and
     answers with the ask. Returns `status`, or None."""
-    got = requested(mind, text)
-    if not got or not may_decide(mind, who) or out(mind):
+    from . import adventures, errands, maps
+    if not may_decide(mind, who) or out(mind):
         return None
+    along = adventures.invited(mind, text, who, present)
+    if along:
+        return adventures.come_along(mind, along["place"], who)
     if not _asks_it(text):
         return None
-    m = _ITEM.match(got[1])
-    items = [re.sub(r"^(?:some|a|an|the)\s+", "", i.strip(), flags=re.I) for i in
-             re.split(r",|\band\b", m.group("what")) if i.strip()] if m else []
-    st = plan(mind, got[0], "" if items else got[1], items, who=who)
+    try:
+        got = errands.parse(mind, text)
+    except Exception:
+        return None
+    if not got or got["not_mine"] or got["home"]:
+        return None
+    from . import jobs
+    if got["unknown"] and jobs.for_here(mind, text) is None:
+        if got["way"] or errands.said_there(text, got["unknown"]):
+            maps.want(mind, got["unknown"], who=who, near=got["near"], then=None if got["way"] else got)
+        return None   # nobody has shown it the way: it asks for a map first (1.31)
+    if not got["place"]:
+        return None
+    st = plan(mind, got["place"], got["errand"], got["items"], who=who, whom=got["for"], bring=got["bring"])
     if st:
         rec = current(mind)
         rec["asked_t"] = now_iso()   # its answer to them is the ask
@@ -561,7 +622,9 @@ def heard_request(mind, text, who):
 
 # ── on the way ───────────────────────────────────────────────────────────────
 EVENTS = ("leave", "step", "place", "arrived", "got", "missed", "heading home", "crossing", "blocked",
-          "clear", "lost", "found", "stuck", "moving", "with", "carried", "put down", "pay", "still", "home")
+          "clear", "lost", "found", "stuck", "moving", "with", "carried", "put down", "pay", "still", "home",
+          "met", "give", "nobody")
+MET_MINUTES = 5.0       # who came to the door, or said who they are
 
 
 def on_the_way(mind, event="still", **said):
@@ -584,6 +647,8 @@ def on_the_way(mind, event="still", **said):
                 "that's more than I was told I may spend" if rec["state"] == "there" and rec.get("spend")
                 else "nobody said I may pay for this", "say": None, "to": rec["to"], "step": None,
                 "state": rec["state"]}
+    if event == "give" and rec["state"] in OUT:
+        return _give(mind, rec, said)
     before = repr(rec)
     if event in ("step", "place", "arrived", "crossing", "lost", "blocked", "stuck"):
         rec["been_out"] = True
@@ -594,6 +659,8 @@ def on_the_way(mind, event="still", **said):
         rec["with"] = [n for n in said.get("names") or [] if isinstance(n, str)][:10]
     elif event == "step":
         rec["step"] = str(said.get("text") or said.get("n") or "")[:120]
+        if rec.get("led") and rec["step"] and rec["state"] == "out":
+            rec["passed"] = (rec.get("passed") or [])[-29:] + [rec["step"]]   # being shown the way (1.31)
         rec.pop("at_road", None)
         rec["blocked"] = None
     elif event == "place" and said.get("name"):
@@ -603,7 +670,8 @@ def on_the_way(mind, event="still", **said):
             event = "arrived"
     if event == "arrived" and rec["state"] == "out":
         rec["legs"] = [round(_minutes(rec["left_t"]), 1)]
-        rec.update(state="there", there_t=now_t, near=rec["to"], lost=None, at_road=None, blocked=None)
+        rec.update(state="there", there_t=now_t, near=rec["to"], lost=None, at_road=None, blocked=None,
+                   ahead=None)
         _tell(mind, rec, "I'm at %s." % _the(rec["to"]))
         _lived(mind, "I got to %s." % _the(rec["to"]), where=rec["to"])
         _mark_outside(mind, rec["to"])
@@ -611,6 +679,11 @@ def on_the_way(mind, event="still", **said):
         item = " ".join(str(said["item"]).split())[:60]
         rec["got" if event == "got" else "missed"] = [i for i in rec.get(
             "got" if event == "got" else "missed") or [] if i.lower() != item.lower()] + [item]
+    elif event == "met" and said.get("name"):
+        rec["met"] = {"name": " ".join(str(said["name"]).split())[:60], "t": now_t, "said": said.get("said") is True}
+    elif event == "nobody" and rec["state"] == "there" and rec.get("bring") and not rec.get("gave"):
+        rec["nobody"] = True
+        _turn(rec, "nobody was in")
     elif event == "heading home":
         _turn(rec, "I'm done here" if rec["state"] == "there" else "it's time to go back")
     elif event == "crossing":
@@ -651,7 +724,59 @@ def on_the_way(mind, event="still", **said):
     if repr(rec) != before:
         _write(mind, rec)
     return dict(d, to=rec["to"] if rec["state"] == "out" else "home", step=rec.get("step"),
-                state=rec["state"])
+                state=rec["state"], **({"ahead": rec["ahead"]} if rec.get("ahead") else {}))
+
+
+def says_who(mind, text):
+    """Whom someone at the door says they are, when that is who it came for."""
+    from .errands import same_person
+    rec = out(mind)
+    if rec is None or rec["state"] != "there" or not rec.get("for"):
+        return None
+    text = " ".join(str(text or "").replace("’", "'").split())
+    if re.search(r"\b(?:not|isn't|no)\b", text, re.I):
+        return None
+    if re.match(r"^\W*(?:(?:yes|yeah|oh|hello|hi)\W+)*(?:that's\s+me|it's\s+me|that\s+is\s+me)\b", text, re.I):
+        return rec["for"]
+    m = re.search(r"\b(?:i'm|i\s+am|my\s+name\s+is|my\s+name's|this\s+is|it's)\s+((?:(?:Mrs?|Ms|Miss|Mx|Dr)\.?\s+)?[\w'-]+(?:\s+[A-Z][\w'-]+)?)",
+                  text, re.I)
+    return rec["for"] if m and same_person(mind, rec["for"], m.group(1)) else None
+
+
+def _give(mind, rec, said):
+    """May it hand this over, to whoever is in front of it? Only what it was
+    sent with, only where it was sent, and only to whom it's for."""
+    from .errands import MEDICINE, SURE, same_person
+    route = _route(mind, rec) or {}
+    left = [i for i in rec.get("bring") or [] if i not in (rec.get("gave") or [])]
+    item = " ".join(str(said.get("item") or "").split()).lower()
+    mine = [i for i in left if not item or i.lower() == item]
+    met = rec.get("met") if (rec.get("met") or {}).get("t") and _minutes(rec["met"]["t"]) <= MET_MINUTES else None
+    named = said.get("to") or said.get("who")   # who its body knows them to be
+    here_ = [named] if named else list(rec.get("with") or []) + ([met["name"]] if met else [])
+    theirs = [rec["for"]] if rec.get("for") else []
+    theirs += [p for p in route.get("people") or [] if p not in theirs]
+    who = next((t for t in theirs for h in here_ if same_person(mind, t, h)), None)
+    no = lambda why, say=None: {"do": "don't give", "why": why, "say": say, "to": rec["to"], "step": None,
+                                "state": rec["state"]}
+    if rec["state"] != "there" or not mine:
+        return no("that isn't something I was sent to give")
+    if who is None:
+        return no("this isn't for anyone here", "I have something for %s." % rec["for"])
+    if met and met.get("said") and not named and same_person(mind, met["name"], who) and \
+            who not in (rec.get("with") or []) and any(SURE.search(i) for i in mine):
+        what = "medicine" if any(MEDICINE.search(i) for i in mine) else "something to be careful with"
+        return no("it's %s, and I only have their word for who they are" % what,
+                  "I'm sorry, I have to be sure. I'll take it back and tell home.")
+    rec["gave"] = (rec.get("gave") or []) + mine
+    rec["gave_to"] = who
+    _tell(mind, rec, "I gave %s the %s." % (who, _list(mine)))
+    _lived(mind, "I gave %s the %s." % (who, _list(mine)), where=rec["to"], intensity=0.6)
+    if len(rec["gave"]) >= len(rec["bring"]):
+        _turn(rec, "I've done what I came for")
+    _write(mind, rec)
+    return {"do": "give", "why": "it's for %s" % who, "say": None, "to": rec["to"], "step": None,
+            "state": rec["state"]}
 
 
 def _leave(mind, rec, said):
@@ -665,12 +790,12 @@ def _leave(mind, rec, said):
     rec.update(state="out", left_t=now_iso(), yes=y["id"], yes_until=y.get("until"),
                spend=y.get("spend"), paid=0.0,
                back_by=c["back_by"], battery=_energy(mind), near="home", do="go on", why="on my way",
-               left_alone=None, step=(c["steps"] or [None])[0])
+               left_alone=None, step=(c["steps"] or [None])[0], over=[], along=None, ahead=None)
     rec["with"] = names[:10]
     who = " and ".join(_escorts(mind, names))
-    _tell(mind, rec, "I've left for %s%s%s. I should be back by %s." % (
-        _the(rec["to"]), _errand(rec), " with %s" % who if who else "",
-        clock_words(to_local(c["back_by"], mind))))
+    _tell(mind, rec, "I've left for %s%s%s.%s" % (
+        _the(rec["to"]), _errand(rec), " with %s" % who if who else "", " I should be back by %s." % clock_words(
+            to_local(c["back_by"], mind)) if c["back_by"] else ""))
     _write(mind, rec)
     _lived(mind, "I set out for %s." % _the(rec["to"]), present=names)
     return {"do": "go on", "why": "on my way", "say": None, "to": rec["to"], "step": rec["step"],
@@ -693,6 +818,7 @@ def _turn(rec, why):
         rec["came"], rec["turned_t"] = round(_walked(rec, rec["left_t"]), 1), now_iso()
     rec["state"], rec["back_why"] = "back", why
     rec["at_road"], rec["halted"] = None, 0.0
+    rec["over"], rec["step"] = [], None
     if rec.get("halt_t"):
         rec["halt_t"] = now_iso()
 
@@ -718,6 +844,9 @@ def _decide(mind, rec, clear=False):
     """What to do now, from what is known. The order is the point: what is
     wrong comes before what is wanted."""
     from . import conduct
+    if rec.get("led"):
+        from . import adventures
+        return adventures.decide(mind, rec, clear)
     route, near = _route(mind, rec), rec.get("near")
     by = " near %s" % _the(near) if near and near not in ("home", rec.get("to")) else \
         " at %s" % _the(rec["to"]) if near == rec.get("to") else ""
@@ -771,12 +900,17 @@ def _decide(mind, rec, clear=False):
     road = rec.get("at_road")
     if road:
         known = [c.lower() for c in (route or {}).get("crossings") or []]
-        if road["name"].lower() not in known:
+        beside = _escorts(mind, rec.get("with") or [])
+        shown = (route or {}).get("roads_open") and beside   # a map's way, walked with someone (1.31)
+        if road["name"].lower() not in known and not shown:
             _tell(mind, rec, "I'm at a road nobody showed me (%s), so I won't cross it." % road["name"],
                   True, "road")
             return _do("stay put", "nobody showed me this road", None)
         if clear:
             rec["at_road"], rec["near"] = None, road["name"]
+            rec["over"] = (rec.get("over") or []) + [road["name"]]
+            if shown and rec["state"] == "out" and road["name"] not in (rec.get("crossed") or []):
+                rec["crossed"] = (rec.get("crossed") or []) + [road["name"]]
             _settled(mind, rec, "road")
             return _do("cross", "my body says the road is clear", None)
         if _minutes(road["t"]) >= CROSS_MINUTES:
@@ -797,11 +931,16 @@ def _do(do, why, say):
     return {"do": do, "why": why, "say": say}
 
 
+def _yes_gone(mind, rec):
+    """The yes for this trip was taken back while it was out."""
+    return freedom.the_yes(mind, rec.get("yes")) is None and (rec.get("yes_until") or "") > now_iso()
+
+
 def _turn_back(mind, rec, route, left, need, level):
     """Why it should go home now, or None."""
     if route is None:
         return "I'm not allowed out there any more"
-    if freedom.the_yes(mind, rec.get("yes")) is None and (rec.get("yes_until") or "") > now_iso():
+    if _yes_gone(mind, rec):
         return "I was asked to come home"
     if level is None and _minutes(rec["left_t"]) > 30.0:
         return "I can't tell how full my battery is"
@@ -825,7 +964,7 @@ def _home(mind, rec):
     level, gone = _energy(mind), _minutes(rec["left_t"])
     if rec["state"] == "back" and rec.get("whole_way") and rec.get("turned_t"):
         rec["legs"] = (rec.get("legs") or []) + [round(_minutes(rec["turned_t"]), 1)]
-    reached = bool(rec.get("there_t"))
+    reached = bool(rec.get("there_t")) or bool(rec.get("led"))
     if level is not None and rec.get("battery") is not None and gone >= 5.0 and \
             rec["battery"] > level:
         rec["per_minute"] = round((rec["battery"] - level) / gone, 5)
@@ -840,6 +979,14 @@ def _home(mind, rec):
         text += " I got %s." % _list(have)
     if havent and reached:
         text += " I couldn't get %s." % _list(havent)
+    gave = rec.get("gave") or []
+    kept = [i for i in rec.get("bring") or [] if i not in gave]
+    if gave:
+        text += " I gave %s the %s." % (rec.get("gave_to") or rec.get("for"), _list(gave))
+    if kept and reached:
+        text += " %s, so I've brought the %s back." % (
+            "Nobody was in" if rec.get("nobody") else "I couldn't give %s to %s" % (
+                "it" if len(kept) == 1 else "them", rec.get("for")), _list(kept))
     rec.update(state="home", home_t=now_iso(), do="home", why="I'm home", at_road=None, blocked=None)
     try:   # it isn't at the store any more; which room, its body will say
         d = mind.places_doc.load(default={}) or {}
@@ -850,14 +997,59 @@ def _home(mind, rec):
     _tell(mind, rec, text)
     rec["result"] = text
     _write(mind, rec)
-    went = "I went to %s and came back. It took %d minutes." % (_the(rec["to"]), round(gone)) \
+    from . import adventures, maps
+    try:
+        saw = adventures.noticed(mind, rec)
+    except Exception:
+        saw = []
+    if saw:
+        rec["noticed"] = saw
+        _write(mind, rec)
+    went = "I went %s %s%s and came back. It took %d minutes.%s" % (
+        "for" if rec["to"] == "a walk" else "to", _the(rec["to"]), " with %s" % rec["led"] if rec.get("led") else "",
+        round(gone), " I saw %s." % _list(saw) if saw else "") \
         if reached else "I set out for %s and turned back: %s." % (
             _the(rec["to"]), rec.get("back_why") or "it was time")
-    _lived(mind, went, intensity=0.6)
+    _lived(mind, went, intensity=0.6, present=[rec["led"]] if rec.get("led") else None)
     _learn(mind, rec, reached)
     _diary(mind, "went out", went, rec["id"])
+    if have and rec.get("for"):
+        _then(mind, rec, have)
+    try:
+        maps.from_walk(mind, rec)   # shown the way: may it go there itself? (1.31)
+    except Exception:
+        pass
+    if rec.get("trail"):
+        rec.pop("trail")
+        _write(mind, rec)
     return {"do": "home", "why": "I'm home", "say": None, "to": "home", "step": None, "state": "home",
             "result": text}
+
+
+def _then(mind, rec, things):
+    """Home with something for somebody: it would like to hand it over, or,
+    when they live elsewhere, it asks about taking it there. That is another
+    trip, with a yes of its own."""
+    from . import errands, household
+    from .cognition.intend import _expires
+    try:
+        whom, k = rec["for"], mind.people.resolve(rec["for"])
+        there = errands._their_place(mind, whom)
+        sent = mind.people.display(rec.get("who")) if rec.get("who") or mind.people.primary_name else None
+        if there:
+            plan(mind, freedom.routes(mind)[there]["name"], who=sent, whom=whom, bring=things)
+            return
+        if k is not None and household.is_child(mind, k) and any(errands.MEDICINE.search(i) for i in things):
+            whom = sent   # medicine for a child goes to a grown-up
+        if not whom or whom == sent and rec["for"] == sent:
+            return
+        new = make_record("in", {"kind": "record", "ref": rec["id"]}, salience=0.85,
+                          text="I'd like to give %s the %s I got." % (whom, _list(things)), kind="do",
+                          target=whom, target_kind="person", roots=[rec["id"]], asked=True,
+                          expires=_expires("do"))
+        mind.stores["intentions"].append(new)
+    except Exception:
+        pass
 
 
 def _list(xs):
@@ -936,6 +1128,32 @@ def _uninvited(mind, event, said):
             "to": "home", "step": None, "state": "uninvited"}
 
 
+def call(mind, text, kind):
+    """Home should hear this now, though it isn't on a trip."""
+    last = next((r for r in reversed(mind.live("outings")) if r.get("state") == "uninvited"), None)
+    rec = last if last and last.get("kind") == kind else make_record(
+        "ou", {"kind": "sensed", "ref": "body", "quote": kind}, salience=0.8, text=text, key="", to="", errand="",
+        items=[], got=[], who=None, by="nobody", state="uninvited", kind=kind, news=[], trouble=[])
+    if rec is not last and not mind.stores["outings"].append(rec):
+        return None
+    _tell(mind, rec, text, True, kind)
+    _write(mind, rec)
+    return rec
+
+
+def back_inside(mind):
+    """It's home again after being where it shouldn't: it stops calling."""
+    for rec in mind.live("outings")[-4:]:
+        if rec.get("state") == "uninvited":
+            told = [n for n in rec.get("news") or [] if n.get("urgent") and not n.get("done")]
+            for n in told:
+                n["done"] = True
+            if any(n.get("told_t") for n in told):
+                _tell(mind, rec, "I'm back inside.", kind="back")
+            rec["state"] = "over"
+            _write(mind, rec)
+
+
 def _mark_outside(mind, name):
     try:
         from .people import norm_who
@@ -952,6 +1170,9 @@ def is_outside(mind, name):
     """Is this somewhere beyond the home?"""
     if not name:
         return False
+    from . import yard
+    if yard.is_yard(mind, name):
+        return False   # its own ground (1.31)
     from .people import norm_who
     if freedom.key(name) in freedom.routes(mind):
         return True
@@ -975,9 +1196,9 @@ def surface(mind, wants):
     if not _able(mind) or current(mind):
         return None
     for w in wants:
-        got = requested(mind, w.get("text")) or (w.get("target"), "")
-        if freedom.key(got[0]) not in freedom.routes(mind):
-            continue
+        got = requested(mind, w.get("text")) or {"place": w.get("target"), "errand": ""}
+        if freedom.key(got["place"]) not in freedom.routes(mind):
+            continue   # somewhere it was taken: `adventures.again` asks about that
         who = None
         if w.get("commitment"):
             c = next((r for r in mind.live("commitments") if r.get("id") == w["commitment"]), {})
@@ -985,8 +1206,8 @@ def surface(mind, wants):
         elif any(r.get("by") == "self" and r.get("state") != "uninvited" and
                  (age_days(r.get("t")) or 0) < WISH_DAYS for r in mind.live("outings")):
             continue
-        return plan(mind, got[0], got[1], who=who, by="person" if w.get("commitment") else "self",
-                    want=w.get("id"))
+        return plan(mind, got["place"], got["errand"], got.get("items"), who=who, whom=got.get("for"),
+                    bring=got.get("bring"), by="person" if w.get("commitment") else "self", want=w.get("id"))
     return None
 
 
@@ -1066,9 +1287,11 @@ def status(mind, rec=None):
     if rec is None:
         return None
     s = {k: rec.get(k) for k in ("id", "to", "errand", "items", "got", "state", "do", "why", "back_by",
-                                 "near", "with", "spend", "paid", "result")}
+                                 "near", "with", "spend", "paid", "result", "for", "bring", "gave", "led")}
+    if rec["state"] in OUT:
+        s["ahead"] = rec.get("ahead")
     if rec["state"] in ("asked", "ready"):
-        c = check(mind, rec)
+        c = check(mind, rec, [rec["led"]] if rec.get("led") else None)
         s.update(why_not=c["why_not"], trouble=usual(mind, rec["to"])["trouble"], minutes=c["there_and_back"], steps=c["steps"],
                  ask=ask_words(mind, rec, rec.get("who")) if rec["state"] == "asked" else None)
         y = _yes(mind, rec)
@@ -1083,6 +1306,7 @@ def for_its_person(mind, routes):
         lines_.append("now: %s" % (now_["ask"] if now_["state"] == "asked" else "%s, %s" % (
             now_["to"], {"ready": "you said yes, and it hasn't left yet", "out": "on its way there",
                          "there": "there", "back": "on its way home",
+                         "over": "back inside",
                          "uninvited": "outside, and nobody said it could go"}.get(
                              now_["state"], now_["state"]))))
     for r in routes.values():
@@ -1106,7 +1330,8 @@ def ready(mind, with_=None):
         return None
     c = check(mind, rec, with_)
     return {"id": rec["id"], "do": "leave", "to": rec["to"], "errand": rec.get("errand") or "",
-            "items": rec.get("items") or [], "steps": c["steps"], "back_by": c["back_by"]} \
+            "items": rec.get("items") or [], "bring": rec.get("bring") or [], "for": rec.get("for"),
+            "led": rec.get("led"), "steps": c["steps"], "back_by": c["back_by"]} \
         if c["ok"] else None
 
 
@@ -1160,7 +1385,7 @@ def _asks_it(text):
     """Asking it to go, not talking about going."""
     return re.search(
         r"\b(?:can|could|will|would)\s+you\b|^\W*(?:please\s+|\w+,\s*)?(?:go|walk|run|head|pop|get|buy|fetch|grab|"
-        r"pick|bring)\b|\b(?:i\s+(?:need|want|would\s+like)|i'd\s+like)\s+you\s+to\b", str(text or ""), re.I) is not None
+        r"pick|bring|take|carry|deliver|mail|post|drop|return|find|look\s+up)\b|\b(?:i\s+(?:need|want|would\s+like)|i'd\s+like)\s+you\s+to\b", str(text or ""), re.I) is not None
 
 
 def lines(mind, incoming_text=None, who=None, company=None):
@@ -1172,23 +1397,60 @@ def lines(mind, incoming_text=None, who=None, company=None):
         all(permissions.role(mind, k) in ("household", "child") for k in others)
     if rec is not None and rec["state"] in OUT:
         if not home:
-            return "YOU'RE OUT, AND SOMEONE WHO DOESN'T LIVE WITH YOU CAN HEAR YOU:", list(MANNERS)
+            left = [i for i in rec.get("bring") or [] if i not in (rec.get("gave") or [])]
+            return "YOU'RE OUT, AND SOMEONE WHO DOESN'T LIVE WITH YOU CAN HEAR YOU:", list(MANNERS) + ([
+                "You have %s here for %s, and nobody else. Ask whether that's who this is." % (_list(left), rec["for"])]
+                if rec["state"] == "there" and left and rec.get("for") else [])
         s = ["You're %s%s." % ({"out": "on your way to ", "there": "at ", "back": "on your way home from "}[
             rec["state"]] + _the(rec["to"]), _errand_for(mind, rec, who, company))]
         if rec.get("do") in ("wait", "stay put"):
             s.append("You're waiting: %s." % rec.get("why"))
+        if rec.get("led"):
+            s.append("%s is taking you along: stay beside them, and enjoy it." % rec["led"])
+        ahead = rec.get("ahead") or {}
+        if ahead.get("metres") is not None and rec["state"] != "there":
+            s.append("About %d metres to go%s." % (round(ahead["metres"] / 10.0) * 10, "; the next road is %s, in %d metres" % (
+                ahead["road"], ahead["road_in"]) if ahead.get("road") else ""))
         if rec.get("back_by"):
             s.append("You said you'd be back by %s." % clock_words(to_local(rec["back_by"], mind)))
         return "YOU'RE OUT:", s
     title = "GOING OUT (only ever with a yes from a grown-up who lives here, each time):"
-    got = requested(mind, incoming_text) if incoming_text else None
+    from . import adventures, errands
+    try:
+        said = errands.parse(mind, incoming_text) if incoming_text else None
+        along = adventures.invited(mind, incoming_text, mind.people.display(who), None) if incoming_text else None
+    except Exception:
+        said = along = None
+    got = said if said and said["place"] and not said["not_mine"] else None
+    if along and rec is not None and rec.get("led"):
+        no = _not_yet(check(mind, rec, [rec["led"]]))
+        return ("GOING OUT TOGETHER:", ["%s asked you along%s." % (rec["led"], " to " + _the(rec["to"]) if rec[
+            "to"] != "a walk" else " for a walk"), "You can't right now: %s. Say so plainly." % "; ".join(no) if no else
+            "You're going. Say yes, in your own way."])
+    if not home and (along or said and (said["unknown"] or said["not_mine"]) and _asks_it(incoming_text)):
+        got = {"place": "outside"}
+        incoming_text = "go" if along else incoming_text
     if not home:
         return (title, ["%s asked you to go out. Only the grown-ups who live here can send you. Say so "
                         "kindly, and don't go." % ("A child" if r == "child" else "Someone who doesn't "
                                                    "live here")]) \
             if got and r != "household" and _asks_it(incoming_text) else None
+    if said and _asks_it(incoming_text):
+        if said["not_mine"]:
+            return title, [{"child": "Looking after a child outside is a grown-up's to do. Say so kindly; you can come along "
+                                     "with them.", "pet": "You can't be the one holding the lead: a grown-up has to. Offer to "
+                                                          "come along."}[said["not_mine"]]]
+        if said["home"]:
+            return title, ["You saw %s at home today, in the %s. Say so, before anyone goes to the store for it." % (
+                _list(said["items"]), said["home"])]
+        if said["either"]:
+            return title, ["You could get %s at %s. Ask which they'd like." % (_list(said["items"]), " or ".join(
+                _the(n) for n in said["either"]))]
+        if said["unknown"] and not said["way"] and not errands.said_there(incoming_text, said["unknown"]):
+            return title, ["You'd need a %s for %s, and nobody has shown you the way to one. Say so: if they tell you which "
+                           "one, you can ask for a map." % (said["unknown"], _list(said["items"]))]
     if rec is not None and (got or rec.get("asked_t") and _minutes(rec["asked_t"]) < 10.0):
-        c, s = check(mind, rec), []
+        c, s = check(mind, rec, [rec["led"]] if rec.get("led") else None), []
         if got and rec.get("by") == "person" and rec.get("who") != who and _asks_it(incoming_text):
             s.append("One trip at a time: this one is%s. Say so, and that theirs can be next." %
                      (_errand_for(mind, rec, who, company) or " for someone else"))
@@ -1215,7 +1477,7 @@ def lines(mind, incoming_text=None, who=None, company=None):
             last["result"] if mine else "You went to %s%s, and you're back." % (
                 _the(last["to"]), _errand_for(mind, last, who, company))]
     if got and _asks_it(incoming_text):
-        return title, ["You may ask to go to %s. Nothing is planned yet." % _the(got[0])]
+        return title, ["You may ask to go to %s. Nothing is planned yet." % _the(got["place"])]
     return None
 
 
@@ -1265,16 +1527,65 @@ def off_the_way(point, path):
     return best
 
 
+ROAD_M = 12.0           # a road this close ahead on the way: it stops for it
+
+
+def _ahead(mind, rec, route, p):
+    """How far along the way it is, which step that is, and what's coming.
+    True when a road is right in front of it, or the step has changed."""
+    from . import maps
+    path = route.get("path") or []
+    if len(path) < 2 or rec["state"] == "there":
+        return False
+    total = maps.length(path)
+    done, _off = maps.along(p, path, rec.get("along"))
+    last, out_ = rec.get("along"), rec["state"] == "out"
+    if last is not None and abs(done - last) < 4.0:
+        return False
+    rec["along"] = round(done, 1)
+    left = total - done if out_ else done
+    steps_, at = route.get("steps") or [], route.get("step_at") or []
+    was = (rec.get("step"), rec.get("at_road"))
+    next_ = None
+    if out_ and at and len(at) == len(steps_):
+        i = max([0] + [n for n, m in enumerate(at) if m <= done + 3.0])
+        rec["step"], next_ = steps_[i], steps_[i + 1] if i + 1 < len(steps_) else None
+    roads = [(m, name) for m, name in zip(route.get("crossing_at") or [], route.get("crossings") or [])
+             if name not in (rec.get("over") or [])]
+    coming = sorted((m - done if out_ else done - m, name) for m, name in roads)
+    if (rec.get("at_road") or {}).get("map") and all(name != rec["at_road"]["name"] or gap < -2 * ROAD_M
+                                                     for gap, name in coming):
+        rec["at_road"] = None   # well past it
+    near = next(((gap, name) for gap, name in coming if -3.0 <= gap <= ROAD_M), None)
+    if near and not rec.get("at_road"):
+        rec["at_road"] = {"name": near[1], "t": now_iso(), "map": True}
+    road = next(((gap, name) for gap, name in coming if gap > -3.0), None)
+    rec["ahead"] = {"metres": int(round(left)), "next": next_, "road": road[1] if road else None,
+                    "road_in": max(0, int(round(road[0]))) if road else None}
+    return was != (rec.get("step"), rec.get("at_road"))
+
+
 def fix(mind, lat, lon, accuracy=None):
     """Where it is on the earth, from its own receiver. While it's out, being
     well off the path it was shown (three times running, so one bad reading
-    is nothing) is being lost; reaching the place is arriving. Not kept."""
+    is nothing) is being lost; reaching the place is arriving. On a way with a
+    path it knows how far there is to go, which step it is on and which road
+    is coming, and stops for that road before its body has to (1.31). Not
+    kept, except the way itself while someone is showing it one."""
     rec, p = out(mind), freedom._coord([lat, lon])
+    if rec is None:
+        from . import yard
+        return yard.fix(mind, lat, lon, accuracy)
     try:
         accuracy = 5.0 if accuracy is None else float(accuracy)
     except (TypeError, ValueError):
         return None
-    if rec is None or p is None or not math.isfinite(accuracy) or accuracy > 50.0:
+    if p is None or not math.isfinite(accuracy) or accuracy > 50.0:
+        return None
+    if rec.get("led"):
+        from . import adventures
+        if accuracy <= 15.0 and adventures.fixed(mind, rec, p):
+            _write(mind, rec)
         return None
     route = _route(mind, rec) or {}
     if rec["state"] == "out" and route.get("at") and \
@@ -1284,7 +1595,9 @@ def fix(mind, lat, lon, accuracy=None):
     if off is None:
         return None
     n = int(rec.get("off") or 0) + 1 if off > OFF_ROUTE_M + accuracy else 0
-    if n != int(rec.get("off") or 0):
+    was = rec.get("along")
+    news = n == 0 and _ahead(mind, rec, route, p)
+    if n != int(rec.get("off") or 0) or rec.get("along") != was:
         rec["off"] = min(n, 3)
         rec["been_out"] = True
         _write(mind, rec)
@@ -1292,4 +1605,4 @@ def fix(mind, lat, lon, accuracy=None):
         return on_the_way(mind, "lost")
     if n == 0 and rec.get("lost"):
         return on_the_way(mind, "found")
-    return None
+    return on_the_way(mind, "still") if news else None

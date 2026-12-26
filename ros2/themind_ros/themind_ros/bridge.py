@@ -36,6 +36,14 @@ Topics it listens to (all std_msgs/String unless said otherwise):
                           home" | "home" ..., ...}; also {"weather", "dark"}. For a road,
                           {"event": "crossing", "name", "clear": true} is the
                           robot's own safety saying so, at that moment
+    /themind/map          the way it asked for on /themind/map_request, from
+                          whatever map the robot uses: {"id", "minutes", "steps",
+                          "crossings", "path": [[lat, lon], ...], "metres", "found",
+                          "source"}, or {"id", "problem"}. Leave "crossings" out
+                          when the map doesn't say. A person says yes to it first
+    /themind/job_report   what happens on a job in the yard: {"event": "start" |
+                          "step" | "near" | "clear" | "stuck" | "done" | "stop",
+                          "who", "why"}; "near" is anyone coming close to it
     /fix                  sensor_msgs/NavSatFix (`fix_topic`): where it is on the
                           earth. Used only on a trip, and never kept
 
@@ -81,6 +89,17 @@ Topics it publishes (std_msgs/String, JSON):
                           when you set out); then "go on", "cross", "wait", "come
                           home", "stay put" or "home". Your robot's own safety
                           always has the last word
+                          In its own yard the same: "come home" when the rain or
+                          the dark comes, "stay put" past its edge ("yard": true)
+    /themind/map_request  the way somewhere nobody has shown it: {"id", "to",
+                          "near", "on": "foot", "who"}. Look it up on whatever map
+                          you use (you know where home is; this doesn't say), and
+                          answer on /themind/map
+    /themind/job          a job in the yard: {"id", "do", "why", "task", "step",
+                          "steps", "danger", "say"} when that changes. "start": it
+                          could begin now (answer {"event": "start"} on
+                          /themind/job_report when you do); then "go on", "wait",
+                          "stop" (the tool, at once), "come home" or "done"
     /themind/home         something home should hear from a trip: {"id", "text",
                           "urgent", "for", "contact"}. Sending it (a phone, a
                           speaker at home) is yours
@@ -109,7 +128,7 @@ things"), `emergency_contact` (who it suggests calling when something is
 wrong), `quiet_hours` ("22:00-07:00": the household's night), `pets`
 ("Rex:dog, Milo:cat"), `outside_places` (names of places beyond the home,
 comma separated; the ones it may ask to go to are known already) and
-`outing_seconds` (how often it looks at a trip; 0 turns that off). With no model, the
+`outing_seconds` (how often it looks at a trip or a job in the yard; 0 turns that off). With no model, the
 mind still lives through everything; its thinking is then handed out over the
 web API, for whatever model the robot has.
 """
@@ -210,7 +229,9 @@ class Bridge(Node):
                           ("/themind/touch", self._on_touch),
                           ("/themind/seems", self._on_seems),
                           ("/themind/activity", self._on_activity),
-                          ("/themind/outside", self._on_outside)):
+                          ("/themind/outside", self._on_outside),
+                          ("/themind/map", self._on_map),
+                          ("/themind/job_report", self._on_job)):
             self.create_subscription(String, topic, fn, 10)
         self.context_pub = self.create_publisher(String, "/themind/context", 10)
         self.introduced_pub = self.create_publisher(String, "/themind/introduced", 10)
@@ -225,6 +246,8 @@ class Bridge(Node):
         self.expecting_pub = self.create_publisher(String, "/themind/expecting", 10)
         self.outing_pub = self.create_publisher(String, "/themind/outing", 10)
         self.home_pub = self.create_publisher(String, "/themind/home", 10)
+        self.map_pub = self.create_publisher(String, "/themind/map_request", 10)
+        self.job_pub = self.create_publisher(String, "/themind/job", 10)
         if p["fix_topic"]:
             self.create_subscription(NavSatFix, p["fix_topic"], self._on_fix,
                                      qos_profile_sensor_data)
@@ -322,7 +345,23 @@ class Bridge(Node):
         got = self.senses.way_now()
         if got is not None:
             self._publish(self.outing_pub, got)
+        job = self.senses.job_now()
+        if job is not None:
+            self._publish(self.job_pub, job)
+        look_up = self.senses.map_request()
+        if look_up is not None:
+            self._publish(self.map_pub, look_up)
         self._on_news()
+
+    # ── the way there, and jobs in the yard (1.31) ───────────────────────────
+    def _on_map(self, msg):
+        if self.senses.map_answer(msg.data) is None:
+            self.get_logger().warning("a way it didn't ask for, or couldn't read: %r" % msg.data[:80])
+
+    def _on_job(self, msg):
+        got = self.senses.on_job(msg.data)
+        if got is not None:
+            self._publish(self.job_pub, got)
 
     def _on_news(self):
         for n in self.senses.news_home():
@@ -340,7 +379,7 @@ class Bridge(Node):
                 self._publish(self.introduced_pub, out["introduced"])
             self._publish(self.context_pub, out)
             if out.get("stop") or out.get("outside"):
-                self._on_way()   # told to stop in the street, or to come home: at once
+                self._on_way()   # told to stop in the street or at a job, or to come home: at once
 
     def _on_said(self, msg):
         self.senses.said(msg.data)

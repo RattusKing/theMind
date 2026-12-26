@@ -191,13 +191,21 @@ def _phrases(v, most=30, size=120):
 
 
 def allow_outside(mind, place, minutes, steps=None, hours=OUT_HOURS, alone=False, crossings=None,
-                  at=None, radius=RADIUS_M, path=None, fine_in=None):
+                  at=None, radius=RADIUS_M, path=None, fine_in=None, has=None, people=None,
+                  step_at=None, crossing_at=None, roads_open=False, source=None):
     """A place it may ask to go to, and the one way there. `minutes` is how
     long the walk takes, one way. `steps` are the way in plain words.
     `crossings` names the roads on it; it crosses no other. `alone=False`
     (until you say otherwise) means a grown-up from home walks with it.
     `at` and `path` are [lat, lon] points, if its body knows where it is
-    outdoors. `fine_in` is weather its body can take ("rain")."""
+    outdoors. `fine_in` is weather its body can take ("rain"). `has` is what
+    can be got there ("milk", "medicine"), and `people` who lives there: what
+    it was sent with is handed to them and nobody else (1.31).
+
+    The rest comes with a way from a map (`maps.py`): `step_at` and
+    `crossing_at` are how far along the path each step and road is, in
+    metres, and `roads_open` that nobody has said yet which roads it crosses,
+    so it crosses one only beside a grown-up from home."""
     k = key(place)
     if not k:
         raise ValueError("the place needs a name")
@@ -222,10 +230,52 @@ def allow_outside(mind, place, minutes, steps=None, hours=OUT_HOURS, alone=False
                  "crossings": _phrases(crossings, size=60), "at": _coord(at),
                  "radius": max(5.0, float(radius)), "path": points[:500],
                  "fine_in": [w.lower() for w in _phrases(fine_in, size=20)], "t": now_iso()}
+    more = {"has": [w.lower() for w in _phrases(has, size=40)], "people": _phrases(people, size=60),
+            "step_at": _far(step_at, len(routes[k]["steps"])),
+            "crossing_at": _far(crossing_at, len(routes[k]["crossings"])),
+            "roads_open": roads_open is True, "source": " ".join(str(source or "").split())[:60]}
+    routes[k].update({a: b for a, b in more.items() if b})
     out["routes"] = routes
     d["outside"] = out
     _save(mind, d)
     return dict(routes[k])
+
+
+def _far(v, n):
+    """One distance along the path for each of `n` things, or nothing."""
+    try:
+        got = [round(max(0.0, float(x)), 1) for x in v or []]
+    except (TypeError, ValueError):
+        return []
+    return got if got and len(got) == n else []
+
+
+def set_alone(mind, place, on=True):
+    """It may walk there by itself (or not any more). For a way that came from
+    a map or a walk, once you know it goes well."""
+    d = doc(mind)
+    r = (((d.get("outside") or {}).get("routes")) or {}).get(key(place))
+    if not isinstance(r, dict):
+        return None
+    r["alone"] = on is True
+    _save(mind, d)
+    return dict(r)
+
+
+def add_roads(mind, place, roads):
+    """Roads a person has said are part of the way there."""
+    d = doc(mind)
+    r = (((d.get("outside") or {}).get("routes")) or {}).get(key(place))
+    if not isinstance(r, dict):
+        return None
+    have = [str(x) for x in r.get("crossings") or []]
+    new = [x for x in _phrases(roads, size=60) if x.lower() not in [h.lower() for h in have]]
+    r["crossings"] = have + new
+    if new:
+        r.pop("crossing_at", None)   # where the new ones are on the path isn't known
+    r.pop("roads_open", None)
+    _save(mind, d)
+    return dict(r)
 
 
 def forbid_outside(mind, place=None):
@@ -247,6 +297,50 @@ def routes(mind):
     r = out.get("routes") if isinstance(out, dict) else None
     return {k: v for k, v in r.items() if isinstance(v, dict) and v.get("name")
             and v.get("minutes")} if isinstance(r, dict) else {}
+
+
+YARD_HOURS = "07:00-20:00"
+
+
+def allow_yard(mind, name="yard", parts=None, hours=YARD_HOURS, edge=None, fine_in=None):
+    """Ground of its own to work in, without a yes for every time (1.31):
+    what it's called, its `parts` ("vegetable bed", "patio", "front path"),
+    the `hours`, and where it ends: `edge` is the [lat, lon] corners, for a
+    body that knows where it is outdoors. Past the gate is still a trip, and a
+    trip still takes a yes."""
+    name = " ".join(str(name or "").split())[:60]
+    if not key(name):
+        raise ValueError("the yard needs a name")
+    if len(spans(hours)) != 1:
+        raise ValueError('hours is when it may be out there, like "07:00-20:00"')
+    corners = [_coord(p) for p in edge or []]
+    if None in corners or corners and len(corners) < 3:
+        raise ValueError("edge is three or more [latitude, longitude] corners")
+    d = doc(mind)
+    out = d.get("outside") if isinstance(d.get("outside"), dict) else {}
+    out["yard"] = {"name": name, "parts": _phrases(parts, size=60), "hours": hours,
+                   "edge": corners[:200], "fine_in": [w.lower() for w in _phrases(fine_in, size=20)],
+                   "t": now_iso()}
+    d["outside"] = out
+    _save(mind, d)
+    return dict(out["yard"])
+
+
+def forbid_yard(mind):
+    """No yard any more. If it's out there now, it comes in."""
+    d = doc(mind)
+    out = d.get("outside") if isinstance(d.get("outside"), dict) else {}
+    had = out.pop("yard", None) is not None
+    d["outside"] = out
+    _save(mind, d)
+    return had
+
+
+def yard(mind):
+    """{"name", "parts", "hours", "edge", "fine_in"}, or None without one."""
+    out = doc(mind).get("outside")
+    y = out.get("yard") if isinstance(out, dict) else None
+    return dict(y) if isinstance(y, dict) and y.get("name") and spans(y.get("hours")) else None
 
 
 def keep_private(mind, *words):

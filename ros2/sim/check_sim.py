@@ -82,6 +82,7 @@ check(isinstance(pubs, list) and set(pubs) <= {"/themind/context", "/themind/rea
                                                "/themind/intention", "/themind/mood", "/themind/introduced",
                                                "/themind/state", "/themind/attention", "/themind/expecting",
                                                "/themind/outing", "/themind/home",
+                                               "/themind/map_request", "/themind/job",
                                                "/themind/stop", "/themind/urgent", "/rosout",
                                                "/parameter_events"}
       and "/themind/context" in pubs and not any("cmd_vel" in p for p in pubs),

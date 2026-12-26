@@ -306,6 +306,11 @@ def notices(mind):
         if text:
             out.append({"key": "%s|%s" % (name, e.get("since")), "thing": name, "text": text,
                         "level": level})
+    try:
+        from . import garden
+        out += garden.notices(mind)   # the roses could do with water (1.31)
+    except Exception:
+        pass
     return sorted(out, key=lambda n: n["level"] != "safety")
 
 

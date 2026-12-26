@@ -94,6 +94,9 @@ jobs:
       - name: a robot that goes out - a yes, a busy road, a stranger, a storm, carried off
         shell: bash
         run: ros2/outside_check.sh
+      - name: a robot with errands - a way from a map, soup for a neighbour, leaves, a mower, its yard, a walk
+        shell: bash
+        run: ros2/errands_check.sh
 
   ros2-humble:
     # The same on ROS 2 Humble (Ubuntu 22.04, Python 3.10), the long-term
@@ -153,6 +156,9 @@ jobs:
       - name: a robot that goes out - a yes, a busy road, a stranger, a storm, carried off
         shell: bash
         run: ros2/outside_check.sh
+      - name: a robot with errands - a way from a map, soup for a neighbour, leaves, a mower, its yard, a walk
+        shell: bash
+        run: ros2/errands_check.sh
 
   physics:
     # Gazebo, headless and faster than real time: a robot drives from the

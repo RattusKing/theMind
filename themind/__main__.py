@@ -12,6 +12,7 @@ touch code.
 import argparse
 import json
 import os
+import re
 import sys
 
 from .mind import Mind
@@ -19,7 +20,7 @@ from .mind import Mind
 
 OWN = ("allow", "take-away", "yes", "no", "free-time", "diary", "card", "introduce", "child-gift",
        "born", "growing", "undo", "improve", "allow-outside", "forbid-outside", "keep-private",
-       "call-home", "outside")
+       "call-home", "outside", "go-alone", "find-way", "allow-yard", "forbid-yard", "plant", "garden")
 
 
 def _is_mind(path):
@@ -37,7 +38,7 @@ def _own(args):
             return 0
         if not _is_mind(args.mind):
             raise ValueError("not a mind folder (no manifest.json): %s" % args.mind)
-        mind = Mind(args.mind, readonly=args.cmd in ("diary", "growing", "outside"))
+        mind = Mind(args.mind, readonly=args.cmd in ("diary", "growing", "outside", "garden"))
         if args.cmd == "allow":
             mind.allow(args.name, args.what, cost=args.cost, ask=args.ask, loud=args.loud)
             need = next((h["always_ask"] for h in mind.access() if h["name"] == args.name), None)
@@ -52,6 +53,17 @@ def _own(args):
                 trip = mind.let_go(args.cmd == "yes", spend=getattr(args, "spend", None))
                 got = trip and {"name": "going to %s" % trip["to"],
                                 "state": "yes, this once" if args.cmd == "yes" else "no"}
+            way = mind.way()
+            if got is None and way and way["state"] == "found" and args.name.lower() in (
+                    "way", "map", way["to"].lower(), "the " + way["to"].lower(), way["id"]):
+                r = mind.allow_way(args.cmd == "yes")   # the way it found on a map (1.31)
+                got = r and {"name": "the way to %s" % way["to"],
+                             "state": "yes; each trip still needs one" if args.cmd == "yes" else "no"}
+            job = next((j for j in mind.live("jobs") if j["state"] == "asked" and args.name.lower() in (
+                "job", j["task"].lower(), j["id"])), None)
+            if got is None and job and mind.allow_job(args.cmd == "yes", job=job["id"]):
+                got = {"name": job["task"], "state": "yes, this once, with a grown-up out there"
+                       if args.cmd == "yes" else "no"}
             if got is None:
                 raise ValueError("it isn't asking for that")
             print("%s: %s" % (got["name"], got["state"]))
@@ -87,10 +99,35 @@ def _own(args):
             at = [float(x) for x in args.at.split(",")] if args.at else None
             r = mind.allow_outside(args.place, args.minutes, steps=args.step, hours=args.hours,
                                    alone=args.alone, crossings=args.crossing, at=at,
-                                   fine_in=args.fine_in)
+                                   fine_in=args.fine_in, has=args.has, people=args.person)
             print("it may ask to go to %s: %g minutes each way, between %s, %s. It needs a yes every "
                   "time." % (r["name"], r["minutes"], r["hours"], "alone" if r["alone"] else
                              "with a grown-up from home"))
+        elif args.cmd == "go-alone":
+            r = mind.go_alone(args.place, not args.off)
+            if r is None:
+                raise ValueError("it isn't allowed to go there (see `outside`)")
+            print("it may walk to %s %s. It still needs a yes every time." % (
+                r["name"], "alone" if r["alone"] else "with a grown-up from home"))
+        elif args.cmd == "find-way":
+            w = mind.find_way(args.place, near=args.near)
+            if w is None:
+                raise ValueError("it can't ask for that (it may know a way there already: see `outside`)")
+            print("it will ask your robot's map for the way to %s, and then ask you" % w["to"])
+        elif args.cmd == "allow-yard":
+            y = mind.allow_yard(args.part, args.hours, [[float(x) for x in e.split(",")] for e in args.edge or []] or None,
+                                args.fine_in, args.name)
+            print("it may be in the %s without asking, %s, in daylight and dry weather%s" % (
+                y["name"], y["hours"], ": " + ", ".join(y["parts"]) if y["parts"] else ""))
+        elif args.cmd == "forbid-yard":
+            print("not out there by itself any more" if mind.forbid_yard() else "it had no yard")
+        elif args.cmd == "plant":
+            p = mind.plant(args.name, args.where, args.every)
+            from .garden import _in
+            print("the %s%s" % (p["name"], ", " + _in(p["where"]) if p.get("where") else ""))
+        elif args.cmd == "garden":
+            print("\n".join(g["text"] + (" It wants water." if g["wants_water"] else "") for g in mind.garden())
+                  or "nothing growing that it knows of")
         elif args.cmd == "forbid-outside":
             print("not there any more" if mind.forbid_outside(args.place) else "it wasn't allowed there")
         elif args.cmd == "keep-private":
@@ -99,6 +136,10 @@ def _own(args):
             print("it's coming home" if mind.call_home() else "it isn't out")
         elif args.cmd == "outside":
             from . import freedom
+            y, w, j = freedom.yard(mind), mind.way(), mind.job()
+            if y:
+                print("the %s: %s, without asking%s" % (y["name"], y["hours"], ": " + ", ".join(y["parts"])
+                                                        if y["parts"] else ""))
             for r in freedom.routes(mind).values():
                 print("%s: %g minutes each way, %s, %s%s" % (
                     r["name"], r["minutes"], r["hours"], "alone" if r["alone"] else
@@ -109,6 +150,10 @@ def _own(args):
                 print("now: %s" % (t["ask"] or "%s, to %s%s" % (t["state"], t["to"], (" (%s)" % (
                     t["why"] or "; ".join(t.get("why_not") or []))) if t.get("why") or
                     t.get("why_not") else "")))
+            if w:
+                print("the way to %s: %s" % (w["to"], w["ask"] or "it asked your robot's map"))
+            if j:
+                print("a job outside: %s (%s)" % (j["ask"] or j["task"], j["state"]))
         elif args.cmd == "card":
             if args.name:
                 mind.goes_by(args.name)
@@ -207,6 +252,32 @@ def main(argv=None):
     o.add_argument("--fine-in", action="append", help='weather its body can take, such as "rain"')
     o.add_argument("--alone", action="store_true",
                    help="it may walk there without a person beside it")
+    o.add_argument("--has", action="append", help='what can be got there, such as "bread"')
+    o.add_argument("--person", action="append", help='who lives there, such as "Mrs. Lee"')
+    o = sub.add_parser("go-alone", help="it may walk somewhere without a person beside it")
+    o.add_argument("mind")
+    o.add_argument("place")
+    o.add_argument("--off", action="store_true", help="not any more")
+    o = sub.add_parser("find-way", help="have it ask your robot's map for the way somewhere")
+    o.add_argument("mind")
+    o.add_argument("place", help='such as "the bakery"')
+    o.add_argument("--near", default=None, help='where that is, such as "on Mill Road"')
+    o = sub.add_parser("allow-yard", help="it may be in the yard without asking each time")
+    o.add_argument("mind")
+    o.add_argument("--part", action="append", help='what is in it, such as "back bed" (one for each)')
+    o.add_argument("--hours", default="07:00-20:00", help='when (default "07:00-20:00")')
+    o.add_argument("--edge", action="append", help='a corner of it, as "latitude,longitude" (three or more)')
+    o.add_argument("--fine-in", action="append", help='weather its body can take, such as "rain"')
+    o.add_argument("--name", default="yard", help='what you call it (default "yard")')
+    o = sub.add_parser("forbid-yard", help="not in the yard by itself any more")
+    o.add_argument("mind")
+    o = sub.add_parser("plant", help="tell it what's growing, where, and how often it wants water")
+    o.add_argument("mind")
+    o.add_argument("name")
+    o.add_argument("--where", default=None)
+    o.add_argument("--every", type=float, default=None, help="days between waterings")
+    o = sub.add_parser("garden", help="what it knows is growing, and what wants water")
+    o.add_argument("mind")
     o = sub.add_parser("forbid-outside", help="not there any more (if it's out, it comes home)")
     o.add_argument("mind")
     o.add_argument("place", nargs="?", default=None, help="leave this out for nowhere at all")
@@ -237,7 +308,13 @@ def main(argv=None):
     r.add_argument("export_file", help="a file written by export")
     r.add_argument("dest", help="the folder to become the mind (created if missing)")
 
-    args = p.parse_args(argv)
+    words = []
+    for a in sys.argv[1:] if argv is None else argv:
+        if words and words[-1] in ("--at", "--edge") and re.match(r"-\d", a):
+            words[-1] += "=" + a   # south of the equator starts with a minus, which isn't an option
+        else:
+            words.append(a)
+    args = p.parse_args(words)
     if args.cmd in OWN:
         return _own(args)
     if args.cmd == "show":

@@ -772,6 +772,55 @@ the web API: `GET` and `POST /api/outing`; over MCP: `go_out`. Both can only
 ask. **The yes, the places and the money are on neither**, because the AI
 itself can call those.
 
+**Errands, a yard, a garden (v1.31).** "Can you get some milk?" is enough: it
+knows which place has it. "Take this soup to Mrs. Lee" goes to her door, into
+her hands and nobody else's; medicine, keys and money take more than someone's word
+for who they are. Sent somewhere nobody has shown it, it asks for a map:
+
+```
+python3 -m themind allow-outside ./my-mind "Mrs. Lee's" 4 --person "Mrs. Lee"   # who lives where
+python3 -m themind find-way ./my-mind "the bakery" --near "on Mill Road"        # or it's sent there
+python3 -m themind yes ./my-mind bakery                                         # that way is fine
+python3 -m themind go-alone ./my-mind bakery          # later, when you're sure; each trip still needs a yes
+python3 -m themind allow-yard ./my-mind --part patio --part "back bed" \
+    --edge 51.50000,-0.10000 --edge 51.50000,-0.09950 --edge 51.50030,-0.09950   # corners are optional
+python3 -m themind plant ./my-mind roses --where "by the gate" --every 3
+python3 -m themind garden ./my-mind                   # what's planted, and what wants water
+```
+
+```python
+for event in robot.tick():
+    if event["type"] == "map":                             # {"id", "to": "bakery", "near": "on Mill Road"}
+        way = my_map(event["map"])                         # yours: whichever map you use, from where home is
+        robot.map_answer(event["map"]["id"], minutes=7, crossings=["Elm Street"], steps=way.steps, path=way.points)
+    if event["type"] == "job":
+        event["job"]["do"]                                 # "start", "go on", "wait", "stop", "come home", "done"
+robot.on_job("start")                                      # raking, the bins, weeding: a step at a time
+robot.on_job("near", who="Leo")                            # someone came close: "wait"; with a blade, "stop"
+robot.outside("give", item="soup", who="Mrs. Lee")         # {"do": "give"} or {"do": "don't give"}
+```
+
+- **theMind never fetches the map.** It says where it wants to go and not where
+  home is. What comes back is only a suggestion: it tells you how long the way
+  is and which roads it crosses, and a grown-up says yes to that way before it
+  may even ask to go. `ros2/examples/ask_a_map.py` connects it to a map
+  service you choose. That service will learn where you live and where the
+  robot is going.
+- **Its own yard needs no yes for every time.** It comes in for rain, the dark
+  or a low battery, and never goes past the edge.
+- **The garden** is what you tell it and what it did. Rain counts as watering,
+  a plant that droops is watered sooner from then on, and one that droops
+  though it was watered, it tells you about.
+- **Jobs outside** stop for rain and carry on later. Anything with a blade, up
+  high, with chemicals or with fire needs a yes each time and a grown-up out
+  there with it.
+- **"Come to the park with me"** takes it along beside you. It writes the day
+  down, may ask to go again, and asks whether it may use that way itself.
+
+Over the web API: `/api/way`, `/api/garden` and `/api/job`; over MCP:
+`find_the_way` and `outside_jobs`. **The yeses, the yard and going alone are on
+neither.**
+
 Who may ask for what needs nothing set: it reads who is asking from the
 household (who lives here, who is a child, who is a guest). Over the web API:
 `POST /api/promise` with `every` and `at`, `POST /api/cancel`,
@@ -1027,6 +1076,14 @@ python3 -m themind.bench                       # the continuity test: five simul
   words are checked for the ones you listed with `keep-private` and for the
   usual ways of giving a home away, so list your street and your name; words
   you didn't list, said in an unusual way, can still get through.
+- **Errands, yard work and maps have been tried in simulation too.** Which
+  place sells what is a short list of everyday things, and requests are
+  recognized by fixed English phrasings. A map can be wrong or out of date.
+  Many don't say which roads a way crosses; then it crosses only beside a
+  grown-up from home, and asks about those roads afterwards. What it knows
+  about a garden is a rule of thumb about water, not botany. It stops a mower
+  when your robot reports that someone is close, so your robot has to notice
+  them, and its own emergency stop has to be faster than any of this.
 - **The MCP door is built to the spec and tested against our own client.** It
   has not yet been exercised against every real platform's connector
   implementation, and the one-click hosted mind for the ChatGPT and Claude apps
@@ -1035,7 +1092,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.30.0, format 0.27.** The on-disk format — what a mind is, at rest — is
+**v1.31.0, format 0.28.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -1043,7 +1100,7 @@ the science of consciousness, scored honestly, gaps and all — is published in
 [SCIENCE.md](SCIENCE.md), and its capstone runs on your machine:
 
 ```
-python3 -m themind.bench   # the continuity test: five simulated weeks, 47 probes
+python3 -m themind.bench   # the continuity test: five simulated weeks, 50 probes
 ```
 
 `tests/run_all.py` holds the behavioral guarantees — 1,551 assertions across
@@ -1190,7 +1247,9 @@ and a child if everyone does (v1.28), and getting better by itself: an exam
 made of its own days, skills it works out and has to prove, practice, which
 kinds of change help it, and how well it knows itself, with a person's word
 last (v1.29), and going out: only where it was shown, only with a yes, stopping
-whenever it isn't sure, and keeping its home to itself (v1.30).
+whenever it isn't sure, and keeping its home to itself (v1.30), and errands
+for the people it knows, a way it asked a map for, a yard and a garden to look
+after, jobs that wait for the rain, and walks together (v1.31).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud

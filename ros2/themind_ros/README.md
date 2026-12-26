@@ -525,6 +525,54 @@ with traffic: a child who can't send it, Sam who can, a busy road, a stranger
 who asks where it lives, money, a storm, and someone who carries it off. It
 takes about a minute and a half. It is a simulation, not a street.
 
+## Errands, the yard and jobs
+
+**A way from a map.** Sent somewhere nobody has shown it, it publishes
+`/themind/map_request`: `{"id", "to": "bakery", "near": "on Mill Road", "on":
+"foot"}`. Look it up on the map you use and answer on `/themind/map`:
+
+```
+{"id": "mp_...", "minutes": 7, "steps": [{"text": "left on Elm Street", "metres": 60}],
+ "crossings": [{"name": "Elm Street", "metres": 100}], "path": [[51.5, -0.1], ...], "found": "Mill Road Bakery"}
+```
+
+or `{"id": ..., "problem": "no way there on foot"}`. Leave `crossings` out when
+your map doesn't say, and don't guess: `[]` means there are none. A grown-up
+says yes to the way before it may ask to go. `ros2/examples/ask_a_map.py` does
+this with a router and a place search of your choosing (the OSRM and Nominatim
+web APIs), or with a file of your own places. It has no default service, because
+asking for a way tells that service where your home is.
+
+**Handing something over.** `{"event": "give", "item": "soup", "who": "Mrs.
+Lee"}` on `/themind/outside`, before letting go of it. The answer is `give` or
+`don't give`. Send `who` only when your robot recognizes them. Otherwise it goes
+by what they say, which is enough for soup and not for medicine, keys or money. `{"event":
+"nobody"}` when nobody opens.
+
+**The yard.** `allow-yard` names its parts (`patio`); report them on
+`/themind/place` as usual. `/themind/outing` says `come home` (with `"yard":
+true`) when the rain or the dark comes, and `stay put` past its edge.
+
+**Jobs.** `/themind/job` says `start` when it could begin. Answer on
+`/themind/job_report`:
+
+| what | when |
+|---|---|
+| `{"event": "start"}`, `"step"`, `"done"` | as it begins, finishes a step, finishes it all |
+| `{"event": "near", "who": "Leo"}`, `"clear"` | someone or something comes close, and is gone |
+| `{"event": "stuck", "why": "the rake broke"}` | it can't |
+| `{"event": "stop"}` | your robot stopped it |
+
+`wait` means hold still. `stop` means the tool, at once. **Your robot's own
+emergency stop has to act before any of this does**, and never wait for it.
+
+`ros2/errands_check.sh` runs a day of it on real ROS 2 in under a minute: a
+bakery nobody had shown it, looked up by `ask_a_map.py` on a small map service
+on the same computer; soup for a neighbour, and someone else at her door;
+leaves, with a child and a shower in the way; a mower that stops when the child
+comes out; the edge of the yard; tomatoes; and a walk on which it loses sight of
+Sam. It runs on Jazzy and Humble, on every change.
+
 ## Awake: what it pictures, what's on its mind, its effect, its dreams
 
 - **It pictures a room before it looks.** Things seen in a place on three or

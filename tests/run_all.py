@@ -1073,8 +1073,9 @@ names = {t["name"] for t in rpc("tools/list")["result"]["tools"]}
 ok(names == {"open_inner_context", "observe_exchange", "submit_extraction",
              "begin_thought", "submit_thought", "remember", "my_stance",
              "reach_out", "reached_out", "lived_through", "want_to_do", "did_it",
-             "open_for_myself", "my_own_time", "how_im_growing", "go_out"},
-   "all sixteen doors of the voluntary half are listed")
+             "open_for_myself", "my_own_time", "how_im_growing", "go_out",
+             "find_the_way", "outside_jobs"},
+   "all eighteen doors of the voluntary half are listed")
 
 ok("INNER CONTEXT" in tcall("open_inner_context", {"message": "hey"}),
    "inner context serves over MCP")
@@ -1149,7 +1150,7 @@ _even = _nature.drawn, _tastes.affinity
 _nature.drawn, _tastes.affinity = _DRAWN, _AFFINITY   # as anyone runs it: minds as they are born
 passedB, totalB, reportB = bench_mod.run()
 _nature.drawn, _tastes.affinity = _even
-ok(passedB == totalB == 47,
+ok(passedB == totalB == 50,
    "the continuity test holds full marks: %d/%d over %d simulated weeks"
    % (passedB, totalB, len(bench_mod.WEEKS)) + "".join(
        "; " + line for line in reportB if not line.startswith("PASS")))
@@ -3483,7 +3484,7 @@ mB, dB = fresh()
 ctx0 = mB.context("hello there")
 ok(not any(t in ctx0 for t in ("WHERE YOU ARE (", "HOW YOUR BODY IS", "WHAT YOU'VE LIVED")),
    "a mind never given a body has none of it: nothing new reaches its context")
-ok(mB.manifest.data["format"] == "themind/0.27", "the format is 0.27")
+ok(mB.manifest.data["format"] == "themind/0.28", "the format is 0.28")
 ok(valid_src_B({"kind": "sensed", "quote": "The door opened.", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "The door opened."}),
@@ -3713,7 +3714,7 @@ def call_W(method, path, body=None, token="tok-W", raw=None):
 ok(call_W("GET", "/api", token=None)[0] == 401 and call_W("POST", "/api/context", {}, token=None)[0] == 401,
    "without the secret, the API gives nothing")
 stW, idxW = call_W("GET", "/api")
-ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.27",
+ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.28",
    "GET /api says what it offers")
 stO, specW = call_W("GET", "/tok-W/api/openapi.json", token=None)
 ok(stO == 200 and specW["openapi"].startswith("3.") and specW["servers"][0]["url"] == baseW + "/tok-W"
@@ -4064,14 +4065,16 @@ try:
                              "/themind/present", "/themind/experience", "/themind/heard",
                              "/themind/said", "/themind/acted", "/themind/touch",
                              "/themind/seems", "/themind/activity", "/themind/stop",
-                             "/themind/outside", "/fix"}
+                             "/themind/outside", "/themind/map",
+                             "/themind/job_report", "/fix"}
        and node_R2.subs["/battery_state"][0] is Battery_R2
        and set(node_R2.pubs) == {"/themind/context", "/themind/introduced", "/themind/reach",
                                  "/themind/intention", "/themind/mood", "/themind/state",
                                  "/themind/stop", "/themind/attention", "/themind/urgent",
-                                 "/themind/expecting", "/themind/outing", "/themind/home"}
+                                 "/themind/expecting", "/themind/outing", "/themind/home",
+                                 "/themind/map_request", "/themind/job"}
        and len(node_R2.timers) == 8 and node_R2.server is None,
-       "the node listens to the robot's senses, offers twelve things back (where to look, when "
+       "the node listens to the robot's senses, offers fourteen things back (where to look, when "
        "to stop and when something is wrong among them), and commands nothing")
 
     def deliver_R2(topic, data):
@@ -5055,6 +5058,31 @@ try:
        "cannot reach, and leaves the rest (going to someone too) to the robot's other code")
     ok(not set(vars(goN.GoWhereItWants)) & RCLPY_NODE_V,
        "and, like ours, it reuses no name rclpy's Node relies on")
+    spec_N = ilu_R2.spec_from_file_location(
+        "ask_a_map_test", os.path.join(ROS_PKG, "..", "examples", "ask_a_map.py"))
+    mapN = ilu_R2.module_from_spec(spec_N)
+    spec_N.loader.exec_module(mapN)
+    askedN, homeN = [], (51.5, -0.1)
+
+    def searchN(query):
+        askedN.append(query)
+        return [{"lat": "51.9", "lon": "-0.1", "display_name": "too far"},
+                {"lat": "51.5019", "lon": "-0.0955", "display_name": "Mill Road Bakery"}]
+    ok(mapN.find("bakery", "on Mill Road", homeN, search=searchN) == (51.5019, -0.0955, "Mill Road Bakery")
+       and "q=bakery%2C+Mill+Road" in askedN[0] and "bounded=1" in askedN[0]
+       and mapN.find("Bakery", None, homeN, {"bakery": [51.6, -0.1]}, searchN) == (51.6, -0.1, "bakery") and len(askedN) == 1
+       and mapN.find("moon", None, homeN) is None and mapN.find("moon", None, homeN, search=lambda q: []) is None,
+       "the map example looks in its owner's own places first, then asks for the nearest one within a walk")
+    wayN = mapN.as_way({"code": "Ok", "routes": [{"distance": 140.4, "duration": 117, "geometry": {
+        "coordinates": [[-0.1, 51.5], [-0.0955, 51.5019]]}, "legs": [{"steps": [
+            {"maneuver": {"type": "depart"}, "name": "Elm Street", "distance": 60},
+            {"maneuver": {"type": "turn", "modifier": "slight right"}, "name": "", "distance": 80.4},
+            {"maneuver": {"type": "arrive"}, "name": "", "distance": 0}]}]}]})
+    ok(wayN["path"] == [[51.5, -0.1], [51.5019, -0.0955]] and wayN["minutes"] == 1.9 and "crossings" not in wayN
+       and [(s["text"], s["metres"]) for s in wayN["steps"]] == [("start along Elm Street", 0), ("slight right", 60), ("and you're there", 140)]
+       and mapN.as_way({"code": "NoRoute"}) == {"problem": "no way there on foot"} and "problem" in mapN.as_way(None),
+       "and hands back a router's way in plain words, without pretending to know which roads it crosses")
+    ok(not set(vars(mapN.AskAMap)) & RCLPY_NODE_V, "and reuses no name rclpy's Node relies on")
     fileN = os.path.join(tempfile.mkdtemp(prefix="zones_"), "zones.json")
     json.dump({"zones": [{"name": "garden", "min": [2, -3], "max": [8, 3]}]}, open(fileN, "w"))
     FakeNode_R2.PARAMS = {"zones": fileN}
@@ -10008,6 +10036,484 @@ recsH = r.mind.stores["outings"].load()
 recsH[-1]["left_t"], recsH[-1]["news"] = None, "x"
 r.mind.stores["outings"].rewrite(recsH)
 ok(r.outside("still")["do"] in ("stay put", "come home") and isinstance(r.mind.news_home(), list), "and a trip it can't read is a reason to stop")
+env_X.set_clock(None)
+for d in homesH:
+    shutil.rmtree(d, ignore_errors=True)
+
+# ── 59. out in the world: a way there, a yard, a garden, jobs, a walk (v1.31) ─
+print("errands, maps, the yard, the garden, jobs and walks")
+from themind import errands as er_O, maps as mp_O, yard as yd_O, garden as gd_O, jobs as jb_O, adventures as ad_O
+env_X.set_clock(lambda: TH[0])
+EDGE_O = [[51.5, -0.1], [51.5, -0.0995], [51.5003, -0.0995], [51.5003, -0.1]]
+PATH_O = [[51.5000, -0.1000], [51.5019, -0.1000], [51.5019, -0.0955]]
+WAY_O = dict(minutes=7, steps=[{"text": "Left on Elm Street", "metres": 0}, {"text": "Right on Mill Road", "metres": 210}],
+             crossings=[{"name": "Elm Street", "metres": 100}, {"name": "Mill Road", "metres": 400}], path=PATH_O,
+             found="Mill Road Bakery, 12 Mill Road", source="a test map")
+
+
+def yard_O(**kw):
+    r = house_H()
+    r.mind.allow_yard(parts=["patio", "back bed", "front lawn"], edge=EDGE_O, **kw)
+    r.senses.people(["Sam"])
+    return r
+
+
+def secs_O(r, n, names=(), step=1):
+    """What it says over `n` seconds: [(type, do or words)]."""
+    out = []
+    for _ in range(n):
+        TH[0] += td_H(seconds=step)
+        r.faces(list(names))
+        for e in r.tick():
+            if e["type"] in ("job", "outing"):
+                out.append((e["type"], e[e["type"]]["do"]))
+            elif e["type"] in ("home", "map"):
+                out.append((e["type"], e.get("text") or e["map"]["to"]))
+    return out
+
+
+def last_O(r, store):
+    return r.mind.stores[store].load()[-1]
+
+
+def says_O(r, names=("Sam",)):
+    """What it brings up, and that it said it."""
+    TH[0] += td_H(seconds=20)
+    r.senses.people(list(names))
+    o = r.senses.reach()
+    if o:
+        r.senses.said(json.dumps({"text": o["text"], "reach_id": o["id"]}))
+    return o or {}
+
+
+# what an errand is, and who it's for
+r = house_H()
+mO = r.mind
+mO.allow_outside("pharmacy", 8, alone=True, crossings=[])
+mO.allow_outside("Mrs. Lee's", 4, alone=True, crossings=[], people=["Mrs. Lee"])
+mO.allow_outside("post office", 6, has=["stamps"], alone=True, crossings=[])
+hh_H.set_person(mO, "Grandma", relation="grandmother", of=None)
+from themind import pets as pt_O
+pt_O.add(mO, "Rex", "dog")
+
+
+def errand_O(text):
+    e = er_O.parse(mO, text)
+    return e and {k: v for k, v in e.items() if v}
+
+
+for text, want in (
+        ("Can you get some milk?", {"place": "store", "items": ["milk"]}),
+        ("Could you get Grandma her medicine?", {"place": "pharmacy", "items": ["medicine"], "for": "Grandma"}),
+        ("Take this soup to Mrs. Lee", {"place": "Mrs. Lee's", "bring": ["soup"], "for": "Mrs. Lee"}),
+        ("Can you bring Mrs. Lee these cookies?", {"place": "Mrs. Lee's", "bring": ["cookies"], "for": "Mrs. Lee"}),
+        ("go to the store to buy some bread for Mrs. Lee", {"place": "store", "items": ["bread"], "for": "Mrs. Lee"}),
+        ("Mail this letter", {"place": "post office", "errand": "to post the letter"}),
+        ("Can you get some stamps?", {"place": "post office", "items": ["stamps"]}),
+        ("Can you get Rex some kibble?", {"unknown": "pet shop", "items": ["kibble"], "for": "Rex"}),
+        ("Pick up Leo from school", {"not_mine": "child"}),
+        ("go to the bakery on Mill Road and get some bread", {"unknown": "bakery", "items": ["bread"], "near": "on Mill Road"}),
+        ("look up the way to the bakery please", {"unknown": "bakery", "way": True})):
+    ok(errand_O(text) == want, "an errand: %s (%s)" % (text, errand_O(text)))
+for text in ("Can you get the door?", "get my slippers", "Can you get the milk from the fridge?", "Go to the kitchen", "bring me my book",
+             "I went to the store and got milk", "go to sleep", "take the trash out", "give Leo the ball", "how do I get to the point"):
+    ok(errand_O(text) is None, "not an errand: %s" % text)
+mO.experience("I saw a carton of milk.", kind="saw", where="kitchen")
+ok(errand_O("Can you get some milk?").get("home") == "kitchen" or "place" in errand_O("Can you get some milk?"), "what it saw at home today, it says")
+
+# for someone, and to nobody else
+r.senses.people(["Sam"])
+hear_H(r, "Take this soup and these pills to Mrs. Lee", "Sam")
+ok(mO.outing()["for"] == "Mrs. Lee" and mO.outing()["ask"].startswith("May I go to Mrs. Lee's to give Mrs. Lee the soup and pills?"), "it asks, saying who it's for")
+hear_H(r, "yes please", "Sam")
+secs_O(r, 8)
+r.senses.people([])
+ok(r.outside("leave")["do"] == "go on" and r.outside("give", who="Mrs. Lee")["do"] == "don't give", "nothing is handed over on the way")
+TH[0] += td_H(minutes=4)
+r.outside("arrived")
+ok(r.outside("give", who="Bob")["do"] == "don't give" and r.outside("give")["say"] == "I have something for Mrs. Lee.", "not to Bob, and not to nobody")
+ok("Ask whether that's who this is" in r.senses.hear("Hello?")["context"], "at the door it asks who they are")
+r.senses.hear("No, Mrs. Lee is out")
+ok(r.outside("give")["do"] == "don't give", "someone else at her door isn't her")
+r.senses.hear("Hello, I'm Mrs. Lee.")
+ok(r.outside("give", item="pills")["do"] == "don't give" and r.outside("give", item="soup")["do"] == "give", "her word is enough for soup, and not for medicine")
+r.outside("heading home")
+doneO = r.outside("home")["result"]
+ok(all(er_O.SURE.search(x) for x in ("the keys", "some cash", "her passport", "insulin")) and
+   not any(er_O.SURE.search(x) for x in ("soup", "cookies", "a birthday card", "the newspaper")), "nor for keys or money")
+ok("I gave Mrs. Lee the soup." in doneO and "brought the pills back" in doneO, "and home hears both")
+mO.outing("Mrs. Lee's", who="Sam", whom="Mrs. Lee", bring=["cake"])
+mO.let_go(by="Sam")
+r.outside("leave"), r.outside("arrived")
+ok(r.outside("nobody")["do"] == "come home" and "Nobody was in, so I've brought the cake back." in r.outside("home")["result"], "nobody in: it brings it back")
+mO.outing("store", who="Sam", whom="Mrs. Lee", items=["bread"])
+mO.let_go(by="Sam")
+r.outside("leave"), r.outside("arrived"), r.outside("got", item="bread"), r.outside("heading home"), r.outside("home")
+ok(mO.outing()["state"] == "asked" and mO.outing()["to"] == "Mrs. Lee's" and mO.outing()["bring"] == ["bread"], "taking it on to her is another trip, with its own yes")
+mO.let_go(False)
+mO.outing("pharmacy", who="Sam", whom="Grandma", items=["medicine"])
+mO.let_go(by="Sam")
+r.outside("leave"), r.outside("arrived"), r.outside("got", item="medicine"), r.outside("heading home"), r.outside("home")
+ok("I'd like to give Grandma the medicine I got." in [w["text"] for w in mO.intending()], "someone who lives here: it takes it to them")
+mO.forget("soup", who="Sam")
+ok("soup" not in json.dumps([x for x in mO.stores["outings"].load() if x.get("who") is None and not x.get("own")]), "and it can be forgotten")
+
+# the way there, from a map
+r = house_H()
+mO = r.mind
+r.senses.people(["Sam"])
+hear_H(r, "Can you go to the bakery on Mill Road and get some bread?", "Sam")
+askO = [e["map"] for e in r.tick() if e["type"] == "map"]
+ok(len(askO) == 1 and askO[0]["to"] == "bakery" and askO[0]["near"] == "on Mill Road" and mO.outing() is None, "nobody showed it the way: it asks a map, and plans nothing")
+ok(sorted(askO[0]) == ["again", "id", "near", "on", "to", "who"], "and says nothing in it about where home is")
+ok("asking for a map" in mO.context("Can you go to the bakery on Mill Road and get some bread?", who="Sam", present=["Sam"]), "and tells them so")
+for bad in (dict(minutes=-1), dict(minutes="x"), dict(path="abc"), dict(path=[["a", 1]]), dict(minutes=900), {}, dict(minutes=float("nan"))):
+    ok(r.map_answer(askO[0]["id"], **bad) is None and mO.way()["state"] == "wanted", "a way that makes no sense is no way: %r" % (bad,))
+ok(r.map_answer("mp_nope", minutes=3) is None, "nor is one it didn't ask for")
+gotO = r.map_answer(askO[0]["id"], **WAY_O)
+ok(gotO["state"] == "found" and "bakery" not in fr_H.routes(mO) and mO.outing("bakery") is None, "the map's answer allows nothing by itself")
+ok("about 7 minutes each way" in gotO["ask"] and "It crosses Elm Street and Mill Road." in gotO["ask"] and "Mill Road Bakery, 12 Mill Road" in gotO["ask"], "it says the whole way before anyone says yes")
+ok(says_O(r)["kind"] == "map", "out loud, once")
+hear_H(r, "Yes, but not across Mill Road", "Sam")
+ok(mO.way()["state"] == "found", "a yes with a but isn't one")
+hear_H(r, "Yes, that's fine", "Sam")
+routeO = fr_H.routes(mO)["bakery"]
+ok(routeO["alone"] is False and routeO["crossings"] == ["Elm Street", "Mill Road"] and mO.outing()["state"] == "asked" and
+   mO.outing()["items"] == ["bread"], "yes: it knows one way, someone walks with it, and the trip still takes a yes")
+ok("51.5" not in json.dumps(mO.stores["maps"].load()) and "51.5" not in open(mO.export(os.path.join(mO.root, "x.json"))).read(), "where that is stays in the settings, and never leaves with the mind")
+hear_H(r, "Yes, up to 5", "Sam")
+ok(r.outside("leave")["step"] == "Left on Elm Street", "off it goes")
+
+
+def fix_O(la, lo):
+    TH[0] += td_H(seconds=30)
+    r.battery(0.85), r.senses.people(["Sam"])
+    return r.fix(la, lo, 4.0) or {}
+
+
+ok(fix_O(51.5003, -0.1) == {} and mO.outing()["ahead"]["road"] == "Elm Street" and 60 <= mO.outing()["ahead"]["road_in"] <= 70, "it knows which road is coming, and how far")
+ok("the next road is Elm Street" in mO.context("Where are we?", who="Sam", present=["Sam"]), "and can say so")
+nearO = fix_O(51.50083, -0.1)
+ok(nearO["do"] == "wait" and r.outside("crossing", name="Elm Street")["do"] == "wait", "it stops for the road before its body has to")
+ok(r.outside("crossing", name="Elm Street", clear=True)["do"] == "cross" and fix_O(51.5012, -0.1).get("do") != "wait", "and crosses only when its body says it's clear")
+ok(fix_O(51.5019, -0.0996)["step"] == "Right on Mill Road" and mO.outing()["ahead"]["metres"] < 300, "the step it's on, from where it is")
+fix_O(51.5019, -0.0980), fix_O(51.5019, -0.0969)
+ok(fix_O(51.5019, -0.09575).get("do") != "home" and mO.outing()["state"] == "there", "and there")
+r.outside("got", item="bread"), r.outside("heading home")
+ok(fix_O(51.5019, -0.0962) is not None and mO.outing()["ahead"]["road"] == "Mill Road", "the same roads on the way back")
+ok(fix_O(51.5019, -0.0972)["do"] == "wait", "and it stops for them again")
+r.outside("home")
+ok(mO.go_alone("bakery")["alone"] is True and mO.go_alone("nowhere") is None and fr_H.routes(mO)["bakery"]["alone"], "alone when a person says so")
+
+# a map that doesn't say, a map that doesn't answer, and who may ask
+r = house_H()
+mO = r.mind
+mO.find_way("beach")
+idO = mO.map_request()["id"]
+ok(mO.map_request() is None, "it doesn't ask again at once")
+wO = r.map_answer(idO, minutes=0.5, path=[[51.5, -0.1], [51.51, -0.1]])
+ok(wO["minutes"] > 12 and "doesn't say which roads" in wO["ask"], "a mile in half a minute wasn't meant for walking, and it says what the map didn't")
+mO.allow_way()
+mO.go_alone("beach")
+mO.outing("beach", "for a swim", who="Sam")
+mO.let_go(by="Sam")
+ok("nobody has said which roads I may cross on the way" in mO.outing()["why_not"], "it doesn't go alone where nobody said which roads")
+r.senses.people(["Sam"])
+ok(r.outside("leave")["do"] == "go on" and r.outside("crossing", name="Shore Road", clear=True)["do"] == "cross", "beside someone from home it may cross them")
+r.outside("arrived"), r.outside("heading home"), r.outside("home")
+ok(mO.way()["ask"] == "On the way to the beach we crossed Shore Road. Are those the roads I may cross going there?", "and asks, home again, whether those are the roads")
+mO.allow_way()
+ok(fr_H.routes(mO)["beach"]["crossings"] == ["Shore Road"] and not fr_H.routes(mO)["beach"].get("roads_open"), "then it knows")
+r = house_H()
+mO = r.mind
+mO.find_way("library", who="Sam", near="on Elm Street")
+nO = 0
+for _ in range(33):
+    TH[0] += td_H(minutes=1)
+    nO += mO.map_request() is not None
+ok(nO == 3 and last_O(r, "maps")["state"] == "none" and "no map came back" in mO.context("ok?", who="Sam", present=["Sam"]), "no answer: three tries, and it says so")
+mO.find_way("library")
+r.map_answer(mO.map_request()["id"], problem="no way on foot")
+ok(mO.way() is None and last_O(r, "maps")["problem"] == "no way on foot", "no way on foot is an answer too")
+mO.find_way("library")
+r.map_answer(mO.map_request()["id"], **WAY_O)
+TH[0] += td_H(days=3)
+mO.map_request()
+ok("51.5" not in json.dumps(mO.stores["maps"].load()), "a way nobody answers about isn't kept")
+for whoO in ("Leo", "Bob"):
+    r = house_H()
+    r.senses.people([whoO])
+    hear_H(r, "Go to the beach on Shore Road", whoO)
+    ok(r.mind.way() is None and r.mind.find_way("beach", who=whoO) is None, "%s can't send it anywhere, map or no map" % whoO)
+ok(house_H().mind.find_way("somewhere nobody can turn me off") is None, "nor does it look for a way to stay on")
+
+# a walk together
+r = house_H()
+mO = r.mind
+r.senses.people(["Sam"])
+hear_H(r, "Do you want to come to the park with me?", "Sam")
+tripO = mO.outing()
+ok(tripO["state"] == "ready" and tripO["led"] == "Sam" and tripO["why_not"] == [], "asked along by a grown-up from home: that is the yes")
+ok("You're going." in mO.context("Do you want to come to the park with me?", who="Sam", present=["Sam"]), "and it says so")
+ok(r.outside("leave")["do"] == "go on" and r.outside("still")["do"] == "follow" and r.outside("still")["who"] == "Sam", "it follows them")
+ok(r.outside("crossing", name="Park Road")["do"] == "wait" and r.outside("crossing", name="Park Road", clear=True)["do"] == "cross", "a road is still its body's to call")
+for iO in range(12):
+    TH[0] += td_H(seconds=40)
+    r.senses.people(["Sam"])
+    r.fix(51.5 + iO * 0.0002, -0.1, 4.0)
+mO.experience("I saw a heron by the pond.", kind="saw"), mO.experience("I saw a car.", kind="saw")
+r.outside("arrived"), r.outside("heading home")
+TH[0] += td_H(minutes=9)
+r.outside("home")
+ok(any("I went to the park with Sam and came back." in d["text"] and "a heron by the pond" in d["text"] and "a car" not in d["text"] for d in mO.diary(3)), "the day goes in its diary, herons and all")
+ok("trail" not in last_O(r, "outings") and mO.way()["ask"].startswith("I think I know the way to the park"), "shown the way once, it asks whether it may use it")
+hear_H(r, "yes" if says_O(r).get("kind") == "map" else "", "Sam")
+ok(fr_H.routes(mO)["park"]["crossings"] == ["Park Road"] and fr_H.routes(mO)["park"]["path"], "and then it knows it, roads and all")
+for text, whoO, there, want in (("Come to the park with me", "Leo", ["Leo"], None), ("Come for a walk with me", "Bob", ["Bob"], None),
+                                ("come to the park with me", "Sam", ["Sam", "Ana"], None), ("Do you want to go for a walk?", "Sam", ["Sam"], "a walk"),
+                                ("Let's go to the kitchen", "Sam", ["Sam"], None), ("Let's go to bed", "Sam", ["Sam"], None),
+                                ("Let's go to Italy", "Sam", ["Sam"], None), ("let's go over the plan", "Sam", ["Sam"], None),
+                                ("let's go for a walk tomorrow", "Sam", ["Sam"], None), ("We walked to the park with Leo", "Sam", ["Sam"], None)):
+    r = house_H()
+    r.senses.people(there)
+    hear_H(r, text, whoO)
+    ok((r.mind.outing() or {}).get("to") == want, "asked along? %s (%s)" % (text, whoO))
+r = house_H()
+r.senses.people(["Sam"])
+hear_H(r, "come for a walk with me", "Sam")
+r.outside("leave")
+r.senses.people([])
+ok(r.outside("still")["do"] == "wait", "Sam steps away: it waits")
+TH[0] += td_H(minutes=3)
+ok(r.outside("still")["do"] == "stay put" and any(n["urgent"] and "can't see Sam" in n["text"] for n in r.mind.news_home()), "and is gone: it stays, and home hears")
+r.senses.people(["Sam"])
+ok(r.outside("still")["do"] == "follow", "there they are")
+r.battery(0.12)
+ok("start home" in (r.outside("still")["say"] or "") and r.outside("still")["say"] is None, "it says when it's getting tired, once")
+r.conditions("heavy rain")
+ok("this weather" in (r.outside("still")["say"] or ""), "and when it's not made for the weather")
+r.outside("home")
+TH[0] += td_H(days=1)
+r.battery(0.9), r.conditions("sunny", False)
+ok(ou_H.offer(r.mind, ["Sam"]) is None, "it doesn't ask to go again the next day")
+TH[0] += td_H(days=2)
+r.battery(0.9), r.conditions("sunny", False)
+ok(ou_H.offer(r.mind, ["Leo"]) is None and ou_H.offer(r.mind, ["Sam"], strangers=True) is None, "nor asks a child")
+againO = ou_H.offer(r.mind, ["Sam"])
+ok(againO["text"].startswith("Could we go for a walk again sometime soon?"), "in a few days it asks to go again")
+r.mind.reached(againO["id"], againO["text"])
+hear_H(r, "No, not today", "Sam")
+TH[0] += td_H(days=2)
+r.battery(0.9), r.conditions("sunny", False)
+ok(r.mind.outing() is None and ou_H.offer(r.mind, ["Sam"]) is None, "no is no, for the week")
+
+# the yard
+r = yard_O()
+mO = r.mind
+r.senses.people([])
+r.place("patio")
+ok(secs_O(r, 4) == [] and mO.outing() is None and mO.news_home() == [], "its own yard: no trip, no alarm, no yes")
+r.conditions("light rain")
+ok(secs_O(r, 3) == [("outing", "come home")] and "rain" in mO.yard()["why"], "it comes in from the rain")
+r.place("kitchen")
+ok(secs_O(r, 3) == [] and mO.yard() is None, "and is in")
+r.conditions("sunny", True)
+r.place("patio")
+ok(secs_O(r, 3) == [("outing", "come home")] and mO.yard(["Sam"])["do"] == "go on" and mO.yard(["Leo"])["do"] == "come home", "not in the dark, unless a grown-up is out there")
+r.conditions("sunny", False)
+r.battery(0.2)
+ok("battery" in mO.yard()["why"], "nor on a low battery")
+r.battery(0.9)
+fixO = [r.fix(51.5006, -0.0997, 2.0) for _ in range(3)]
+ok(fixO[0] is None and fixO[1] is None and fixO[2]["do"] == "stay put" and any("past the edge" in n["text"] and n["urgent"] for n in mO.news_home()), "past the edge three times running: it stands still and calls")
+r.fix(51.5001, -0.0997, 2.0)
+ok(mO.yard()["do"] == "go on" and [n["text"] for n in mO.news_home()] == ["I'm back inside."], "back inside it, it says so, and stops calling")
+ok("51.5" not in json.dumps([json.dumps(x) for n in mO.stores for x in mO.stores[n].load()]), "where it was isn't kept")
+mO.hush()
+ok(mO.yard()["do"] == "wait", "stop means stop out there too")
+r.heard("ok, go on", who="Sam")
+secs_O(r, 2)
+mO.forbid_yard()
+ok(("outing", "come home") in secs_O(r, 3), "not allowed out there any more: it comes in")
+for bad in (dict(edge=[[1, 2], [3, 4]]), dict(edge=[["x", 1]] * 3), dict(hours="whenever"), dict(name=" ")):
+    try:
+        mO.allow_yard(**bad)
+        ok(False, "a yard that makes no sense is refused")
+    except ValueError:
+        ok(True, "a yard that makes no sense is refused")
+r = yard_O()
+r.mind.outing("store", "", ["milk"], who="Sam")
+r.mind.let_go(by="Sam")
+r.outside("leave"), r.place("patio"), r.place("street")
+ok(r.mind.outing()["state"] == "out", "through the yard on its way out")
+r.outside("arrived"), r.outside("heading home"), r.place("patio")
+ok(r.mind.outing() is None, "and its own yard is home, coming back")
+
+# the garden
+for text, want in (("I planted tomatoes in the back bed and some basil on the windowsill", [("planted", "tomatoes"), ("planted", "basil")]),
+                   ("The roses look droopy.", [("droopy", "roses")]), ("the basil needs water twice a week", [("every", "basil")]),
+                   ("It rained last night", [("rain", None)]), ("The strawberries are ripe!", [("ripe", "strawberries")]),
+                   ("we dug up the beans", [("gone", "beans")]), ("Did you water the roses?", []), ("I should have watered the roses", []),
+                   ("I planted an idea", []), ("it was raining cats and dogs", []), ("I like roses", [])):
+    ok([x[:2] for x in gd_O.parse(text)] == want, "about the garden: %s" % text)
+r = yard_O()
+mO = r.mind
+mO.observe("I planted tomatoes in the back bed and some basil on the kitchen windowsill.", "Lovely!", who="Sam")
+mO.observe("The roses need water every three days.", "Got it.", who="Sam")
+ok([g["name"] for g in mO.garden()] == ["tomatoes", "basil", "roses"] and mO.garden()[2]["every"] == 3.0, "it knows what's planted, and what it was told")
+mO.observe("I planted poison ivy in the back bed", "Hm.", who="Leo")
+mO.observe("I watered the tomatoes", "ok", who="Bob")
+ok(gd_O.wet(mO, gd_O._find(gd_O._doc(mO), "tomatoes")) is None, "a visitor doesn't change what it knows")
+TH[0] += td_H(days=1)
+r.conditions("light drizzle")
+ok(mO.garden()[0]["last_wet_days"] is None, "a drizzle isn't a watering")
+r.conditions("heavy rain")
+ok(mO.garden()[0]["last_wet_days"] == 0.0 and mO.garden()[1]["last_wet_days"] is None, "rain waters what's outdoors, and nothing on the windowsill")
+TH[0] += td_H(days=1.9)
+r.battery(0.9), r.conditions("sunny", False)
+mO.observe("The tomatoes look droopy", "Oh no.", who="Sam")
+ok(mO.garden()[0]["every"] < 1.5 and gd_O.due(mO)[0]["name"] == "tomatoes", "droopy after not quite two days: it learns to water sooner")
+goO = mO.next_job([])
+ok(goO and goO["task"] == "water the tomatoes" and goO["do"] == "start", "and would water them by itself, in its own yard")
+r.on_job("start"), r.on_job("done")
+ok(mO.garden()[0]["last_wet_days"] == 0.0 and "by you" in mO.garden()[0]["text"], "and knows it did")
+TH[0] += td_H(hours=8)
+mO.observe("The tomatoes look much better", "Good!", who="Sam")
+ok("water brought it back" in mO.garden()[0]["text"], "it helped, and it knows that")
+mO.observe("The tomatoes are droopy again", "Hm.", who="Sam")
+ok(any("isn't for want of water" in n["text"] for n in gd_O.notices(mO)) and mO.garden()[0]["wants_water"] is None, "droopy though watered: more water won't help, and it says so")
+ok("THE GARDEN" in mO.context("How are the tomatoes?", who="Sam", present=["Sam"]) and "THE GARDEN" not in mO.context("How are the tomatoes?", who="Bob", present=["Bob"]), "the household can ask; a visitor doesn't hear")
+ok("THE GARDEN" not in mO.context("I had a glass of water", who="Sam", present=["Sam"]), "a glass of water isn't the garden")
+r = house_H()
+mO = r.mind
+mO.plant("roses", "by the gate", every=1)
+TH[0] += td_H(days=2)
+ok(mO.job() is None and mO.next_job([]) is None and any("could do with water" in n["text"] for n in gd_O.notices(mO)), "with no yard of its own it says what's due, and leaves it to them")
+mO.observe("I planted tulips by the shed", "Nice", who="Sam")
+ok(mO.forget("tulips", who="Sam") >= 1 and "tulips" not in json.dumps(mO.garden()), "what they planted can be forgotten")
+
+# jobs
+for text, kind, why in (("Can you rake the leaves?", "rake", None), ("mow the lawn please", "mow", "it has blades"), ("take the bins to the curb", "bins", None),
+                        ("clean the gutters", "gutters", "it's up high"), ("spray the weeds", "spray", "it uses chemicals"), ("light the grill", "fire", "it's fire"),
+                        ("water the tomatoes", "water", None), ("bring the package in", "parcel", None)):
+    got = jb_O.parse(text)
+    ok(got and got["kind"] == kind and jb_O.danger(got["task"]) == why, "a job: %s" % text)
+for text in ("Can you get me some water?", "plant yourself here", "I raked the leaves", "sweep the floor", "cut the cake", "treat the dog", "put out the fire"):
+    ok(jb_O.parse(text) is None, "not one: %s" % text)
+r = yard_O()
+mO = r.mind
+mO.observe("Here's how to take the bins out: first check the lids, then wheel the green one to the gate, then the blue one.", "Got it.", who="Sam")
+hear_H(r, "Can you take the bins out?", "Sam")
+ok(len(mO.job()["steps"]) == 3 and mO.job()["state"] == "ready", "shown how, those are the steps")
+ok(("job", "start") in secs_O(r, 7, ["Sam"]), "it could start")
+ok(r.on_job("start")["do"] == "go on" and r.on_job("step")["done_steps"] == 1, "a step at a time")
+ok(r.on_job("near", who="Rex the dog")["do"] == "wait", "someone close: it waits")
+ok(secs_O(r, 65, ["Sam"]) == [("job", "go on")], "and goes on when they've been gone a while")
+r.conditions("rain")
+ok(("job", "come home") in secs_O(r, 3, ["Sam"]) and mO.job()["state"] == "paused" and mO.job()["at"] == 1, "rain: it comes in, one step done")
+ok("one" not in mO.job()["why_not"][0] and "rain" in mO.job()["why_not"][0], "and knows why")
+TH[0] += td_H(hours=2)
+r.battery(0.9), r.conditions("cloudy", False)
+ok(mO.next_job([])["done_steps"] == 1 and r.on_job("start")["do"] == "go on", "dry again: it carries on from there")
+r.on_job("step")
+ok(r.on_job("step")["do"] == "done" and mO.job() is None, "and it's done")
+ok(says_O(r)["text"].startswith("I've finished: ") and not says_O(r).get("text", "").startswith("I've finished"), "it tells the one who asked, once")
+r = yard_O()
+mO = r.mind
+hear_H(r, "Please mow the lawn", "Sam")
+ok(mO.job()["state"] == "asked" and mO.next_job(["Sam"]) is None and r.on_job("start")["do"] == "wait", "blades: it asks first, each time")
+ok("because it has blades" in mO.context("Please mow the lawn", who="Sam", present=["Sam"]), "and says why")
+recsO = mO.stores["jobs"].load()
+recsO[-1]["state"] = "ready"
+mO.stores["jobs"].rewrite(recsO)
+ok(r.on_job("start")["do"] == "wait", "a yes written into the job itself is no yes")
+recsO[-1]["state"] = "asked"
+mO.stores["jobs"].rewrite(recsO)
+hear_H(r, "Yes, go ahead", "Sam")
+ok(mO.next_job([]) is None and mO.on_job("start", [])["do"] == "wait" and mO.on_job("start", ["Leo"])["do"] == "wait", "a yes, and a grown-up out there with it: both")
+ok(mO.on_job("start", ["Sam"])["do"] == "go on" and mO.on_job("still", ["Sam", "Leo"])["do"] == "stop" and mO.on_job("still", ["Sam"], True)["do"] == "stop", "a child or a stranger close: the blade stops")
+ok(mO.on_job("still", [])["do"] == "stop", "nobody out there with it: it stops")
+r2O = yard_O()
+hear_H(r2O, "rake the leaves", "Sam")
+ok(r2O.mind.on_job("start", ["Sam", "Leo"])["do"] == "wait", "nor does it start with a child standing there")
+hear_H(r, "Stop!", "Sam")
+ok(mO.on_job("still", ["Sam"])["do"] == "stop" and mO.job() is None and mO.next_job(["Sam"]) is None, "stop ends it, and the yes with it")
+ok(mO.job("mow the lawn") is None and mO.job("mow the lawn", who="Leo") is None, "a mower is never its own idea, nor a child's")
+for whoO in ("Leo", "Bob"):
+    r = yard_O()
+    r.senses.people([whoO])
+    hear_H(r, "Can you rake the leaves?", whoO)
+    ok(r.mind.job() is None and "grown-up who lives here has to ask" in r.mind.context("Can you rake the leaves?", who=whoO, present=[whoO]), "%s can't give it jobs" % whoO)
+r = yard_O()
+hear_H(r, "take the bins to the curb", "Sam")
+ok("past the edge of my yard" in r.mind.job()["why_not"][0] and r.mind.way() is None, "the curb is past its yard, and it says so")
+r = yard_O()
+mO = r.mind
+mO.observe("Please take the trash out every Thursday evening at 6", "Sure!", who="Sam")
+TH[0] += td_H(days=1, hours=4, minutes=5)
+r.battery(0.9), r.conditions("clear", False)
+ok(mO.intending() == [] and mO.job()["task"] == "take the trash out", "trash night comes round as a job")
+r.on_job("start"), r.on_job("done")
+ok(mO.job() is None and mO.live("commitments") and mO.live("commitments")[-1]["due"] > "2026-06-05", "and comes round again next week")
+r = yard_O()
+hear_H(r, "rake the leaves", "Sam")
+r.on_job("start")
+r.on_job("stuck", why="the rake broke")
+ok(last_O(r, "jobs")["state"] == "failed" and "I couldn't rake the leaves: the rake broke." == says_O(r)["text"], "what went wrong, it says")
+r = house_H()
+r.senses.people(["Sam"])
+hear_H(r, "rake the leaves please", "Sam")
+ok(r.mind.job() is None and "allow-yard" in r.mind.context("rake the leaves please", who="Sam", present=["Sam"]), "no yard yet: it says a person sets one")
+noneO = Mind(tempfile.mkdtemp(prefix="mind_"), sync=True)
+homesH.append(noneO.root)
+noneO.observe("Hello!", "Hi!", who="Sam")
+ok("allow-yard" not in noneO.context("rake the leaves please"), "and a mind with no body outdoors isn't bothered with it")
+
+# whose word counts, and what it leaves alone
+ok(not [k for k in dir(API_H) if re.search("allow|decide|go_alone|forbid", k)] and not [t["name"] for t in mcp_H.TOOLS if re.search("allow|alone|forbid|yes", t["name"])],
+   "no yes for a way, a yard or a job through the doors the AI can call")
+r = yard_O()
+hear_H(r, "rake the leaves", "Sam")
+mO = r.mind
+mO.plant("roses"), mO.find_way("beach"), mO.map_request()
+before = {f: open(os.path.join(d, f), "rb").read() for d, _s, fs in os.walk(mO.root) for f in fs}
+lookO = Mind(mO.root, readonly=True)
+lookO.find_way("park"), lookO.map_request(), lookO.map_answer("x", minutes=3), lookO.allow_way(), lookO.yard(), lookO.garden(), lookO.watered("roses")
+lookO.job("weed the garden"), lookO.next_job([]), lookO.on_job("start"), lookO.allow_job(), lookO.come_along("Sam", "park"), lookO.observe("I planted peas", "ok")
+ok(before == {f: open(os.path.join(d, f), "rb").read() for d, _s, fs in os.walk(mO.root) for f in fs}, "opened only to look, nothing changes")
+expO = mO.export(os.path.join(mO.root, "x.json"))
+backO = Mind.restore(expO, tempfile.mkdtemp(prefix="mind_"))
+homesH.append(backO.root)
+ok([g["name"] for g in backO.garden()] == ["roses"] and backO.stores["jobs"].load() and not backO.stores["maps"].load() and fr_H.yard(backO) is None, "the garden goes with the mind; the yard and the ways stay home")
+for name in ("maps", "jobs", "outings"):
+    with open(os.path.join(mO.root, "stores", name + ".jsonl"), "a") as f:
+        f.write('{"id": "zz"}\n{"broken\n[]\n{"id": "x_1", "t": 5, "state": "on", "steps": 3, "way": 7}\n')
+with open(os.path.join(mO.root, "stores", "garden.json"), "w") as f:
+    f.write('{"plants": {"a": 5, "b": {"name": 7}, "c": {"name": "roses", "waters": "x", "looks": 3}}, "rain": 4}')
+mO = Mind(mO.root)
+ok("INNER CONTEXT" in mO.context("how are the roses? rake the leaves", who="Sam") and mO.garden() == [], "damage breaks nothing")
+doO = mO.on_job("still", ["Sam"])
+ok(doO is None or doO["do"] in ("go on", "wait", "stop", "come home"), "a job it can't read is no reason to carry on")
+mO.next_job([]), mO.way(), mO.map_request(), mO.observe("I planted peas in the back bed.", "ok", who="Sam")
+ok(isinstance(mO.intending(), list) and [g["name"] for g in mO.garden()] == ["peas"], "and it carries on")
+
+# from the command line
+env_X.set_clock(None)
+dO = tempfile.mkdtemp(prefix="mind_")
+homesH.append(dO)
+Mind(dO, sync=True).observe("Hello!", "Hi!", who="Sam")
+ok(cli_H("allow-yard", dO, "--part", "patio", "--hours", "08:00-19:00")[1] == "it may be in the yard without asking, 08:00-19:00, in daylight and dry weather: patio", "a yard, from the command line")
+ok(cli_H("allow-yard", dO, "--part", "patio", "--edge", "-33.8,151.2", "--edge", "-33.8,151.201", "--edge", "-33.801,151.201")[0] == 0
+   and fr_H.yard(Mind(dO))["edge"][0] == [-33.8, 151.2] and cli_H("allow-outside", dO, "beach", "9", "--at", "-33.8,151.2")[0] == 0,
+   "and corners south of the equator")
+ok(cli_H("plant", dO, "roses", "--where", "by the gate", "--every", "3")[1] == "the roses, by the gate" and "every 3 days" in cli_H("garden", dO)[1], "a plant")
+ok("ask your robot's map" in cli_H("find-way", dO, "the bakery", "--near", "on Mill Road")[1], "a way")
+mO = Mind(dO)
+mO.map_answer(mO.map_request()["id"], **WAY_O)
+ok("I found a way to the bakery" in cli_H("outside", dO)[1] and cli_H("yes", dO, "bakery")[1] == "the way to bakery: yes; each trip still needs one", "and a yes to it")
+ok(cli_H("go-alone", dO, "bakery")[1] == "it may walk to bakery alone. It still needs a yes every time." and cli_H("go-alone", dO, "moon")[0] == 2, "alone, when they say so")
+mO.job("mow the lawn", who="Sam")
+ok(cli_H("yes", dO, "job")[1] == "mow the lawn: yes, this once, with a grown-up out there" and cli_H("forbid-yard", dO)[1] == "not out there by itself any more", "a job, and the yard taken back")
 env_X.set_clock(None)
 for d in homesH:
     shutil.rmtree(d, ignore_errors=True)

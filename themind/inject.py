@@ -174,6 +174,17 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
         going = outings.lines(mind, incoming_text, who, company)
         if going:
             blocks.append((_block(*going), True))
+        from . import garden, jobs, maps   # the way there, jobs outside, the garden (1.31)
+        name = mind.people.display(who) if who or mind.people.primary_name else None
+        if not refused and outings.may_decide(mind, name) and not (company or {}).get("strangers"):
+            ways = maps.lines(mind, incoming_text, name)
+            if ways:
+                blocks.append((_block("THE WAY THERE:", ways), True))
+        for title, rows, must in (("JOBS OUTSIDE:", jobs.lines(mind, incoming_text, who, company), True),
+                                  ("THE GARDEN (what you last knew):",
+                                   garden.lines(mind, who, incoming_text, company), False)):
+            if rows:
+                blocks.append((_block(title, rows), must))
     except Exception:
         pass
     try:

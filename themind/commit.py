@@ -204,7 +204,11 @@ def parse_repeat(text, ref):
         if not m:
             m, kind = _DO_ANY.search(rest), "do"
         if not m:
-            continue
+            m = re.match(r"^\W*(?:please\s+)?(?P<task>.+?)[.!]*$", rest, re.I)
+            from .jobs import parse as outside   # "Take the bins out every Thursday evening." (1.31)
+            job = outside(m.group("task")) if m else None
+            if not job or not m.group("task").lower().startswith(job["task"].split()[0]):
+                continue
         task = _clean(m.group("task"))
         spec = _spec(m_rep, m_at.group("clock") if m_at else None)
         if not task or not spec:

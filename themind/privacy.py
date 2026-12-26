@@ -24,7 +24,7 @@ from .envelope import now, now_iso, norm_key
 # Every store where something learned about a person can live.
 PERSON_STORES = ("facts", "person_model", "aches", "desires", "expectations", "tensions",
                  "self_memory", "reachouts", "commitments", "lessons", "procedures", "goals",
-                 "messages", "effects", "hindsight", "mirrors", "thoughts", "outings")
+                 "messages", "effects", "hindsight", "mirrors", "thoughts", "outings", "jobs", "maps")
 OFF_HOURS = 2.0
 
 _FORGET_LAST = re.compile(
@@ -138,8 +138,9 @@ def forget_last(mind, who=None):
                 ids.add(r["id"])
     gone = 0
     try:
-        from . import home
+        from . import home, garden
         gone = home.forget(mind, key, since=since)   # "I left the oven on" (1.25)
+        gone += garden.forget(mind, key, since=since)   # "I planted tomatoes" (1.31)
     except Exception:
         pass
     return purge(mind, ids) + gone
@@ -169,7 +170,8 @@ def forget_about(mind, topic, who=None):
             continue
         for r in _everything(mind, name):
             if owner(r) == key and (matches(r) or name == "outings" and matches(
-                    {"text": " ".join([str(r.get("errand") or "")] + (r.get("items") or []))})) and \
+                    {"text": " ".join([str(r.get("errand") or ""), str(r.get("for") or "")] + (r.get("items") or [])
+                                      + (r.get("bring") or []))})) and \
                     not r.get("own") and not _still_out(mind, name, r):
                 ids.add(r["id"])
     for r in _everything(mind, "experiences"):
@@ -190,8 +192,9 @@ def forget_about(mind, topic, who=None):
             ids.add(r["id"])
     gone = 0
     try:
-        from . import home
+        from . import home, garden
         gone = home.forget(mind, key, topic_words=want)   # what they said about the oven
+        gone += garden.forget(mind, key, topic_words=want)   # or the tomatoes
     except Exception:
         pass
     return purge(mind, ids) + gone
