@@ -17,14 +17,20 @@ What it does, as written:
 - Wanting to go to someone (a person, not a room): left alone for code that
   can find people, as is anything else (look, do, rest); declined with
   `decline_others:=true`. A place not on the map is declined.
-- One goal at a time, in the order the wants arrived.
+- One goal at a time, in the order the wants arrived. A want that is out of
+  date by the time it could go is let go.
+- Told to stop (/themind/stop), it cancels the drive under way and forgets
+  the rest. That is a voice being obeyed, not an emergency stop: your
+  robot's own has to work without any of this.
 
 Nav2 does the driving and the obstacle avoidance; this only chooses where.
 It needs nav2_msgs (apt install ros-$ROS_DISTRO-nav2-msgs) and Nav2 running.
 """
 import json
 import os
+import signal
 import sys
+from datetime import datetime, timezone
 
 import rclpy
 from action_msgs.msg import GoalStatus
@@ -56,6 +62,14 @@ def choose(want, zones, dock="dock", act_on=("go", "need")):
     return ("leave", None, None)
 
 
+def past(want, now):
+    """Whether what it offered is out of date ("expires", from the mind)."""
+    try:
+        return datetime.fromisoformat(str(want["expires"]).replace("Z", "+00:00")) <= now
+    except (KeyError, ValueError, TypeError):
+        return False
+
+
 class GoWhereItWants(Node):
     def __init__(self):
         super().__init__("go_where_it_wants")
@@ -68,10 +82,13 @@ class GoWhereItWants(Node):
         self.decline_others = bool(p["decline_others"])
         self.waiting = []      # wants, in the order they arrived
         self.busy = None       # the want Nav2 is driving to now
+        self.drive = None      # Nav2's handle on that drive, once it has said yes
+        self.driven = 0        # which drive this is: an answer about an earlier one is ignored
         self.nav = ActionClient(self, NavigateToPose, p["action"])
-        self.acted_pub = self.create_publisher(String, "/themind/acted", 10)
-        self.create_subscription(String, "/themind/intention", self._on_intention, 10)
-        self.create_timer(1.0, self._next)
+        self.acted_pub = self.create_publisher(String, "themind/acted", 10)
+        self.create_subscription(String, "themind/intention", self._on_intention, 10)
+        self.create_subscription(String, "themind/stop", self._on_stop, 10)
+        self.create_timer(1.0, self._tick)
         self.get_logger().info("acting on %s; %d zones; dock: %s" % (
             ", ".join(self.act_on), len(self.zones.zones), self.dock))
 
@@ -84,17 +101,49 @@ class GoWhereItWants(Node):
             self.waiting.append(want)
             self._next()
 
+    def _on_stop(self, msg):
+        """Someone told it to stop: no more driving, now or next."""
+        try:
+            reason = json.loads(msg.data).get("reason")
+        except Exception:
+            reason = "asked"        # whatever it says, it is on the stop topic
+        if reason == "interrupted":
+            return                  # only talked over
+        waiting, self.waiting = self.waiting, []
+        self.halt()
+        for want in waiting:
+            self._answer(want, "declined")
+
+    def halt(self):
+        """Cancel the drive under way."""
+        want, drive = self.busy, self.drive
+        self.busy = self.drive = None
+        self.driven += 1
+        if drive is not None:
+            drive.cancel_goal_async()
+        if want is not None:
+            self._answer(want, "declined")
+
+    def _tick(self):
+        if self.busy is not None and not self.nav.server_is_ready():
+            self.driven += 1
+            self._finish("failed")  # Nav2 went away in the middle of it
+        self._next()
+
     def _answer(self, want, outcome):
         out = String()
         out.data = json.dumps({"id": want["id"], "outcome": outcome})
         self.acted_pub.publish(out)
-        self.get_logger().info("%s: %s" % (outcome, want.get("text")))
+        self.get_logger().info("%s: %s %s" % (outcome, want.get("kind"), want.get("target") or want.get("need") or ""))
 
     def _next(self):
         while self.busy is None and self.waiting:
             if not self.nav.server_is_ready():
                 return   # Nav2 is not up yet: the wants wait, in order
             want = self.waiting.pop(0)
+            if past(want, datetime.now(timezone.utc)):
+                self._answer(want, "declined")
+                continue
             what, place, spot = choose(want, self.zones, self.dock, self.act_on)
             if what == "go":
                 self._drive(want, place, spot)
@@ -107,28 +156,37 @@ class GoWhereItWants(Node):
         goal.pose.header.stamp = self.get_clock().now().to_msg()
         goal.pose.pose.position.x, goal.pose.pose.position.y = float(spot[0]), float(spot[1])
         goal.pose.pose.orientation.w = 1.0
-        self.busy = want
-        self.get_logger().info("going to %s (%.1f, %.1f): %s" % (place, spot[0], spot[1],
-                                                                 want.get("text")))
-        self.nav.send_goal_async(goal).add_done_callback(self._on_accepted)
+        self.busy, self.drive = want, None
+        self.driven += 1
+        this = self.driven
+        self.get_logger().info("going to %s (%.1f, %.1f)" % (place, spot[0], spot[1]))
+        self.nav.send_goal_async(goal).add_done_callback(lambda f: self._on_accepted(f, this))
 
-    def _on_accepted(self, future):
+    def _on_accepted(self, future, this):
         goal = future.result()
+        if this != self.driven:     # told to stop before Nav2 had even said yes
+            if goal.accepted:
+                goal.cancel_goal_async()
+            return
         if not goal.accepted:
             return self._finish("failed")
-        goal.get_result_async().add_done_callback(
-            lambda f: self._finish("done" if f.result().status == GoalStatus.STATUS_SUCCEEDED
-                                   else "failed"))
+        self.drive = goal
+        goal.get_result_async().add_done_callback(lambda f: this == self.driven and self._finish(
+            "done" if f.result().status == GoalStatus.STATUS_SUCCEEDED else "failed"))
 
     def _finish(self, outcome):
-        want, self.busy = self.busy, None
+        want, self.busy, self.drive = self.busy, None, None
         if want is not None:
             self._answer(want, outcome)
         self._next()
 
 
 def main(args=None):
-    rclpy.init(args=args)
+    # Stopped with Ctrl-C (or by its launch file), it takes the drive under
+    # way back before it goes, so ROS mustn't close down under it first.
+    from rclpy.signals import SignalHandlerOptions
+    rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     node = GoWhereItWants()
     try:
         rclpy.spin(node)
@@ -136,6 +194,11 @@ def main(args=None):
         pass
     finally:
         try:
+            if node.busy is not None and rclpy.ok():
+                node.waiting.clear()
+                node.halt()
+                for _ in range(10):
+                    rclpy.spin_once(node, timeout_sec=0.05)
             node.destroy_node()
             if rclpy.ok():
                 rclpy.shutdown()

@@ -112,9 +112,14 @@ It also serves the web API and the MCP door on `api_port` (default 6464), on
 the same mind, so anything else on the robot can reach it over HTTP.
 
 With `use_sim_time:=true` (as in a Gazebo simulation) the mind lives on the
-simulation's clock, at whatever pace it runs.
+simulation's clock, at whatever pace it runs, and goes on from there when the
+simulation is reset.
 
-Parameters: `mind` (the folder), `api_port` (0 turns it off), `api_token`,
+Topics are named here as they are with no namespace: under `pip`, the first is
+/pip/themind/heard.
+
+Parameters: `mind` (the folder), `api_port` (0 turns it off), `api_token` (or
+THEMIND_TOKEN in the environment),
 `model_base_url` and `model` (an OpenAI-compatible endpoint the mind may
 think with, such as a local Ollama; the key, if any, is read from
 THEMIND_MODEL_KEY or OPENAI_API_KEY and kept in memory only), `think_seconds`,
@@ -128,7 +133,7 @@ things"), `emergency_contact` (who it suggests calling when something is
 wrong), `quiet_hours` ("22:00-07:00": the household's night), `pets`
 ("Rex:dog, Milo:cat"), `outside_places` (names of places beyond the home,
 comma separated; the ones it may ask to go to are known already) and
-`outing_seconds` (how often it looks at a trip or a job in the yard; 0 turns that off). With no model, the
+`outing_seconds` (how often it looks at a trip or a job in the yard; 0 turns that off), `fix_topic` (its GPS). With no model, the
 mind still lives through everything; its thinking is then handed out over the
 web API, for whatever model the robot has.
 """
@@ -140,15 +145,15 @@ from datetime import datetime, timedelta, timezone
 
 import rclpy
 from rclpy.executors import ExternalShutdownException
-from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import BatteryState, NavSatFix
 from std_msgs.msg import String
 
-from themind import Mind
+from themind import Mind, store
 from themind.envelope import set_clock
 
 from .senses import Senses
+from .sturdy import SturdyNode, what_failed
 
 
 def openai_llm(base_url, model):
@@ -172,19 +177,21 @@ def openai_llm(base_url, model):
     return llm
 
 
-class Bridge(Node):
+class Bridge(SturdyNode):
     def __init__(self):
         super().__init__("themind")
-        p = {name: self.declare_parameter(name, default).value for name, default in (
-            ("mind", os.path.expanduser("~/themind-mind")), ("api_port", 6464),
+        p = self.settings((
+            ("mind", "~/themind-mind"), ("api_port", 6464),
             ("api_token", ""), ("model_base_url", ""), ("model", ""),
             ("think_seconds", 300.0), ("reach_seconds", 60.0), ("intend_seconds", 10.0),
             ("mood_seconds", 5.0), ("state_seconds", 10.0), ("private_places", ""),
             ("timezone", ""), ("attention_seconds", 0.5), ("urgent_seconds", 1.0),
             ("can", ""), ("cannot", ""), ("emergency_contact", ""), ("quiet_hours", ""),
-            ("pets", ""), ("outside_places", ""), ("outing_seconds", 1.0), ("fix_topic", "/fix"),
-            ("battery_topic", "/battery_state"))}
-        llm = openai_llm(p["model_base_url"], p["model"]) \
+            ("pets", ""), ("outside_places", ""), ("outing_seconds", 1.0), ("fix_topic", "fix"),
+            ("battery_topic", "battery_state")), secret=("api_token",))
+        p["mind"] = self._folder(p["mind"])
+        self.model_down = self.not_kept = None
+        llm = self._thinks_with(openai_llm(p["model_base_url"], p["model"])) \
             if p["model_base_url"] and p["model"] else None
         # In a simulation the robot lives on simulated time, so the mind must
         # too: ages, freshness, how much an hour may add, when a rhythm is due.
@@ -216,38 +223,38 @@ class Bridge(Node):
         if int(p["api_port"] or 0) > 0:
             from themind import mcp
             self.server = mcp.serve(mind=self.mind, port=int(p["api_port"]),
-                                    token=p["api_token"] or None)
+                                    token=p["api_token"] or os.environ.get("THEMIND_TOKEN") or None)
             threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
         self.create_subscription(BatteryState, p["battery_topic"], self._on_battery,
                                  qos_profile_sensor_data)
-        for topic, fn in (("/themind/body", self._on_body), ("/themind/place", self._on_place),
-                          ("/themind/present", self._on_present),
-                          ("/themind/experience", self._on_experience),
-                          ("/themind/heard", self._on_heard), ("/themind/said", self._on_said),
-                          ("/themind/acted", self._on_acted),
-                          ("/themind/touch", self._on_touch),
-                          ("/themind/seems", self._on_seems),
-                          ("/themind/activity", self._on_activity),
-                          ("/themind/outside", self._on_outside),
-                          ("/themind/map", self._on_map),
-                          ("/themind/job_report", self._on_job)):
+        for topic, fn in (("themind/body", self._on_body), ("themind/place", self._on_place),
+                          ("themind/present", self._on_present),
+                          ("themind/experience", self._on_experience),
+                          ("themind/heard", self._on_heard), ("themind/said", self._on_said),
+                          ("themind/acted", self._on_acted),
+                          ("themind/touch", self._on_touch),
+                          ("themind/seems", self._on_seems),
+                          ("themind/activity", self._on_activity),
+                          ("themind/outside", self._on_outside),
+                          ("themind/map", self._on_map),
+                          ("themind/job_report", self._on_job)):
             self.create_subscription(String, topic, fn, 10)
-        self.context_pub = self.create_publisher(String, "/themind/context", 10)
-        self.introduced_pub = self.create_publisher(String, "/themind/introduced", 10)
-        self.reach_pub = self.create_publisher(String, "/themind/reach", 10)
-        self.intention_pub = self.create_publisher(String, "/themind/intention", 10)
-        self.mood_pub = self.create_publisher(String, "/themind/mood", 10)
-        self.state_pub = self.create_publisher(String, "/themind/state", 10)
-        self.stop_pub = self.create_publisher(String, "/themind/stop", 10)
-        self.create_subscription(String, "/themind/stop", self._on_interrupted, 10)
-        self.attention_pub = self.create_publisher(String, "/themind/attention", 10)
-        self.urgent_pub = self.create_publisher(String, "/themind/urgent", 10)
-        self.expecting_pub = self.create_publisher(String, "/themind/expecting", 10)
-        self.outing_pub = self.create_publisher(String, "/themind/outing", 10)
-        self.home_pub = self.create_publisher(String, "/themind/home", 10)
-        self.map_pub = self.create_publisher(String, "/themind/map_request", 10)
-        self.job_pub = self.create_publisher(String, "/themind/job", 10)
+        self.context_pub = self.create_publisher(String, "themind/context", 10)
+        self.introduced_pub = self.create_publisher(String, "themind/introduced", 10)
+        self.reach_pub = self.create_publisher(String, "themind/reach", 10)
+        self.intention_pub = self.create_publisher(String, "themind/intention", 10)
+        self.mood_pub = self.create_publisher(String, "themind/mood", 10)
+        self.state_pub = self.create_publisher(String, "themind/state", 10)
+        self.stop_pub = self.create_publisher(String, "themind/stop", 10)
+        self.create_subscription(String, "themind/stop", self._on_interrupted, 10)
+        self.attention_pub = self.create_publisher(String, "themind/attention", 10)
+        self.urgent_pub = self.create_publisher(String, "themind/urgent", 10)
+        self.expecting_pub = self.create_publisher(String, "themind/expecting", 10)
+        self.outing_pub = self.create_publisher(String, "themind/outing", 10)
+        self.home_pub = self.create_publisher(String, "themind/home", 10)
+        self.map_pub = self.create_publisher(String, "themind/map_request", 10)
+        self.job_pub = self.create_publisher(String, "themind/job", 10)
         if p["fix_topic"]:
             self.create_subscription(NavSatFix, p["fix_topic"], self._on_fix,
                                      qos_profile_sensor_data)
@@ -271,6 +278,34 @@ class Bridge(Node):
             p["mind"], ", web API on port %d" % int(p["api_port"]) if self.server else "",
             "thinking with %s" % p["model"] if llm else "no model: its thinking is handed "
             "out over the web API"))
+
+    def _folder(self, named):
+        """Its mind's folder, with ~ as the home folder. Until 1.31 a launch
+        file's ~ was taken at its word, as a folder called "~" wherever the
+        robot was started: a mind that already lives there stays there."""
+        full, stray = os.path.expanduser(named), os.path.abspath(named)
+        if full != named and not os.path.exists(full) and os.path.isdir(stray):
+            self.get_logger().warning("its mind is in %s, where an earlier version put it, and stays there. To "
+                                      "move it home, stop the robot and run: mv '%s' '%s'" % (stray, stray, full))
+            return stray
+        return full
+
+    def _thinks_with(self, llm):
+        """The model, saying so when it stops answering and when it's back."""
+        def ask(system, user, max_tokens):
+            try:
+                out = llm(system, user, max_tokens)
+            except Exception as e:
+                if not self.model_down:
+                    self.model_down = what_failed(e).split(", in ")[0]
+                    self.get_logger().warning("its model didn't answer (%s). It goes on living through things, and "
+                                              "thinks again when the model is back" % self.model_down)
+                raise
+            if self.model_down:
+                self.model_down = None
+                self.get_logger().info("its model is answering again")
+            return out
+        return ask
 
     def _publish(self, pub, data):
         msg = String()
@@ -317,7 +352,7 @@ class Bridge(Node):
 
     def _on_experience(self, msg):
         if not self.senses.experience(msg.data):
-            self.get_logger().debug("not kept: %r" % (msg.data[:80],))
+            self.get_logger().debug("a moment it didn't keep")
         self._on_urgent()   # an alarm is raised at once
 
     # ── outside (1.30) ───────────────────────────────────────────────────────
@@ -356,7 +391,7 @@ class Bridge(Node):
     # ── the way there, and jobs in the yard (1.31) ───────────────────────────
     def _on_map(self, msg):
         if self.senses.map_answer(msg.data) is None:
-            self.get_logger().warning("a way it didn't ask for, or couldn't read: %r" % msg.data[:80])
+            self.get_logger().warning("a way it didn't ask for, or couldn't read")
 
     def _on_job(self, msg):
         got = self.senses.on_job(msg.data)
@@ -407,7 +442,7 @@ class Bridge(Node):
 
     def _on_acted(self, msg):
         if not self.senses.acted(msg.data):
-            self.get_logger().debug("no such want waiting: %r" % (msg.data[:80],))
+            self.get_logger().debug("an answer to no want that is waiting")
 
     def _on_mood(self):
         m = self.senses.mood()
@@ -415,7 +450,15 @@ class Bridge(Node):
             self._publish(self.mood_pub, m)
 
     def _on_state(self):
-        self._publish(self.state_pub, self.senses.state())
+        state = self.senses.state()
+        why = store.trouble(self.mind.root)
+        if why != self.not_kept:
+            self.not_kept = why
+            if why:
+                self.get_logger().error("it isn't remembering: its folder can't be written to (%s)" % why)
+            else:
+                self.get_logger().info("it is remembering again")
+        self._publish(self.state_pub, dict(state, trouble="it isn't remembering: %s" % why) if why else state)
 
     # ── its own heartbeat ────────────────────────────────────────────────────
     def _on_think(self):
@@ -426,8 +469,8 @@ class Bridge(Node):
         def run():
             try:
                 self.mind.step()
-            except Exception:
-                pass
+            except Exception as e:
+                self.trouble(e, "thinking")
             finally:
                 self._thinking.release()
         threading.Thread(target=run, daemon=True).start()
@@ -435,15 +478,16 @@ class Bridge(Node):
     def _sim_now(self):
         """Simulated time, as a moment the mind can live in: anchored to the
         real clock when the first simulated tick arrives, then running at
-        whatever pace the simulation runs. Before the first tick, None, and
-        the real clock stands in."""
-        ns = self.get_clock().now().nanoseconds
-        if ns <= 0:
+        whatever pace the simulation runs, and on from there when it is
+        reset. Before the first tick, None, and the real clock stands in."""
+        t = self.get_clock().now().nanoseconds / 1e9
+        if t <= 0 and self._anchor is None:
             return None
+        t = self.steady(t)
         if self._anchor is None:
-            self._anchor = (ns, datetime.now(timezone.utc))
-        ns0, wall0 = self._anchor
-        return wall0 + timedelta(microseconds=(ns - ns0) / 1000.0)
+            self._anchor = (t, datetime.now(timezone.utc))
+        t0, wall0 = self._anchor
+        return wall0 + timedelta(seconds=t - t0)
 
     def destroy_node(self):
         if self.sim_time:

@@ -118,8 +118,8 @@ class AskAMap(Node):
         if self.set["places"]:
             with open(self.set["places"], encoding="utf-8") as f:
                 self.places = json.load(f)
-        self.pub = self.create_publisher(String, "/themind/map", 10)
-        self.create_subscription(String, "/themind/map_request", self.on_request, 10)
+        self.pub = self.create_publisher(String, "themind/map", 10)
+        self.create_subscription(String, "themind/map_request", self.on_request, 10)
 
     def on_request(self, msg):
         # a slow map mustn't hold up the node

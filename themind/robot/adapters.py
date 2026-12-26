@@ -21,6 +21,7 @@ import difflib
 import json
 import math
 import re
+import threading
 
 
 def _finite(v):
@@ -29,6 +30,30 @@ def _finite(v):
     except Exception:
         return None
     return None if math.isnan(v) or math.isinf(v) else v
+
+
+class Steady:
+    """A clock that never runs backwards. A simulation that is reset, or a
+    recording played on a loop, jumps back to its start; to whoever lives
+    through it, time simply goes on from where it was. Less than a second back
+    is no reset, only two threads that read the clock at once: that waits
+    where it is, and adds nothing.
+
+        steady = Steady()
+        now = steady(ros_seconds)"""
+
+    def __init__(self):
+        self._last, self._add, self._one = None, 0.0, threading.Lock()
+
+    def __call__(self, t):
+        with self._one:
+            t += self._add
+            if self._last is not None and t < self._last:
+                if self._last - t >= 1.0:
+                    self._add += self._last - t
+                t = self._last
+            self._last = t
+            return t
 
 
 def label_name(label):

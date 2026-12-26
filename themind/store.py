@@ -7,6 +7,7 @@ is skipped whole; a malformed file reads as empty; writes are atomic
 """
 import json
 import os
+import time
 
 from .envelope import now_iso, valid_record
 
@@ -16,6 +17,39 @@ def _atomic_write(path, text):
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
     os.replace(tmp, path)
+
+
+_failing = {}      # path: (why, when), until that file can be written again
+
+
+def _wrote(path, e=None):
+    if e is None:
+        _failing.pop(path, None)
+    else:
+        _failing[path] = (getattr(e, "strerror", None) or type(e).__name__, time.monotonic())
+    return e is None
+
+
+def trouble(root):
+    """Why something under this folder couldn't be written in the last ten
+    minutes, or None. A full disk, or a file it may not write to, breaks
+    nothing, but whoever looks after it should hear that it isn't remembering
+    (the ROS 2 node says so)."""
+    root = os.path.join(os.path.abspath(root), "")
+    return next((why for path, (why, t) in list(_failing.items())
+                 if time.monotonic() - t < 600 and os.path.abspath(path).startswith(root)), None)
+
+
+def _append_line(path, rec):
+    """One more line. A power cut or a full disk can leave half a line at the
+    end: this starts on a fresh one, so that costs one record and not two."""
+    line = (json.dumps(rec, ensure_ascii=False) + "\n").encode("utf-8")
+    with open(path, "ab+") as f:
+        if f.seek(0, os.SEEK_END):
+            f.seek(-1, os.SEEK_END)
+            if f.read(1) != b"\n":
+                line = b"\n" + line
+        f.write(line)
 
 
 class Jsonl:
@@ -51,11 +85,10 @@ class Jsonl:
         if self.validate and not valid_record(rec):
             return False
         try:
-            with open(self.path, "a", encoding="utf-8") as f:
-                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-            return True
-        except Exception:
-            return False
+            _append_line(self.path, rec)
+            return _wrote(self.path)
+        except Exception as e:
+            return _wrote(self.path, e)
 
     def rewrite(self, records):
         try:
@@ -63,9 +96,9 @@ class Jsonl:
                 self.path,
                 "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records),
             )
-            return True
-        except Exception:
-            return False
+            return _wrote(self.path)
+        except Exception as e:
+            return _wrote(self.path, e)
 
     def supersede(self, old_id, successor_id):
         """Move `old_id` to the archive with `superseded_by` set. Nothing true
@@ -102,10 +135,10 @@ class Jsonl:
         if not self.archive_path:
             return
         try:
-            with open(self.archive_path, "a", encoding="utf-8") as f:
-                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-        except Exception:
-            pass
+            _append_line(self.archive_path, rec)
+            _wrote(self.archive_path)
+        except Exception as e:
+            _wrote(self.archive_path, e)
 
 
 class JsonDoc:
@@ -124,6 +157,6 @@ class JsonDoc:
     def save(self, obj):
         try:
             _atomic_write(self.path, json.dumps(obj, ensure_ascii=False, indent=1))
-            return True
-        except Exception:
-            return False
+            return _wrote(self.path)
+        except Exception as e:
+            return _wrote(self.path, e)

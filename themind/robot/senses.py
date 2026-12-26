@@ -42,13 +42,25 @@ def _parse(t, default):
     return parse_iso(t) or default
 
 
+def _whole(value):
+    """What JSON gave, without half characters: a cut-off emoji ("\\ud83d")
+    can be read, but never written down or passed on."""
+    if isinstance(value, str):
+        return value.encode("utf-8", "replace").decode("utf-8")
+    if isinstance(value, list):
+        return [_whole(v) for v in value]
+    if isinstance(value, dict):
+        return {_whole(k): _whole(v) for k, v in value.items()}
+    return value
+
+
 def _names(value):
     """A list of names from a JSON list, a comma-separated string, or a list."""
     if isinstance(value, str):
         text = value.strip()
         if text.startswith(("[", "{")):
             try:
-                value = json.loads(text)   # an object, or broken JSON, is not a list of names
+                value = _whole(json.loads(text))   # an object, or broken JSON, is not a list of names
             except Exception:
                 return None
         else:
@@ -78,11 +90,11 @@ def _payload(text):
         return None
     if text.startswith("{"):
         try:
-            data = json.loads(text)
+            data = _whole(json.loads(text))
         except Exception:
             return None
         return data if isinstance(data, dict) else None
-    return {"text": text}
+    return {"text": _whole(text)}
 
 
 def _at_place(name):
@@ -161,7 +173,7 @@ class Senses:
     def place(self, name, topic="/themind/place"):
         """Where the robot is now. Arriving somewhere new is a moment of its
         own; being told the same place again is not."""
-        name = " ".join(str(name or "").split())[:60]
+        name = " ".join(_whole(str(name or "")).split())[:60]
         if not name or name == self.where:
             return None
         from .. import outings, yard
@@ -445,7 +457,7 @@ class Senses:
         if not data:
             return None
         if set(data) == {"text"}:
-            words = data["text"].split()
+            words = str(data["text"] or "").split()
             data = {"kind": words[0] if words else "touch", "part": " ".join(words[1:]) or None}
         kind = str(data.get("kind") or "touch").replace("_", " ").lower().strip()
         by = data.get("by") if isinstance(data.get("by"), str) and data["by"].strip() and \

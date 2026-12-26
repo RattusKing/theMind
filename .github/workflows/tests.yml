@@ -58,6 +58,9 @@ jobs:
       - name: wants into movement, through the Nav2 example and a stand-in Nav2
         shell: bash
         run: ros2/nav_check.sh
+      - name: what goes wrong on a real robot, and stop in the middle of a drive
+        shell: bash
+        run: ros2/sturdy_check.sh
       - name: a room with others in it, discretion out loud, and meeting someone new
         shell: bash
         run: ros2/company_check.sh
@@ -120,6 +123,9 @@ jobs:
       - name: wants into movement, through the Nav2 example and a stand-in Nav2
         shell: bash
         run: ros2/nav_check.sh
+      - name: what goes wrong on a real robot, and stop in the middle of a drive
+        shell: bash
+        run: ros2/sturdy_check.sh
       - name: a room with others in it, discretion out loud, and meeting someone new
         shell: bash
         run: ros2/company_check.sh

@@ -91,8 +91,8 @@ class SeeWithOnnx(Node):
     def __init__(self):
         super().__init__("see_with_onnx")
         p = {name: self.declare_parameter(name, default).value for name, default in (
-            ("model", ""), ("image_topic", "/camera/image_raw"),
-            ("detections_topic", "/detections"), ("min_score", 0.4),
+            ("model", ""), ("image_topic", "camera/image_raw"),
+            ("detections_topic", "detections"), ("min_score", 0.4),
             ("every_seconds", 0.25), ("skip_labels", "person,dining table"))}
         self.p = p
         self.skip = {x.strip() for x in str(p["skip_labels"] or "").split(",") if x.strip()}

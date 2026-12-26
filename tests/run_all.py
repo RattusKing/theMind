@@ -3958,16 +3958,23 @@ class FakePub_R2:
     def publish(self, msg):
         sent_R2.append((self.topic, msg.data))
 
+    def get_subscription_count(self):
+        return FakeNode_R2.EARS
+
 
 class FakeNode_R2:
     PARAMS = {}
     ROS_NS = 0
+    EARS = 0
 
     def __init__(self, name):
         self.subs, self.pubs, self.timers = {}, {}, []
         self.logs = []
 
-    def declare_parameter(self, name, default):
+    def undeclare_parameter(self, name):
+        self.logs.append("undeclared " + name)
+
+    def declare_parameter(self, name, default, descriptor=None):
         return types_R2.SimpleNamespace(value=FakeNode_R2.PARAMS.get(name, default))
 
     def get_parameter(self, name):   # rclpy declares use_sim_time on every node itself
@@ -3978,10 +3985,12 @@ class FakeNode_R2:
             now=lambda: types_R2.SimpleNamespace(nanoseconds=FakeNode_R2.ROS_NS,
                                                  to_msg=lambda: None))
 
-    def create_subscription(self, kind, topic, fn, qos):
+    def create_subscription(self, kind, topic, fn, qos, **more):
+        topic = "/" + topic.lstrip("/")   # as ROS resolves it, with no namespace
         self.subs[topic] = (kind, fn)
 
     def create_publisher(self, kind, topic, qos):
+        topic = "/" + topic.lstrip("/")
         self.pubs[topic] = FakePub_R2(topic)
         return self.pubs[topic]
 
@@ -3990,7 +3999,7 @@ class FakeNode_R2:
 
     def get_logger(self):
         return types_R2.SimpleNamespace(info=self.logs.append, debug=self.logs.append,
-                                        warning=self.logs.append)
+                                        warning=self.logs.append, error=self.logs.append)
 
     def destroy_node(self):
         return True
@@ -4017,14 +4026,20 @@ fakes_R2 = {
     "rclpy": types_R2.SimpleNamespace(init=lambda args=None: None, spin=lambda n: None,
                                       ok=lambda: False, shutdown=lambda: None),
     "rclpy.node": types_R2.SimpleNamespace(Node=FakeNode_R2),
-    "rclpy.qos": types_R2.SimpleNamespace(qos_profile_sensor_data="sensor"),
+    "rclpy.qos": types_R2.SimpleNamespace(
+        qos_profile_sensor_data="sensor", QoSProfile=lambda **k: k,
+        DurabilityPolicy=types_R2.SimpleNamespace(TRANSIENT_LOCAL="kept"),
+        ReliabilityPolicy=types_R2.SimpleNamespace(RELIABLE="reliable")),
+    "rclpy.event_handler": types_R2.SimpleNamespace(SubscriptionEventCallbacks=lambda **k: k),
+    "rcl_interfaces": types_R2.SimpleNamespace(),
+    "rcl_interfaces.msg": types_R2.SimpleNamespace(ParameterDescriptor=lambda **k: k),
     "rclpy.executors": types_R2.SimpleNamespace(ExternalShutdownException=RuntimeError),
     "sensor_msgs": types_R2.SimpleNamespace(), "std_msgs": types_R2.SimpleNamespace(),
     "sensor_msgs.msg": types_R2.SimpleNamespace(BatteryState=Battery_R2, NavSatFix=object),
     "std_msgs.msg": types_R2.SimpleNamespace(String=String_R2, Bool=Bool_R2),
 }
 saved_R2 = {k: sys.modules.get(k) for k in list(fakes_R2) + ["themind_ros", "themind_ros.senses",
-                                                          "themind_ros.bridge"]}
+                                                          "themind_ros.bridge", "themind_ros.sturdy"]}
 sys.modules.update(fakes_R2)
 
 
@@ -4575,6 +4590,7 @@ class Odom_P:
     def __init__(self, x=0.0, y=0.0):
         pos = types_R2.SimpleNamespace(x=x, y=y)
         self.pose = types_R2.SimpleNamespace(pose=types_R2.SimpleNamespace(position=pos))
+        self.header = types_R2.SimpleNamespace(frame_id="map", stamp=None)
 
 
 class Det2D_P:
@@ -4593,7 +4609,7 @@ fakes_P.update({
     "vision_msgs.msg": types_R2.SimpleNamespace(Detection2DArray=Det2D_P, Detection3DArray=Det2D_P),
 })
 saved_P = {k: sys.modules.get(k) for k in list(fakes_P) + ["themind_ros", "themind_ros.adapters",
-                                                          "themind_ros.perception"]}
+                                                          "themind_ros.perception", "themind_ros.sturdy"]}
 try:
     sys.modules.update(fakes_P)
     pkg_specP = ilu_R2.spec_from_file_location(
@@ -4795,7 +4811,7 @@ ok(openerV == "Good luck at the bakery!" and seenV[-1][0]["content"].startswith(
 # the node, on fakes
 fakes_V = dict(fakes_R2)
 saved_V = {k: sys.modules.get(k) for k in list(fakes_V) + ["themind_ros", "themind_ros.talking",
-                                                          "themind_ros.talk"]}
+                                                          "themind_ros.talk", "themind_ros.sturdy"]}
 try:
     sys.modules.update(fakes_V)
     specV = ilu_R2.spec_from_file_location(
@@ -10517,5 +10533,258 @@ ok(cli_H("yes", dO, "job")[1] == "mow the lawn: yes, this once, with a grown-up 
 env_X.set_clock(None)
 for d in homesH:
     shutil.rmtree(d, ignore_errors=True)
+
+# ── 60. the robot side holds up ──────────────────────────────────────────────
+print("the robot side holds up")
+import shutil as sh_U
+from themind import store as store_U
+steadyU = robot_X.adapters.Steady()
+ok([steadyU(t) for t in (10.0, 12.0, 0.0, 3.0, 1.0, 2.0)] == [10.0, 12.0, 12.0, 15.0, 15.0, 16.0],
+   "a clock that is set back goes on from where it was")
+steadyU = robot_X.adapters.Steady()
+ok([steadyU(t) for t in (5.0, 5.01, 5.0, 5.01, 5.0, 5.02)] == [5.0, 5.01, 5.01, 5.01, 5.01, 5.02],
+   "and two threads reading it at once don't push it ahead")
+
+dU = tempfile.mkdtemp(prefix="mind_")
+lineU = store_U.Jsonl(os.path.join(dU, "x.jsonl"), validate=False)
+lineU.append({"n": 1})
+with open(lineU.path, "a") as f:
+    f.write('{"n": 2, "te')                      # the battery came out here
+ok(lineU.append({"n": 3}) and [r["n"] for r in lineU.load()] == [1, 3], "half a line at the end costs that one, and not the next too")
+awayU = store_U.Jsonl(os.path.join(dU, "later", "x.jsonl"), validate=False)
+ok(not awayU.append({"n": 1}) and lineU.append({"n": 4}) and store_U.trouble(dU) == "No such file or directory"
+   and store_U.trouble(os.path.join(dU, "elsewhere")) is None, "what couldn't be written down is said, whatever else could")
+os.makedirs(os.path.join(dU, "later"))
+ok(awayU.append({"n": 1}) and store_U.trouble(dU) is None, "until it can be again")
+
+mU = Mind(os.path.join(dU, "m"), sync=True)
+sensesU = robot_X.senses.Senses(mU)
+sensesU.touched('{"text": null}'), sensesU.place('Sam\ud83d'), sensesU.people('["Ana\\ud83d", 5, null]')
+sensesU.experience('{"text": "A kite \\ud83d went by."}')
+ok(json.dumps(sensesU.state(), ensure_ascii=False).encode("utf-8") and sensesU.present == ["Ana?"]
+   and any("A kite ? went by" in x["text"] for x in mU.live("experiences")), "half an emoji, or a touch that says nothing, does no harm")
+
+fakes_U = dict(fakes_P)
+fakes_U["rclpy"] = types_R2.SimpleNamespace(init=lambda args=None: None, spin=lambda n: None, ok=lambda: True, shutdown=lambda: None)
+namesU = ["themind_ros"] + ["themind_ros." + n for n in ("sturdy", "bridge", "senses", "perception", "adapters", "talk", "talking")]
+saved_U = {k: sys.modules.get(k) for k in list(fakes_U) + namesU}
+cwdU = os.getcwd()
+envU = dict(os.environ)
+try:
+    sys.modules.update(fakes_U)
+    for n in namesU:
+        sys.modules.pop(n, None)
+    specU = ilu_R2.spec_from_file_location("themind_ros", os.path.join(ROS_PKG, "themind_ros", "__init__.py"),
+                                           submodule_search_locations=[os.path.join(ROS_PKG, "themind_ros")])
+    sys.modules["themind_ros"] = ilu_R2.module_from_spec(specU)
+    specU.loader.exec_module(sys.modules["themind_ros"])
+    sturdyU, bridgeU, percU, talkU = (importlib_R2.import_module("themind_ros." + n) for n in ("sturdy", "bridge", "perception", "talk"))
+    kindU = sturdyU.as_kind
+
+    def refusedU(*a):
+        try:
+            return kindU(*a) and None
+        except SystemExit as e:
+            return str(e)
+    ok(kindU("think_seconds", 300, 300.0) == 300.0 and kindU("api_port", 6464.0, 6464) == 6464 and kindU("stream", "yes", False) is True
+       and kindU("stream", 0, True) is False and kindU("can", ["climb stairs", "swim"], "") == "climb stairs, swim"
+       and kindU("model", None, "x") == "x" and kindU("emergency_contact", "'02079460000'", "") == "02079460000",
+       "settings are read the way people write them")
+    ok("should be a number, like think_seconds:=300.0" in refusedU("think_seconds", "often", 300.0)
+       and "true or false" in refusedU("stream", "maybe", False) and "emergency_contact:='...'" in refusedU("emergency_contact", 2079460000.0, ""),
+       "or refused with what to write: a phone number read as a number has lost its zeros")
+
+    # one bad message
+    FakeNode_R2.PARAMS = {"mind": os.path.join(dU, "m2"), "api_port": 0, "api_token": "s3cret"}
+    nodeU = bridgeU.Bridge()
+    ok("undeclared api_token" in nodeU.logs and not any("s3cret" in str(l) for l in nodeU.logs), "its secret is taken off the network once read")
+    nodeU.senses.people = lambda *a, **k: {}["the test came back positive"]
+
+    def tellU(node, topic, data):
+        kind, fn = node.subs[topic]
+        msg = kind()
+        msg.data = data
+        fn(msg)
+    tellU(nodeU, "/themind/present", "Sam"), tellU(nodeU, "/themind/present", "Sam")
+    tellU(nodeU, "/themind/heard", '{"who": "Sam", "text": "stop"}')
+    failedU = [l for l in nodeU.logs if "failed" in str(l)]
+    ok(len(failedU) == 1 and failedU[0].startswith("on present failed, and it carried on without it (KeyError, in ")
+       and "positive" not in failedU[0] and any(t == "/themind/stop" for t, _d in sent_R2),
+       "a message that breaks something is logged once, without what it said, and it still hears stop")
+
+    # a folder it can't write to, and a model that doesn't answer
+    stateU = lambda: json.loads([d for t, d in sent_R2 if t == "/themind/state"][-1]) if nodeU._on_state() is None else None
+    keptU = os.path.join(nodeU.mind.root, "stores", "x.jsonl")
+    store_U._wrote(keptU, OSError(28, "No space left on device"))
+    ok(stateU()["trouble"] == "it isn't remembering: No space left on device" and stateU()
+       and len([l for l in nodeU.logs if "isn't remembering" in str(l)]) == 1, "a full disk is said out loud, once")
+    store_U._wrote(keptU)
+    ok("trouble" not in stateU() and "it is remembering again" in nodeU.logs, "and so is room again")
+    failU = [True]
+
+    def modelU(system, user, max_tokens):
+        if failU[0]:
+            raise ConnectionRefusedError(111, "Connection refused")
+        return "NONE"
+    asksU = nodeU._thinks_with(modelU)
+    for _ in range(2):
+        try:
+            asksU("", "", 5)
+        except ConnectionRefusedError:
+            pass
+    failU[0] = False
+    ok(asksU("", "", 5) == "NONE" and len([l for l in nodeU.logs if "didn't answer (ConnectionRefusedError: Connection refused)" in str(l)]) == 1
+       and "its model is answering again" in nodeU.logs, "a model that is down is mentioned once, and once more when it is back")
+
+    # ~ is the home folder; a mind an older launch file left in a folder called "~" isn't lost
+    os.makedirs(os.path.join(dU, "home")), os.makedirs(os.path.join(dU, "ws", "~", "themind-mind"))
+    os.environ["HOME"] = os.path.join(dU, "home")
+    os.chdir(os.path.join(dU, "ws"))
+    ok(nodeU._folder("~/themind-mind").endswith(os.path.join("ws", "~", "themind-mind")) and any("run: mv" in str(l) for l in nodeU.logs)
+       and nodeU._folder("~/other") == os.path.join(dU, "home", "other") and nodeU._folder("/a/b") == "/a/b", "home is home, and an older version's stray folder is still found")
+    os.chdir(cwdU)
+
+    # time goes on through a simulation's reset
+    FakeNode_R2.PARAMS = {"mind": os.path.join(dU, "m3"), "api_port": 0, "use_sim_time": True}
+    FakeNode_R2.ROS_NS = 5000 * 10**9
+    simU = bridgeU.Bridge()
+    t0U = simU._sim_now()
+    FakeNode_R2.ROS_NS = 5060 * 10**9
+    t1U = simU._sim_now()
+    FakeNode_R2.ROS_NS = 0
+    t2U = simU._sim_now()
+    FakeNode_R2.ROS_NS = 30 * 10**9
+    t3U = simU._sim_now()
+    simU.destroy_node()
+    ok([round((t - t0U).total_seconds()) for t in (t1U, t2U, t3U)] == [60, 60, 90], "a simulation that is reset doesn't send the mind back in time")
+
+    # perception: whoever starts listening later is told too
+    zonesU = os.path.join(dU, "zones.json")
+    with open(zonesU, "w") as f:
+        json.dump({"zones": [{"name": "kitchen", "min": [-1, -1], "max": [1, 1]}]}, f)
+    FakeNode_R2.PARAMS = {"zones": zonesU, "present_seconds": 0.0}
+    FakeNode_R2.EARS = 1
+    seesU = percU.Perception()
+    del sent_R2[:]
+    seesU._placed("kitchen"), seesU._present(["Sam"])
+    for _ in range(3):
+        seesU._on_newcomers()
+    onceU = list(sent_R2)
+    FakeNode_R2.EARS = 2                            # the bridge started late, or started again
+    for _ in range(6):
+        seesU._on_newcomers()
+    ok(onceU == [("/themind/place", "kitchen"), ("/themind/present", '["Sam"]')] and sent_R2[2:4] == onceU and len(sent_R2) == 8,
+       "a mind that starts after everyone came in is told where it is and who is there")
+    seesU.where = "garden"                         # another node knows better by now
+    FakeNode_R2.EARS = 3
+    del sent_R2[:]
+    seesU._on_newcomers()
+    ok(sent_R2 == [("/themind/present", '["Sam"]')], "but never a place it has left")
+
+    FakeNode_R2.PARAMS = {"model": "x", "model_base_url": "http://127.0.0.1:9/v1", "name": "Pip"}
+    talksU = talkU.TalkNode()
+    tellU(talksU, "/themind/context", "[1]")
+    tellU(talksU, "/themind/context", json.dumps({"who": "Ana", "heard": "Sam, the test came back positive", "present": ["Ana", "Sam"], "context": ""}))
+    ok("that wasn't to me" in talksU.logs and not any("positive" in str(l) for l in talksU.logs), "what people say to each other isn't left in a log")
+    talksU.destroy_node()
+finally:
+    os.chdir(cwdU)
+    os.environ.clear()
+    os.environ.update(envU)
+    env_X.set_clock(None)
+    FakeNode_R2.PARAMS, FakeNode_R2.ROS_NS, FakeNode_R2.EARS = {}, 0, 0
+    for k, v in saved_U.items():
+        if v is None:
+            sys.modules.pop(k, None)
+        else:
+            sys.modules[k] = v
+
+# the driving example: told to stop, it stops
+cancelledU, answersU = [], []
+
+
+class DriveU:
+    accepted = True
+
+    def __init__(self):
+        self.done = None
+
+    def cancel_goal_async(self):
+        cancelledU.append(self)
+
+    def get_result_async(self):
+        return types_R2.SimpleNamespace(add_done_callback=lambda fn: setattr(self, "done", fn))
+
+
+class NavU:
+    ready = True
+
+    def __init__(self, *a):
+        self.yes = []
+
+    def server_is_ready(self):
+        return NavU.ready
+
+    def send_goal_async(self, goal):
+        return types_R2.SimpleNamespace(add_done_callback=self.yes.append)
+
+
+navwasU = {k: sys.modules.get(k) for k in fakes_N}
+try:
+    sys.modules.update(fakes_N)
+    sys.modules["rclpy.action"] = types_R2.SimpleNamespace(ActionClient=NavU)
+    specU = ilu_R2.spec_from_file_location("go_where_u", os.path.join(ROS_PKG, "..", "examples", "go_where_it_wants.py"))
+    goU = ilu_R2.module_from_spec(specU)
+    specU.loader.exec_module(goU)
+    FakeNode_R2.PARAMS = {"zones": zonesU}
+    carU = goU.GoWhereItWants()
+    carU._answer = lambda want, outcome: answersU.append((want["id"], outcome))
+
+    def wantU(i, **more):
+        carU._on_intention(types_R2.SimpleNamespace(data=json.dumps(dict({"id": i, "kind": "go", "target": "kitchen"}, **more))))
+
+    def stopU(data='{"reason": "asked"}'):
+        carU._on_stop(types_R2.SimpleNamespace(data=data))
+    resultU = lambda st: types_R2.SimpleNamespace(result=lambda: types_R2.SimpleNamespace(status=st))
+    wantU("a"), wantU("b")
+    aU = DriveU()
+    carU.nav.yes[0](types_R2.SimpleNamespace(result=lambda: aU))
+    stopU('{"reason": "interrupted"}')
+    ok(not cancelledU and carU.busy["id"] == "a", "being talked over is no reason to stop driving")
+    stopU()
+    ok(cancelledU == [aU] and answersU == [("a", "declined"), ("b", "declined")] and carU.busy is None and not carU.waiting,
+       "told to stop, it cancels the drive and forgets the next one")
+    aU.done(resultU(4))
+    ok(len(answersU) == 2, "and what Nav2 says of it later changes nothing")
+    wantU("c"), stopU("broken")
+    lateU = DriveU()
+    carU.nav.yes[1](types_R2.SimpleNamespace(result=lambda: lateU))
+    ok(cancelledU[-1] is lateU and carU.busy is None, "stopped before Nav2 had even said yes, that drive is cancelled too")
+    wantU("d", expires="2020-01-01T00:00:00Z")
+    ok(answersU[-1] == ("d", "declined") and len(carU.nav.yes) == 2, "a want that is out of date isn't driven to")
+    wantU("e", expires="2199-01-01T00:00:00Z")
+    eU = DriveU()
+    carU.nav.yes[2](types_R2.SimpleNamespace(result=lambda: eU))
+    eU.done(resultU(4))
+    wantU("f")
+    NavU.ready = False
+    carU._tick()
+    ok(answersU[-2:] == [("e", "done"), ("f", "failed")] and carU.busy is None, "it arrives, and a Nav2 that goes away is a drive that failed")
+finally:
+    FakeNode_R2.PARAMS = {}
+    for k, v in navwasU.items():
+        if v is None:
+            sys.modules.pop(k, None)
+        else:
+            sys.modules[k] = v
+
+# every setting the nodes have can be given to the launch file
+launchU = open(os.path.join(ROS_PKG, "launch", "themind.launch.py"), encoding="utf-8").read()
+bridgesrcU = open(os.path.join(ROS_PKG, "themind_ros", "bridge.py"), encoding="utf-8").read()
+settingsU = re.findall(r'\("([a-z_]+)", ', bridgesrcU[bridgesrcU.index("self.settings(("):bridgesrcU.index("secret=(")])
+readmeU = open(os.path.join(ROS_PKG, "README.md"), encoding="utf-8").read()
+ok(len(settingsU) == 23 and all('("%s", ' % n in launchU for n in settingsU), "every setting of the bridge can be given at launch")
+ok(all("`%s`" % n in readmeU for n in settingsU), "and is in the README")
+sh_U.rmtree(dU, ignore_errors=True)
 
 print("\nall %d assertions passed" % PASS)
