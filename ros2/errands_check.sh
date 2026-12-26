@@ -17,10 +17,10 @@ $PY -m colcon build > "$WS/build.log" 2>&1 || { cat "$WS/build.log"; exit 1; }
 source install/setup.bash
 export PYTHONPATH="$REPO:$PYTHONPATH"
 export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-63}
-$PY "$HERE/errands/seed_mind.py" "$WS/mind"
+ZONE=$($PY "$HERE/errands/seed_mind.py" "$WS/mind")
 $PY "$WS/install/themind_ros/lib/themind_ros/bridge" --ros-args -p use_sim_time:=true \
     -p mind:="$WS/mind" -p think_seconds:=0.0 -p intend_seconds:=60.0 -p reach_seconds:=3.0 \
-    -p state_seconds:=60.0 -p attention_seconds:=5.0 -p timezone:=UTC -p api_port:=0 \
+    -p state_seconds:=60.0 -p attention_seconds:=5.0 -p timezone:="$ZONE" -p api_port:=0 \
     -p emergency_contact:="Sam's phone" > "$WS/bridge.log" 2>&1 &
 BRIDGE=$!
 PORT=$($PY -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
