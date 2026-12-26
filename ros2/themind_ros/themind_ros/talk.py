@@ -122,7 +122,7 @@ class TalkNode(Node):
                 return
             if not data.get("introduced") and not self.turns.addressed(
                     data.get("heard"), data.get("who"), data.get("present"),
-                    data.get("strangers"), t):
+                    data.get("strangers"), t, outside=bool(data.get("outside"))):
                 self.get_logger().info("not to me: %s" % str(data.get("heard"))[:80])
                 return
         self.jobs.put(("reply", data))

@@ -24,7 +24,7 @@ from .envelope import now, now_iso, norm_key
 # Every store where something learned about a person can live.
 PERSON_STORES = ("facts", "person_model", "aches", "desires", "expectations", "tensions",
                  "self_memory", "reachouts", "commitments", "lessons", "procedures", "goals",
-                 "messages", "effects", "hindsight", "mirrors", "thoughts")
+                 "messages", "effects", "hindsight", "mirrors", "thoughts", "outings")
 OFF_HOURS = 2.0
 
 _FORGET_LAST = re.compile(
@@ -133,7 +133,8 @@ def forget_last(mind, who=None):
         if name not in mind.stores:
             continue
         for r in _everything(mind, name):
-            if owner(r) == key and (r.get("t") or "") >= since and not r.get("own"):
+            if owner(r) == key and (r.get("t") or "") >= since and not r.get("own") and \
+                    not _still_out(mind, name, r):
                 ids.add(r["id"])
     gone = 0
     try:
@@ -167,7 +168,9 @@ def forget_about(mind, topic, who=None):
         if name not in mind.stores:
             continue
         for r in _everything(mind, name):
-            if owner(r) == key and matches(r) and not r.get("own"):
+            if owner(r) == key and (matches(r) or name == "outings" and matches(
+                    {"text": " ".join([str(r.get("errand") or "")] + (r.get("items") or []))})) and \
+                    not r.get("own") and not _still_out(mind, name, r):
                 ids.add(r["id"])
     for r in _everything(mind, "experiences"):
         if key in (r.get("with") or []) and matches(r):
@@ -192,6 +195,15 @@ def forget_about(mind, topic, who=None):
     except Exception:
         pass
     return purge(mind, ids) + gone
+
+
+def _still_out(mind, name, rec):
+    """A trip it is on right now (1.30): what it went for is forgotten at
+    once; the way home it still needs."""
+    if name != "outings":
+        return False
+    from . import outings
+    return outings.forget_errand(mind, rec)
 
 
 def _everything(mind, name):

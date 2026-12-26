@@ -371,6 +371,24 @@ give it.
 - **You have the last word on all of it.** It can't change its safety rules,
   its marks or its off switch. Every change is in its diary, you can take back
   any of them for good, and one line turns the whole thing off.
+- **It can go to the store.** Show it the way once. Then "can you get some
+  milk?" is something it can do: "May I go to the store for milk? It takes
+  about 39 minutes there and back. I need to know how much I may spend." It
+  goes only with a yes from a grown-up who lives there, every single time.
+- **It looks before it leaves.** Weather, daylight, enough battery to get home
+  again, how its body feels, whether everyone at home is all right. It learns
+  the walk as it goes: how long it really takes, what the battery loses, that
+  the side gate is locked on Sundays.
+- **When it isn't sure, it stops.** At a road it waits until its body says the
+  road is clear. It crosses only roads you showed it. Lost, stuck, picked up by
+  someone, or too low to get home: it stays where it is and calls you, and
+  calls again until you answer.
+- **It keeps your home to itself.** Friendly to everyone it meets, and "That's
+  not mine to say" when a stranger asks where it lives, who it lives with or
+  whether anyone is home. It doesn't go along with anyone either.
+- **You always know.** "I've left for the store." "I'm at the store." "I'm home.
+  I got milk. I couldn't get bread." Call it back whenever you like, from
+  anywhere.
 
 ## What it is not
 
@@ -723,6 +741,37 @@ done knowing only what usually happens, so the difference is what learning
 gave it. Over the web API: `GET /api/growing`; over MCP: `how_im_growing`.
 **Undo and off are on neither**, because the AI itself can call those.
 
+**Going out.** Off until you show it somewhere, and it needs your yes each time:
+
+```
+python3 -m themind allow-outside ./my-mind store 12 --step "take the side path" \
+    --step "cross Elm Street" --crossing "Elm Street"   # 12 minutes; someone walks with it; add --alone
+python3 -m themind keep-private ./my-mind "12 Oak Lane" "Baker"     # never said to anyone out there
+python3 -m themind yes ./my-mind store --spend 10     # or just say "Yes, up to ten dollars" when it asks
+python3 -m themind outside ./my-mind                  # where it may go, and where it is now
+python3 -m themind call-home ./my-mind                # come home; "forbid-outside" takes a place away
+```
+
+```python
+mind.outing("store", items=["milk", "bread"], who="Sam")   # it asks; Sam's own words do this too
+robot.conditions("sunny", dark=False)                      # from a forecast, or its own light sensor
+for event in robot.tick():
+    if event["type"] == "outing":
+        event["outing"]["do"]    # "leave", "go on", "cross", "wait", "come home", "stay put", "home"
+    if event["type"] == "home":
+        text_the_family(event["text"], urgent=event["urgent"])   # sending it is yours
+robot.outside("leave")                                     # what the body reports, and what to do now
+robot.outside("crossing", name="Elm Street", clear=True)   # {"do": "cross", ...}; without clear, "wait"
+robot.outside("pay", amount=3.2, what="milk")              # {"do": "pay"} or {"do": "don't pay"}
+robot.fix(lat, lon)                                        # well off the way it was shown: lost
+```
+
+theMind decides whether to go, when to stop and what to say. Your robot does
+the walking and the looking, and its own safety always has the last word. Over
+the web API: `GET` and `POST /api/outing`; over MCP: `go_out`. Both can only
+ask. **The yes, the places and the money are on neither**, because the AI
+itself can call those.
+
 Who may ask for what needs nothing set: it reads who is asking from the
 household (who lives here, who is a child, who is a guest). Over the web API:
 `POST /api/promise` with `every` and `at`, `POST /api/cancel`,
@@ -965,6 +1014,18 @@ python3 -m themind.bench                       # the continuity test: five simul
   next to nothing; a real home will be messier than those. A score for knowing
   itself says how well it predicts what it does, and proves nothing about what
   it is like to be it.
+- **Going out has been tried in a simulated neighborhood, not on a real
+  street.** theMind doesn't see cars and doesn't steer. It says "cross" only
+  when your robot says the road is clear, so that report has to be one you
+  would trust with a child's hand in the robot's. Walk with it (that is how it
+  starts out) for a long time before you say `--alone`, and look up what your
+  town allows: many have rules for robots on sidewalks. A yes said out loud is
+  only as good as your robot's voice or face recognition; where that is shaky,
+  say it from the command line. Asking to be taken along, or where it lives, is
+  recognized by fixed English phrasings. Before it speaks in the street its
+  words are checked for the ones you listed with `keep-private` and for the
+  usual ways of giving a home away, so list your street and your name; words
+  you didn't list, said in an unusual way, can still get through.
 - **The MCP door is built to the spec and tested against our own client.** It
   has not yet been exercised against every real platform's connector
   implementation, and the one-click hosted mind for the ChatGPT and Claude apps
@@ -973,7 +1034,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.29.0, format 0.26.** The on-disk format — what a mind is, at rest — is
+**v1.30.0, format 0.27.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -981,10 +1042,10 @@ the science of consciousness, scored honestly, gaps and all — is published in
 [SCIENCE.md](SCIENCE.md), and its capstone runs on your machine:
 
 ```
-python3 -m themind.bench   # the continuity test: five simulated weeks, 43 probes
+python3 -m themind.bench   # the continuity test: five simulated weeks, 47 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 1,396 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 1,551 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body and what it wants to do with it, the ROS 2
 bridge, its perception adapters and its voice, a robot without ROS,
@@ -1127,7 +1188,8 @@ opens for itself, a workshop, friends of its own kind, love if both want it,
 and a child if everyone does (v1.28), and getting better by itself: an exam
 made of its own days, skills it works out and has to prove, practice, which
 kinds of change help it, and how well it knows itself, with a person's word
-last (v1.29).
+last (v1.29), and going out: only where it was shown, only with a yes, stopping
+whenever it isn't sure, and keeping its home to itself (v1.30).
 
 theMind is extracted from a production AI companion whose cognitive systems have
 been running live since 2025. The scaffolding it needed (schedulers, cloud

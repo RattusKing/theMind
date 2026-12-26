@@ -1,6 +1,11 @@
 # theMind — on-disk format
 
-**Version 0.26 — getting better by itself: `exams.jsonl` (how it did on
+**Version 0.27 — going out: `outings.jsonl` (each trip outside: asked for,
+taken, and how it went); `outside` in `freedom.json` (where it may ask to go,
+and the words it never says out there), and `by` and `spend` on a yes;
+`outside` in `body.json` (the weather and the light, as last told) and on a
+place beyond the home. Minor, additive.
+0.26 added getting better by itself: `exams.jsonl` (how it did on
 questions made from its own days), `skills.jsonl` (what it worked out, and
 whether that held), `attempts.jsonl` (which kinds of change helped),
 `guesses.jsonl` (what it thought it would do, and what it did) and
@@ -1077,11 +1082,15 @@ also `improve` (false: it changes nothing in itself, uses nothing it worked
 out, and every dial it turned reads as its default) and `undone` (what a person
 took back: record ids, dials, and `area|when|then|with|do` for a skill, so that
 the same thing said more narrowly, more widely, or with another way of going
-about it stays gone too). Rules:
+about it stays gone too). From 0.27 also `outside`: `routes` (`{key: {"name",
+"minutes", "steps", "hours", "alone", "crossings", "at", "radius", "path",
+"fine_in", "t"}}`) and `private` (words never said to anyone out there); and on
+a `yes`, `by` (who said it) and `spend` (the most it may pay). Rules:
 
 - **The mind reads it and never writes it.** An implementation may let it be
   written by a person's own tools only, and by nothing the AI can call: a yes
-  it gave itself is no yes.
+  it gave itself is no yes. A yes to a trip may also be a person's own voice,
+  heard by the robot's body (0.27): see `outings.jsonl` for whose, and when.
 - **Read fresh, every time**, never from a copy in memory, so that what is
   taken back is gone at once in every process.
 - **Absent or damaged, it allows nothing.** Getting better (0.26) reaches
@@ -1234,6 +1243,43 @@ What it is getting better at now (0.26): `focus` (`{"area", "since", "from":
 [right, n]}`) and `rest` (`{area: t}`, left alone for a while). It says it got
 better only when the difference is more than luck would make.
 
+### outings.jsonl
+A trip outside (0.27). Envelope plus `text`, `to`, `key`, `errand` and `items`,
+`who` (whose errand it is; null for the first person it knew), `by` (`person |
+self | nobody`), `state` (`asked | ready | out | there | back | home | no |
+called off | uninvited`), `asked_t`, `left_t`, `there_t`, `home_t`, `back_by`,
+`with`, `got`, `missed`, `spend`, `paid`, `trouble` (what got in the way), `legs`
+(minutes each way), `per_minute` (battery), `do` and `why` (what it was last
+told to do), `news` (what home should hear: `{"id", "t", "kind", "text",
+"urgent", "told_t"}`) and `result`. Rules:
+
+- **Only where a person said, and only with a yes for that trip.** The yes is
+  in `freedom.json`. One written here counts for nothing. It is good for a few
+  hours and one trip. Out loud, it is a plain yes from someone the body
+  recognizes as a grown-up who lives there, within two minutes of being asked:
+  not a child's or a guest's, and not a voice with no name unless the one
+  person in front of it is that grown-up. "Yes, but…" is not one.
+- **Looked at when it leaves, not when it asked:** the hours, the weather, the
+  light, the battery there and back with a quarter to spare, its body, whether
+  something is wrong at home, whether it was told to stop, and who walks with
+  it. Anything it doesn't know is a reason to stay.
+- **Not sure means stop.** It crosses only a road on the way it was shown, and
+  only on a report, made then and there, that the road is clear. Lost, stuck,
+  carried, or without the battery to get back, it stays where it is, and home
+  hears at once and every five minutes until someone answers. If its own
+  thinking fails, it stays where it is.
+- **Turning back needs no permission; going on does.** Weather, dark, the
+  battery, a person's word or a place taken away sends it home the way it came.
+- **It pays only there, and never past `spend`.**
+- **In the street it is told nothing about the household**, keeps nothing of
+  who it passes, starts no conversation, and says none of the words in
+  `private`. Where it lives, who it lives with, whether anyone is home, and
+  what it carries are not a stranger's to know. It goes along with nobody.
+- **What someone sent it for is theirs**: told to them, and to others only as
+  "an errand for Sam". Where it was on the earth is never kept.
+- **Not part of what one home allows the next:** an export carries the trips it
+  took, never the routes.
+
 ### Curiosity (0.21, derived — no file of its own)
 Gaps in what it knows about the household, read from what it holds: who
 someone is (seen on two or more days, nothing said about them), who looks
@@ -1254,7 +1300,7 @@ of them mechanical: no model decides what is private.
   dreamed of it, pictured from it, or saw come of it goes too (0.23), and so
   does what it thought through, wished it had done, came to like, or was told
   it is like because of it (0.24), made of it (0.25), or worked out from it
-  (0.26). The request itself is not counted as a conversation. This is the only
+  (0.26). A trip under way loses what it was for and still ends at home (0.27). The request itself is not counted as a conversation. This is the only
   deletion in the format. What is the mind's own (`own: true`: know-how, its days)
   is not anyone's to forget, and (0.21) someone it doesn't recognize can't
   make it forget anything: of their words about its memory, only "off the

@@ -641,6 +641,24 @@ write.
    with the id from that list. It stays gone.
    `python3 -m themind improve ./mind off` stops all of it.
 
+**Going out.** For a robot that can walk or roll outside. Off until you do this.
+
+1. **Show it a place.** `python3 -m themind allow-outside ./mind store 12
+   --crossing "Elm Street"` is a 12-minute walk that crosses one road. Someone
+   from home walks with it. Add `--alone` only when you are sure.
+2. **Tell it what to keep to itself.** `python3 -m themind keep-private ./mind
+   "12 Oak Lane" "Baker"`: your street, your surname.
+3. **Connect your robot's side.** It has to report its battery, the weather
+   (`robot.conditions("sunny", dark=False)`), where it is, and at a road
+   whether the road is clear. It does what the `outing` events say, and its own
+   safety comes first. On ROS 2 those are `/themind/outside` and
+   `/themind/outing`.
+4. **Send its messages to your phone.** Each `home` event (or
+   `/themind/home`) has words to send, and `urgent` when it needs you.
+5. **Ask it.** "Can you get some milk?" It asks for your yes and how much it
+   may spend. "Yes, up to ten dollars" is enough. It asks again next time.
+6. **Call it back** whenever you like: `python3 -m themind call-home ./mind`.
+
 ---
 
 ## Bringing an identity that already exists

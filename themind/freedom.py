@@ -134,13 +134,15 @@ def _yeses(d):
         if isinstance(d.get("yes"), list) else []
 
 
-def say_yes(mind, to, hours=YES_HOURS):
-    """One yes, for one use of one thing (or one child, with one other mind),
-    good for a day."""
+def say_yes(mind, to, hours=YES_HOURS, **more):
+    """One yes, for one use of one thing (or one child, with one other mind,
+    or one trip outside), good for a day. `more` is kept with it: who said it,
+    and how much it may spend."""
     from datetime import timedelta
     d = doc(mind)
     y = {"id": new_id("y"), "name": key(to), "t": now_iso(),
          "until": (now() + timedelta(hours=float(hours))).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    y.update({k: v for k, v in more.items() if v is not None and k not in y})
     d["yes"] = [o for o in _yeses(d) if (o.get("until") or "") > now_iso()] + [y]
     _save(mind, d)
     return y["id"]
@@ -151,6 +153,118 @@ def yes_for(mind, to, spent=()):
     return next((y["id"] for y in _yeses(doc(mind)) if y.get("name") == key(to)
                  and y["id"] not in spent and parse_iso(y.get("until")) is not None
                  and y["until"] > now_iso()), None)
+
+
+def the_yes(mind, yes_id):
+    """The yes with this id, as it was said, or None (it was never said, or
+    it was taken back)."""
+    return next((dict(y) for y in _yeses(doc(mind)) if y["id"] == yes_id), None)
+
+
+def take_back(mind, to):
+    """A yes, taken back before it was used."""
+    d = doc(mind)
+    left = [y for y in _yeses(d) if y.get("name") != key(to)]
+    had = len(left) != len(_yeses(d))
+    d["yes"] = left
+    _save(mind, d)
+    return had
+
+
+# ── outside (1.30) ───────────────────────────────────────────────────────────
+OUT_HOURS = "08:00-18:00"
+RADIUS_M = 25.0
+
+
+def _coord(v):
+    """[lat, lon], or None."""
+    try:
+        lat, lon = float(v[0]), float(v[1])
+    except (TypeError, ValueError, IndexError, KeyError):
+        return None
+    return [lat, lon] if abs(lat) <= 90 and abs(lon) <= 180 else None
+
+
+def _phrases(v, most=30, size=120):
+    vals = [v] if isinstance(v, str) else list(v or [])
+    return [" ".join(str(x).split())[:size] for x in vals if str(x or "").strip()][:most]
+
+
+def allow_outside(mind, place, minutes, steps=None, hours=OUT_HOURS, alone=False, crossings=None,
+                  at=None, radius=RADIUS_M, path=None, fine_in=None):
+    """A place it may ask to go to, and the one way there. `minutes` is how
+    long the walk takes, one way. `steps` are the way in plain words.
+    `crossings` names the roads on it; it crosses no other. `alone=False`
+    (until you say otherwise) means a grown-up from home walks with it.
+    `at` and `path` are [lat, lon] points, if its body knows where it is
+    outdoors. `fine_in` is weather its body can take ("rain")."""
+    k = key(place)
+    if not k:
+        raise ValueError("the place needs a name")
+    try:
+        minutes = float(minutes)
+    except (TypeError, ValueError):
+        raise ValueError("how many minutes is the walk, one way?")
+    if not 0 < minutes <= 240:
+        raise ValueError("how many minutes is the walk, one way?")
+    if len(spans(hours)) != 1:
+        raise ValueError('hours is when it may be out, like "08:00-18:00"')
+    if at is not None and _coord(at) is None:
+        raise ValueError("at is [latitude, longitude]")
+    points = [_coord(p) for p in path or []]
+    if None in points:
+        raise ValueError("path is a list of [latitude, longitude]")
+    d = doc(mind)
+    out = d.get("outside") if isinstance(d.get("outside"), dict) else {}
+    routes = out.get("routes") if isinstance(out.get("routes"), dict) else {}
+    routes[k] = {"name": " ".join(str(place).split())[:60], "minutes": round(minutes, 1),
+                 "steps": _phrases(steps), "hours": hours, "alone": alone is True,
+                 "crossings": _phrases(crossings, size=60), "at": _coord(at),
+                 "radius": max(5.0, float(radius)), "path": points[:500],
+                 "fine_in": [w.lower() for w in _phrases(fine_in, size=20)], "t": now_iso()}
+    out["routes"] = routes
+    d["outside"] = out
+    _save(mind, d)
+    return dict(routes[k])
+
+
+def forbid_outside(mind, place=None):
+    """Not there any more; with no place, nowhere. If it is out right now, it
+    is called home."""
+    d = doc(mind)
+    out = d.get("outside") if isinstance(d.get("outside"), dict) else {}
+    routes = out.get("routes") if isinstance(out.get("routes"), dict) else {}
+    had = bool(routes) if place is None else key(place) in routes
+    out["routes"] = {} if place is None else {k: v for k, v in routes.items() if k != key(place)}
+    d["outside"] = out
+    _save(mind, d)
+    return had
+
+
+def routes(mind):
+    """{key: route} for everywhere it may ask to go."""
+    out = doc(mind).get("outside")
+    r = out.get("routes") if isinstance(out, dict) else None
+    return {k: v for k, v in r.items() if isinstance(v, dict) and v.get("name")
+            and v.get("minutes")} if isinstance(r, dict) else {}
+
+
+def keep_private(mind, *words):
+    """Words it never says to anyone outside: your street, your full name, a
+    code. They stay in this file."""
+    d = doc(mind)
+    out = d.get("outside") if isinstance(d.get("outside"), dict) else {}
+    have = out.get("private") if isinstance(out.get("private"), list) else []
+    out["private"] = list(dict.fromkeys(have + _phrases(words, most=50)))[-50:]
+    d["outside"] = out
+    _save(mind, d)
+    return len(out["private"])
+
+
+def private_words(mind):
+    out = doc(mind).get("outside")
+    w = out.get("private") if isinstance(out, dict) else None
+    return [str(x) for x in w if str(x).strip()] if isinstance(w, list) else []
 
 
 # ── other minds ──────────────────────────────────────────────────────────────

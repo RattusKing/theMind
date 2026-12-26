@@ -43,7 +43,7 @@ STORES = ("facts", "self_memory", "beliefs", "tensions", "aches", "desires",
           "experiences", "intentions", "commitments", "lessons", "days", "procedures", "goals",
           "messages", "imaginings", "effects", "dreams", "thoughts", "values", "hindsight",
           "tastes", "projects", "mirrors", "access", "diary", "works", "friends", "letters",
-          "tales", "skills", "exams", "attempts", "guesses")
+          "tales", "skills", "exams", "attempts", "guesses", "outings")
 
 # Passes a stronger model is worth spending on, when the host offers one.
 CORTEX_PURPOSES = ("story", "self", "challenge", "tune", "consolidate", "apprehend",
@@ -324,6 +324,9 @@ class Mind:
             if str(reach_id or "").startswith("hm_"):
                 from . import home
                 return home.told(self, reach_id, text)
+            if str(reach_id or "").startswith("ou_"):
+                from . import outings
+                return outings.asked(self, reach_id, text)
             if str(reach_id or "").startswith("gl_"):
                 from . import goals
                 return goals.encouraged(self, reach_id, text)
@@ -1043,6 +1046,11 @@ class Mind:
                           or r.get("commitment")]
             out = []
             from . import skills
+            from . import outings
+            away = [r for r in offers if outings.leads_out(self, r)]
+            if away:   # out of the house is asked for, never simply done (1.30)
+                outings.surface(self, away)
+                offers = [r for r in offers if r not in away]
             for r in offers:
                 try:
                     if skills.waits(self, r):
@@ -1401,6 +1409,41 @@ class Mind:
         from . import child
         return child.born(path, gift_a, gift_b, name=name, llm=llm, **kw)
 
+    # Going out (1.30): where it may ask to go, and the yes for each trip.
+    def allow_outside(self, place, minutes, steps=None, hours="08:00-18:00", alone=False,
+                      crossings=None, at=None, radius=25.0, path=None, fine_in=None):
+        """Somewhere it may ask to go, and the one way there: how many
+        `minutes` the walk is, one way; the `steps`, in plain words; the
+        `hours` it may be out; the roads (`crossings`) on the way, and it
+        crosses no other. Until you say `alone=True`, a grown-up from home
+        walks with it. `at` and `path` are [lat, lon] points, for a body that
+        knows where it is outdoors; `fine_in` is weather its body can take."""
+        from . import freedom
+        return freedom.allow_outside(self, place, minutes, steps, hours, alone, crossings, at,
+                                     radius, path, fine_in)
+
+    def forbid_outside(self, place=None):
+        """Not there any more, or (with no place) nowhere. If it's out now, it
+        comes home."""
+        from . import freedom
+        return freedom.forbid_outside(self, place)
+
+    def keep_private(self, *words):
+        """Words it never says to anyone outside: your street, your surname."""
+        from . import freedom
+        return freedom.keep_private(self, *words)
+
+    def let_go(self, yes=True, spend=None, by=None):
+        """Your yes (or no) to the trip it is asking for, for this once.
+        `spend` is the most it may pay; without it, it pays for nothing."""
+        from . import outings
+        return outings.let_go(self, yes, spend, by)
+
+    def call_home(self):
+        """Bring it back: the yes for this trip is taken back, at once."""
+        from . import outings
+        return outings.call_home(self)
+
     def improving(self, on=None):
         """May it work on itself (1.29)? With True or False, a person's say;
         with nothing, how it is now. What it learned before stays in its
@@ -1448,6 +1491,85 @@ class Mind:
             return access.may_use(self, name)
         except Exception:
             return False
+
+    # ── going out (1.30) ─────────────────────────────────────────────────────
+    def outing(self, place=None, errand="", items=None, who=None):
+        """The trip it is on, or asking for: {"to", "state", "do", "why",
+        "why_not", "ask", "back_by", ...}, or None. With a `place` (one that
+        was allowed), it asks to go there: for `who`, a grown-up who lives
+        with it, or for itself."""
+        from . import outings
+        try:
+            if place:
+                return outings.plan(self, place, errand, items, who, "person" if who else "self")
+            return outings.status(self)
+        except Exception:
+            return None
+
+    def ready_to_leave(self, with_=None):
+        """The trip, when it has its yes and everything is as it should be:
+        {"do": "leave", "to", "steps", "back_by", ...}, or None. `with_`
+        names who is there to walk with it."""
+        from . import outings
+        try:
+            return outings.ready(self, with_) if not self.readonly else None
+        except Exception:
+            return None
+
+    def on_the_way(self, event="still", **said):
+        """What its body reports outside ("leave", "step", "crossing",
+        "lost"...), answered with what to do: {"do": "go on" | "cross" |
+        "wait" | "come home" | "stay put" | "stay" | "home", "why", ...}. If
+        anything goes wrong in here, the answer is to stay put. It never
+        says a road is clear: only the body can (`clear=True`)."""
+        from . import outings
+        try:
+            return outings.on_the_way(self, event, **said)
+        except Exception:
+            return {"do": "stay put", "why": "something went wrong inside me", "say": None,
+                    "to": None, "step": None, "state": None}
+
+    def where_on_earth(self, lat, lon, accuracy=None):
+        """A fix from its own receiver, while it is out: arriving, or having
+        left the way it was shown, comes back like `on_the_way`. Not kept."""
+        from . import outings
+        try:
+            return outings.fix(self, lat, lon, accuracy)
+        except Exception:
+            return None
+
+    def conditions(self, weather=None, dark=None):
+        """What it's like outside, as you or its body report it."""
+        from . import outings
+        return outings.conditions(self, weather, dark)
+
+    def news_home(self):
+        """What home should hear now: [{"id", "text", "urgent", "for",
+        "contact"}]. Each once; a call for help again until it's over, or
+        `answered`. Sending it is yours."""
+        from . import outings
+        try:
+            return outings.news_home(self)
+        except Exception:
+            return []
+
+    def answered(self):
+        """Someone has its call for help in hand: it stops calling."""
+        from . import outings
+        return outings.answered(self)
+
+    def may_pay(self, amount):
+        """May it pay this, now? Only where it was sent, within what was said."""
+        from . import outings
+        try:
+            return outings.may_pay(self, amount)
+        except Exception:
+            return False
+
+    def paid(self, amount, what=""):
+        """It paid: written down, and home hears. False if it wasn't allowed."""
+        from . import outings
+        return outings.paid(self, amount, what)
 
     def access(self):
         """Everything within its reach, what it opened and why, and what it

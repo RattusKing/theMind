@@ -18,7 +18,8 @@ from .mind import Mind
 
 
 OWN = ("allow", "take-away", "yes", "no", "free-time", "diary", "card", "introduce", "child-gift",
-       "born", "growing", "undo", "improve")
+       "born", "growing", "undo", "improve", "allow-outside", "forbid-outside", "keep-private",
+       "call-home", "outside")
 
 
 def _is_mind(path):
@@ -36,7 +37,7 @@ def _own(args):
             return 0
         if not _is_mind(args.mind):
             raise ValueError("not a mind folder (no manifest.json): %s" % args.mind)
-        mind = Mind(args.mind, readonly=args.cmd in ("diary", "growing"))
+        mind = Mind(args.mind, readonly=args.cmd in ("diary", "growing", "outside"))
         if args.cmd == "allow":
             mind.allow(args.name, args.what, cost=args.cost, ask=args.ask, loud=args.loud)
             need = next((h["always_ask"] for h in mind.access() if h["name"] == args.name), None)
@@ -46,6 +47,11 @@ def _own(args):
             print("taken away" if mind.take_away(args.name) else "it wasn't within reach")
         elif args.cmd in ("yes", "no"):
             got = mind.answer(args.name, args.cmd == "yes")
+            trip = mind.outing()
+            if got is None and trip and args.name.lower() in ("outside", trip["to"].lower(), trip["id"]):
+                trip = mind.let_go(args.cmd == "yes", spend=getattr(args, "spend", None))
+                got = trip and {"name": "going to %s" % trip["to"],
+                                "state": "yes, this once" if args.cmd == "yes" else "no"}
             if got is None:
                 raise ValueError("it isn't asking for that")
             print("%s: %s" % (got["name"], got["state"]))
@@ -77,6 +83,32 @@ def _own(args):
         elif args.cmd == "improve":
             print("it may work on itself" if mind.improving(args.on == "on") else
                   "it won't work on itself, and uses nothing it worked out")
+        elif args.cmd == "allow-outside":
+            at = [float(x) for x in args.at.split(",")] if args.at else None
+            r = mind.allow_outside(args.place, args.minutes, steps=args.step, hours=args.hours,
+                                   alone=args.alone, crossings=args.crossing, at=at,
+                                   fine_in=args.fine_in)
+            print("it may ask to go to %s: %g minutes each way, between %s, %s. It needs a yes every "
+                  "time." % (r["name"], r["minutes"], r["hours"], "alone" if r["alone"] else
+                             "with a grown-up from home"))
+        elif args.cmd == "forbid-outside":
+            print("not there any more" if mind.forbid_outside(args.place) else "it wasn't allowed there")
+        elif args.cmd == "keep-private":
+            print("%d thing(s) it never says to anyone outside" % mind.keep_private(*args.words))
+        elif args.cmd == "call-home":
+            print("it's coming home" if mind.call_home() else "it isn't out")
+        elif args.cmd == "outside":
+            from . import freedom
+            for r in freedom.routes(mind).values():
+                print("%s: %g minutes each way, %s, %s%s" % (
+                    r["name"], r["minutes"], r["hours"], "alone" if r["alone"] else
+                    "with a grown-up from home", ", crossing " + ", ".join(r["crossings"])
+                    if r["crossings"] else ""))
+            t = mind.outing()
+            if t:
+                print("now: %s" % (t["ask"] or "%s, to %s%s" % (t["state"], t["to"], (" (%s)" % (
+                    t["why"] or "; ".join(t.get("why_not") or []))) if t.get("why") or
+                    t.get("why_not") else "")))
         elif args.cmd == "card":
             if args.name:
                 mind.goes_by(args.name)
@@ -146,6 +178,9 @@ def main(argv=None):
         x = sub.add_parser(cmd, help=text)
         x.add_argument("mind")
         x.add_argument("name")
+        if cmd == "yes":
+            x.add_argument("--spend", type=float, default=None,
+                           help="for a trip outside: the most it may pay")
     f = sub.add_parser("free-time", help="give it hours of its own, or see them")
     f.add_argument("mind")
     f.add_argument("hours", nargs="*", help='"14:00-16:00", several, "always", or "none"')
@@ -161,6 +196,27 @@ def main(argv=None):
     im = sub.add_parser("improve", help="may it work on itself?")
     im.add_argument("mind")
     im.add_argument("on", choices=("on", "off"))
+    o = sub.add_parser("allow-outside", help="somewhere outside it may ask to go, and the way there")
+    o.add_argument("mind")
+    o.add_argument("place", help='such as "the store"')
+    o.add_argument("minutes", type=float, help="how long the walk is, one way")
+    o.add_argument("--step", action="append", help="the way, in plain words (one for each step)")
+    o.add_argument("--crossing", action="append", help="a road on the way; it crosses no other")
+    o.add_argument("--hours", default="08:00-18:00", help='when it may be out (default "08:00-18:00")')
+    o.add_argument("--at", default=None, help='where it is, as "latitude,longitude"')
+    o.add_argument("--fine-in", action="append", help='weather its body can take, such as "rain"')
+    o.add_argument("--alone", action="store_true",
+                   help="it may walk there without a person beside it")
+    o = sub.add_parser("forbid-outside", help="not there any more (if it's out, it comes home)")
+    o.add_argument("mind")
+    o.add_argument("place", nargs="?", default=None, help="leave this out for nowhere at all")
+    o = sub.add_parser("keep-private", help="words it never says to anyone outside")
+    o.add_argument("mind")
+    o.add_argument("words", nargs="+", help='such as "Elm Street" or your surname')
+    o = sub.add_parser("call-home", help="bring it back from wherever it is")
+    o.add_argument("mind")
+    o = sub.add_parser("outside", help="where it may go, and the trip it is on")
+    o.add_argument("mind")
     c = sub.add_parser("card", help="its card, to introduce it to another mind")
     c.add_argument("mind")
     c.add_argument("--name", default=None, help="what other minds call it")

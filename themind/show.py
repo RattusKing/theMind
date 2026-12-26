@@ -128,6 +128,11 @@ def report(mind):
     except Exception:
         pass
     try:
+        from . import freedom, outings
+        out["going_out"] = outings.for_its_person(mind, freedom.routes(mind))
+    except Exception:
+        pass
+    try:
         g = mind.growing()
         last = g["exams"][-1] if g["exams"] else None
         out["getting_better"] = [x for x in (
@@ -279,6 +284,7 @@ def render(r):
                        ("getting_better", "GETTING BETTER"),
                        ("worked_out", "WHAT IT WORKED OUT FOR ITSELF"),
                        ("within_reach", "WITHIN ITS REACH"),
+                       ("going_out", "GOING OUT (it needs your yes every time)"),
                        ("made", "WHAT IT MADE"),
                        ("other_minds", "OTHER MINDS IT KNOWS"),
                        ("began", "WHERE IT BEGAN"),

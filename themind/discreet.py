@@ -118,6 +118,9 @@ def fit_to_send(mind, text, given=""):
     try:
         if not plain(mind, text):
             return False
+        from . import freedom, outings
+        if outings.gives_away(text, freedom.private_words(mind)):
+            return False   # their street, their door (1.30)
         return not _says(text, _words_of(given), {_stem(w) for w in _told(mind)})
     except Exception:
         return False   # it can't tell: it stays

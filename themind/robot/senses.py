@@ -16,6 +16,7 @@ The same contracts as the rest of theMind hold here:
   moment carries who was in the room when it happened.
 """
 import json
+import re
 import math
 
 from ..envelope import now as _clock_now
@@ -92,6 +93,10 @@ def _at_place(name):
     return "the " + name
 
 
+COME_BACK = re.compile(r"\b(?:come|go|head|get)\s+(?:back\s+)?home\b|\blet'?s\s+go\s+(?:back|home)\b|"
+                       r"\bturn\s+(?:back|a?round)\b|\bcome\s+back\b", re.I)
+
+
 class Senses:
     """One robot's senses, feeding one mind. Holds only what the senses last
     said: where it is, who is in the room, and what it was last told."""
@@ -114,6 +119,10 @@ class Senses:
         self.wanted = None     # the intention last offered
         self.shown = None      # the mood last published
         self.out_of_100 = False   # this battery counts its percentage to 100
+        self.beyond = set()       # places beyond the home, by name (1.30)
+        self.way = None           # what it was last told to do on a trip
+        self.checked = None       # when it last looked whether it could leave
+        self.lost_way = None      # outside, and never told it could be
 
     def _source(self, topic):
         return "%s:%s" % (self.prefix, topic) if topic else self.prefix
@@ -153,11 +162,100 @@ class Senses:
         name = " ".join(str(name or "").split())[:60]
         if not name or name == self.where:
             return None
+        from .. import outings
+        if name.lower() in self.beyond or outings.is_outside(self.mind, name):
+            return self._out_at(name)
+        if outings.been_out(self.mind):   # a room of the house, after the street: it's home
+            self.outside({"event": "home"}, told=False)
         self.where = name
         moved = "I was carried to %s." if self.lifted else "I arrived at %s."
         return self.mind.experience(moved % _at_place(name), kind="arrived",
                                     where=name, present=self.present or None,
                                     source=self._source(topic))
+
+    # ── outside (1.30) ───────────────────────────────────────────────────────
+    def _out_at(self, name):
+        """Somewhere beyond the home: part of the trip it's on, or somewhere
+        it was never told it could be."""
+        from .. import outings
+        first = self.where != name
+        self.where = name
+        if outings.out(self.mind):
+            self.outside({"event": "place", "name": name}, told=False)
+            return None
+        if first:
+            self.lost_way = self.mind.on_the_way("place", name=name, outside=True,
+                                                 names=self.present)
+        return None
+
+    def out(self):
+        """Is it out right now?"""
+        from .. import outings
+        try:
+            return outings.out(self.mind) is not None
+        except Exception:
+            return False
+
+    def outside(self, text, told=True):
+        """What the body reports on a trip, from /themind/outside: {"event",
+        ...} (see `Mind.on_the_way`), a fix {"lat", "lon", "accuracy"}, or
+        {"weather", "dark"}. Returns what to do, when that is an answer.
+        `told=False` is for what a sense noticed by itself: the robot then
+        hears what to do from `way_now`."""
+        data = _payload(text) if isinstance(text, str) else dict(text)
+        if not data:
+            return None
+        if "weather" in data or "dark" in data:
+            w, d = data.get("weather"), data.get("dark")
+            self.mind.conditions(w if isinstance(w, str) else None, d if isinstance(d, bool) else None)
+        if "lat" in data and "lon" in data:
+            got = self.mind.where_on_earth(data["lat"], data["lon"], data.get("accuracy"))
+        else:
+            event = data.pop("event", None) or data.pop("text", None)
+            if not isinstance(event, str):
+                return None
+            if event.strip().lower() == "leave":
+                data["names"] = list(self.present)
+            got = self.mind.on_the_way(event, **{k: v for k, v in data.items()
+                                                 if isinstance(k, str) and k != "event"})
+        if got and (got.get("do") == "home" or "steps" in got):
+            self.where = None   # set out, or home again: the next place says where
+        if got and told:
+            self.way = got
+        return got
+
+    def way_now(self):
+        """What to do on a trip, when that has changed or a trip could start:
+        for the robot to act on. Asked about once a second."""
+        if self.out():
+            before = self.way
+            got = self.mind.on_the_way("still")
+            self.way = got
+            same = before and got and all(before.get(k) == got.get(k) for k in ("do", "why", "to"))
+            return None if same else got
+        if self.way and self.way.get("do") not in (None, "leave", "stay", "home"):   # it got home
+            self.way = {"do": "home", "why": "I'm home", "to": "home"}
+            return self.way
+        if self.lost_way:   # somewhere outside it never set out for
+            got, self.lost_way = self.lost_way, None
+            return got
+        t = _clock_now()
+        if self.checked is not None and 0 <= (t - self.checked).total_seconds() < 5.0:
+            return None
+        self.checked = t
+        go = self.mind.ready_to_leave(self.present)
+        if go is None:
+            if self.way and self.way.get("do") == "leave":
+                self.way = None
+                return {"do": "stay", "why": "not any more", "to": None}
+            return None
+        if self.way and self.way.get("do") == "leave" and self.way.get("id") == go["id"]:
+            return None
+        self.way = go
+        return go
+
+    def news_home(self):
+        return self.mind.news_home()
 
     def people(self, value, topic="/themind/present"):
         """Who is in the room now, from whatever recognizes them: a list of
@@ -184,6 +282,14 @@ class Senses:
             self.came.pop(n, None)
         before, was_strangers = list(self.present), self.strangers
         self.present, self.strangers = names, strangers
+        if self.out():   # in the street, whoever passes by is nobody's business (1.30)
+            if came or went:
+                self.outside({"event": "with", "names": names}, told=False)
+            from .. import outings
+            return [self.mind.experience("I ran into %s." % n, kind="arrived", present=[n],
+                                         source=self._source(topic)) for n in came
+                    if not outings.may_decide(self.mind, n)
+                    and self.mind.people.entry(self.mind.people.resolve(n)).get("first_t")]
         just_met = [n for n in came if self._met_lately(n)]
         ids = []
         for n in came:
@@ -258,6 +364,10 @@ class Senses:
             if not self.lifted:
                 return None
             self.lifted = False
+        if (kind in LIFT or kind in SET_DOWN) and self.out():
+            near = by or (self.present[0] if len(self.present) == 1 and not self.strangers else None)
+            self.outside({"event": "carried" if kind in LIFT else "put down", "by": near},
+                         told=False)
         felt = self.touch.feed(kind, data.get("part"), by, _clock_now().timestamp(),
                                data.get("force"))
         if felt is None:
@@ -385,6 +495,17 @@ class Senses:
             whom = who or (self.present[0] if len(self.present) == 1 else None)
             self.mind.urgent('%s called for help: "%s"' % (whom or "Someone", said[:120]),
                              who=whom, where=self.where, source=self._source("/themind/heard"))
+        from .. import outings
+        out_now, whose = self.out(), who or (
+            self.present[0] if len(self.present) == 1 and not self.strangers else None)
+        answer = going = None
+        try:   # what a grown-up who lives here says about going out (1.30)
+            if whose and not out_now:
+                answer = outings.heard_answer(self.mind, said, whose)
+            elif whose and outings.may_decide(self.mind, whose) and COME_BACK.search(said):
+                self.outside({"event": "heading home"}, told=False)
+        except Exception:
+            pass
         from ..conduct import is_stop
         if is_stop(said):
             # "Stop": quiet now, and what it offered is withdrawn. Not a
@@ -400,8 +521,15 @@ class Senses:
                     "present": list(self.present), "strangers": self.strangers,
                     "context": self.mind.context(said, who=who, present=self.present,
                                                  strangers=self.strangers)}
+        # a voice in the street, with nobody it knows beside it, is a stranger's
+        strangers = self.strangers or (out_now and whose is None)
+        if whose and not out_now and answer is None:
+            try:
+                going = outings.heard_request(self.mind, said, whose)
+            except Exception:
+                pass
         met = None
-        intro = introduction(said)
+        intro = None if out_now and not outings.may_decide(self.mind, whose) else introduction(said)
         if intro:
             name, theirs = intro
             known = name in self.present or self.mind.people.entry(
@@ -422,13 +550,18 @@ class Senses:
                                           met["name"] not in self.present else [])
         # an unnamed voice with someone unrecognized in the room could be theirs, even when
         # it introduces someone else ("this is my friend Max"): never taken for the household
-        unrecognized = who is None and bool(self.strangers)
+        unrecognized = who is None and bool(strangers)
         self.heard = (who, said, present, unrecognized)   # the one just met heard it too
         out = {"who": who, "heard": said, "present": present,
-               "strangers": bool(self.strangers and not met),
+               "strangers": bool(strangers and not met),
                "context": self.mind.context(said, who=who, present=present,
-                                            strangers=self.strangers and not met),
-               "style": self.mind.style(who, present, self.strangers and not met)}
+                                            strangers=strangers and not met),
+               "style": self.mind.style(who, present, strangers and not met)}
+        if out_now:   # the last look before its voice (`Talk`) needs these
+            from ..freedom import private_words
+            out["outside"] = {"private": private_words(self.mind)}
+        elif going:
+            out["going"] = going
         if met:
             out["introduced"] = met
         return out
@@ -471,8 +604,8 @@ class Senses:
         the same way (1.25). Alone with someone: checking in, then something
         about the house ({"kind": "home"}), a question, a goal of theirs
         ({"kind": "goal"}), then what it meant to bring up."""
-        if not self.present:
-            return None
+        if not self.present or self.out():
+            return None   # in the street it brings nothing up (1.30)
         due = self.mind.reminder(self.present, self.strangers)
         if due and due["id"] != self.offered:
             self.offered = due["id"]
@@ -481,6 +614,11 @@ class Senses:
         if msg and msg["id"] != self.offered:
             self.offered = msg["id"]
             return dict(msg, style=self.mind.style(msg.get("who"), self.present, self.strangers))
+        from .. import outings
+        may = outings.offer(self.mind, self.present, self.strangers)   # "may I go?" (1.30)
+        if may and may["id"] != self.offered:
+            self.offered = may["id"]
+            return dict(may, style=self.mind.style(may.get("who"), self.present, self.strangers))
         if len(self.present) != 1 or self.strangers:
             return None
         care = self.mind.care(self.present, self.strangers)
@@ -563,7 +701,10 @@ class Senses:
         like to do, if anything."""
         spot = self.mind.place()
         w = self.mind.intend()
+        trip = self.mind.outing()
         return {"where": (spot or {}).get("name") or self.where, "present": list(self.present),
+                "outing": {k: trip.get(k) for k in ("to", "state", "do", "why", "back_by")}
+                if trip else None,
                 "strangers": self.strangers,
                 "body": [{"signal": n.replace("body ", "", 1), "level": lv, "note": note}
                          for n, lv, note in self.mind.sense_body({})],

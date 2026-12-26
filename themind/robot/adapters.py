@@ -73,12 +73,15 @@ class Zones:
                 spec = json.load(f)
         self.zones = []
         self.private = []   # rooms marked "private": true, where nothing is kept
+        self.outside = []   # zones marked "outside": true, beyond the home (1.30)
         for z in (spec or {}).get("zones") or []:
             name = " ".join(str(z.get("name") or "").split())[:60]
             if not name:
                 continue
             if z.get("private") is True:
                 self.private.append(name)
+            if z.get("outside") is True:
+                self.outside.append(name)
             if isinstance(z.get("polygon"), list) and len(z["polygon"]) >= 3:
                 pts = [(_finite(p[0]), _finite(p[1])) for p in z["polygon"]
                        if isinstance(p, (list, tuple)) and len(p) >= 2]

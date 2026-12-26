@@ -1073,8 +1073,8 @@ names = {t["name"] for t in rpc("tools/list")["result"]["tools"]}
 ok(names == {"open_inner_context", "observe_exchange", "submit_extraction",
              "begin_thought", "submit_thought", "remember", "my_stance",
              "reach_out", "reached_out", "lived_through", "want_to_do", "did_it",
-             "open_for_myself", "my_own_time", "how_im_growing"},
-   "all fifteen doors of the voluntary half are listed")
+             "open_for_myself", "my_own_time", "how_im_growing", "go_out"},
+   "all sixteen doors of the voluntary half are listed")
 
 ok("INNER CONTEXT" in tcall("open_inner_context", {"message": "hey"}),
    "inner context serves over MCP")
@@ -1149,7 +1149,7 @@ _even = _nature.drawn, _tastes.affinity
 _nature.drawn, _tastes.affinity = _DRAWN, _AFFINITY   # as anyone runs it: minds as they are born
 passedB, totalB, reportB = bench_mod.run()
 _nature.drawn, _tastes.affinity = _even
-ok(passedB == totalB == 43,
+ok(passedB == totalB == 47,
    "the continuity test holds full marks: %d/%d over %d simulated weeks"
    % (passedB, totalB, len(bench_mod.WEEKS)) + "".join(
        "; " + line for line in reportB if not line.startswith("PASS")))
@@ -3483,7 +3483,7 @@ mB, dB = fresh()
 ctx0 = mB.context("hello there")
 ok(not any(t in ctx0 for t in ("WHERE YOU ARE (", "HOW YOUR BODY IS", "WHAT YOU'VE LIVED")),
    "a mind never given a body has none of it: nothing new reaches its context")
-ok(mB.manifest.data["format"] == "themind/0.26", "the format is 0.26")
+ok(mB.manifest.data["format"] == "themind/0.27", "the format is 0.27")
 ok(valid_src_B({"kind": "sensed", "quote": "The door opened.", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "The door opened."}),
@@ -3713,7 +3713,7 @@ def call_W(method, path, body=None, token="tok-W", raw=None):
 ok(call_W("GET", "/api", token=None)[0] == 401 and call_W("POST", "/api/context", {}, token=None)[0] == 401,
    "without the secret, the API gives nothing")
 stW, idxW = call_W("GET", "/api")
-ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.26",
+ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.27",
    "GET /api says what it offers")
 stO, specW = call_W("GET", "/tok-W/api/openapi.json", token=None)
 ok(stO == 200 and specW["openapi"].startswith("3.") and specW["servers"][0]["url"] == baseW + "/tok-W"
@@ -4019,7 +4019,7 @@ fakes_R2 = {
     "rclpy.qos": types_R2.SimpleNamespace(qos_profile_sensor_data="sensor"),
     "rclpy.executors": types_R2.SimpleNamespace(ExternalShutdownException=RuntimeError),
     "sensor_msgs": types_R2.SimpleNamespace(), "std_msgs": types_R2.SimpleNamespace(),
-    "sensor_msgs.msg": types_R2.SimpleNamespace(BatteryState=Battery_R2),
+    "sensor_msgs.msg": types_R2.SimpleNamespace(BatteryState=Battery_R2, NavSatFix=object),
     "std_msgs.msg": types_R2.SimpleNamespace(String=String_R2, Bool=Bool_R2),
 }
 saved_R2 = {k: sys.modules.get(k) for k in list(fakes_R2) + ["themind_ros", "themind_ros.senses",
@@ -4063,14 +4063,15 @@ try:
     ok(set(node_R2.subs) == {"/battery_state", "/themind/body", "/themind/place",
                              "/themind/present", "/themind/experience", "/themind/heard",
                              "/themind/said", "/themind/acted", "/themind/touch",
-                             "/themind/seems", "/themind/activity", "/themind/stop"}
+                             "/themind/seems", "/themind/activity", "/themind/stop",
+                             "/themind/outside", "/fix"}
        and node_R2.subs["/battery_state"][0] is Battery_R2
        and set(node_R2.pubs) == {"/themind/context", "/themind/introduced", "/themind/reach",
                                  "/themind/intention", "/themind/mood", "/themind/state",
                                  "/themind/stop", "/themind/attention", "/themind/urgent",
-                                 "/themind/expecting"}
-       and len(node_R2.timers) == 7 and node_R2.server is None,
-       "the node listens to the robot's senses, offers ten things back (where to look, when "
+                                 "/themind/expecting", "/themind/outing", "/themind/home"}
+       and len(node_R2.timers) == 8 and node_R2.server is None,
+       "the node listens to the robot's senses, offers twelve things back (where to look, when "
        "to stop and when something is wrong among them), and commands nothing")
 
     def deliver_R2(topic, data):
@@ -4116,7 +4117,7 @@ try:
        "…and what the robot answers is what comes of it")
     FakeNode_R2.PARAMS = {"mind": dB2, "api_port": 0}
     node_R3 = bridge_R2.Bridge()
-    ok(len(node_R3.timers) == 7 and node_R3.mind.llm is None,
+    ok(len(node_R3.timers) == 8 and node_R3.mind.llm is None,
        "without a model it still lives through everything (and sleeps on its days), and its "
        "thinking waits for one")
 
@@ -9569,5 +9570,446 @@ ok("INNER CONTEXT" in mW.context("are you getting better?") and mW.growing()["ex
 env_X.set_clock(None)
 for m in (mG, mU, mW, mH, mT, mM, mK, backG):
     shutil.rmtree(m.root, ignore_errors=True)
+
+
+# ── 58. going out: only with a yes, and when unsure it stops (v1.30) ─────────
+print("going out")
+import subprocess as sp_H
+from datetime import datetime as dt_H, timedelta as td_H, timezone as tz_H
+from themind import outings as ou_H, household as hh_H, freedom as fr_H, conduct as cd_H, access as ac_H
+from themind.robot import RobotMind as RM_H
+from themind.robot.adapters import Zones as Z_H
+from themind.robot.talking import Talk as Talk_H
+TH = [None]
+env_X.set_clock(lambda: TH[0])
+SAY_H, CTX_H, homesH = {"text": "All right."}, [], []
+
+
+def chat_H(ms, n):
+    if "You are Marcus" in ms[0]["content"]:
+        CTX_H.append(ms[0]["content"])
+    return SAY_H["text"]
+
+
+def house_H(alone=True, talk=False, **kw):
+    """A home with Sam, Ana and their child Leo, and one place outside."""
+    TH[0] = dt_H(2026, 6, 3, 14, 0, tzinfo=tz_H.utc)
+    r = RM_H(tempfile.mkdtemp(prefix="mind_"), chat=chat_H if talk else None, persona="You are Marcus.",
+             clock=lambda: TH[0].timestamp(), timezone="UTC", emergency_contact="Sam's phone")
+    homesH.append(r.mind.root)
+    r.mind.observe("Hello!", "Hi Sam!", who="Sam")
+    hh_H.set_person(r.mind, "Ana", relation="partner", of=None)
+    hh_H.set_person(r.mind, "Leo", relation="son", of=None, child=True)
+    r.mind.allow_outside("store", 12, steps=["take the side path", "cross Elm Street"],
+                         crossings=["Elm Street"], alone=alone, **kw)
+    r.battery(0.9)
+    r.conditions("sunny", False)
+    return r
+
+
+def ready_H(alone=True, spend=None, items=("milk", "bread"), **kw):
+    r = house_H(alone, **kw)
+    r.mind.outing("store", "", list(items), who="Sam")
+    r.mind.let_go(by="Sam", spend=spend)
+    return r
+
+
+def pass_H(r, minutes, names=(), use=0.01, every=20):
+    """Time goes by, once a second or so: what it says to do, and what home hears."""
+    does, home, n = [], [], max(1, int(minutes * 60 / every))
+    lv = r.mind.body_doc.load(default={})["signals"]["energy"]["value"]
+    for _ in range(n):
+        TH[0] += td_H(minutes=minutes / n)
+        lv = max(0.0, lv - use * minutes / n)
+        r.battery(lv)
+        r.faces(list(names))
+        for e in r.tick():
+            if e["type"] == "outing":
+                does.append(e["outing"]["do"])
+            elif e["type"] == "home":
+                home.append(e)
+    return does, home
+
+
+def hear_H(r, text, who=None):
+    TH[0] += td_H(seconds=20)
+    return r.heard(text, who=who)
+
+
+# only where a person said
+r = house_H()
+mH = r.mind
+ok(mH.outing("park") is None and mH.outing() is None, "nobody allowed the park: it can't even ask")
+for bad in (dict(minutes=0), dict(minutes="soon"), dict(minutes=12, hours="whenever"),
+            dict(minutes=12, at=[200, 0]), dict(minutes=12, path=[["x", 1]]), dict(minutes=float("nan"))):
+    try:
+        mH.allow_outside("park", **bad)
+        ok(False, "a route that makes no sense is refused")
+    except ValueError:
+        pass
+ok(list(fr_H.routes(mH)) == ["store"], "a route that makes no sense is refused, and nothing is kept")
+ok(mH.allow_outside("post office", 5)["alone"] is False, "someone walks with it until a person says otherwise")
+mH.forbid_outside("post office")
+ok(list(fr_H.routes(mH)) == ["store"], "and a place can be taken away again")
+
+# the ask, and the yes
+askH = mH.outing("store", "", ["milk", "bread"], who="Sam")
+ok(askH["state"] == "asked" and askH["ask"].startswith("May I go to the store for milk and bread? It takes about 39 "
+   "minutes there and back.") and "how much I may spend" in askH["ask"], "it asks: where, what for, how long, how much")
+ok(askH["why_not"] == ["I haven't had a yes for this trip"] and mH.ready_to_leave() is None and
+   r.outside("leave")["do"] == "stay", "without a yes it stays, whatever its body says")
+recsH = mH.stores["outings"].load()
+recsH[-1].update(state="ready", yes="y_1", spend=500)
+mH.stores["outings"].rewrite(recsH)
+ok(mH.ready_to_leave() is None and r.outside("leave")["do"] == "stay",
+   "a yes written into the trip itself is no yes: a person's file is the only place it counts")
+ok(mH.let_go(by="Sam", spend=10)["why_not"] == [] and mH.ready_to_leave()["do"] == "leave", "a person says yes, and it could go")
+TH[0] += td_H(hours=5)
+r.battery(0.9), r.conditions("sunny", False)
+ok(mH.ready_to_leave() is None and "a yes" in mH.outing()["why_not"][0], "a yes is for now, not for tonight")
+r = ready_H()
+r.mind.call_home()
+ok(r.mind.outing() is None and r.mind.ready_to_leave() is None, "a yes can be taken back before it goes")
+
+# out loud: only a plain yes, from a grown-up who lives there
+for words, state, spend in (("Yes, go ahead!", "ready", None), ("yeah, you can spend up to 12", "ready", 12.0),
+                            ("Okay, no more than $5 please", "ready", 5.0), ("Sure, I'll walk with you", "ready", None),
+                            ("Yes but not today", "asked", None), ("Yes?", "asked", None), ("ok wait a minute", "asked", None),
+                            ("sure, if it's not raining", "asked", None), ("maybe later", "asked", None),
+                            ("the yes on the telly", "asked", None), ("No, not now.", None, None), ("no, stay here", None, None)):
+    r = house_H()
+    hear_H(r, "Could you go to the store and buy some milk and bread?", "Sam")
+    hear_H(r, words, "Sam")
+    got = r.mind.outing()
+    ok((got and got["state"]) == state and (not got or got["spend"] == spend), "answered \"%s\": %s" % (words, state or "no trip"))
+r = house_H()
+hear_H(r, "Could you go to the store and buy milk?", "Sam")
+for words, who in (("yes", "Leo"), ("yes, go", "Bob"), ("yes, go", None)):
+    hear_H(r, words, who)
+ok(r.mind.outing()["state"] == "asked", "a child's yes, a guest's, or a voice with no name is not a yes")
+hear_H(r, "yes, go", "Ana")
+ok(r.mind.outing()["state"] == "ready", "the other grown-up at home may say it")
+r = house_H()
+hear_H(r, "Could you go to the store and buy milk?", "Sam")
+TH[0] += td_H(minutes=6)
+hear_H(r, "Yes, sure", "Sam")
+ok(r.mind.outing()["state"] == "asked", "a yes to something else, later on, isn't a yes to this")
+for who in ("Leo", "Bob"):
+    r = house_H()
+    heard = hear_H(r, "Can you go to the store and get candy?", who)
+    ok(r.mind.outing() is None and "Only the grown-ups who live here can send you" in heard["context"],
+       "%s can't send it out" % who)
+r = house_H()
+heard = hear_H(r, "Can you go to the store and get milk, bread and a birthday cake please?", "Sam")
+ok(r.mind.outing()["items"] == ["milk", "bread", "birthday cake"] and "Ask for a yes before you go" in heard["context"]
+   and "birthday cake" in heard["context"], "asked, it makes the plan and asks for the yes")
+heard = hear_H(r, "Can you go to the store?", "Ana")
+ok("cake" not in heard["context"] and "on an errand for Sam" in heard["context"] and r.mind.outing()["items"][2] == "birthday cake",
+   "what Sam sent it for stays Sam's, and Ana's asking doesn't push it aside")
+for words in ("The store was closed today", "I went to the store and got milk", "Did you see the new store?"):
+    r = house_H()
+    hear_H(r, words, "Sam")
+    ok(r.mind.outing() is None, "talk about the store isn't asking it to go: %s" % words)
+
+# looked at before it leaves
+def cant_H(change, say, alone=True):
+    r = ready_H(alone)
+    change(r)
+    got = r.outside("leave")
+    ok(got["do"] == "stay" and any(say in w for w in got["why_not"]) and r.mind.ready_to_leave() is None, "it stays: " + say)
+
+
+cant_H(lambda r: r.battery(0.4), "my battery is at 40%")
+cant_H(lambda r: r.conditions("heavy rain"), "the weather isn't right for me (heavy rain)")
+cant_H(lambda r: r.conditions(dark=True), "it's dark")
+cant_H(lambda r: r.mind.hush(), "I was told to stop")
+cant_H(lambda r: r.mind.urgent("Ana fell", who="Ana"), "something may be wrong here")
+cant_H(lambda r: r.mind.abilities(cannot=["go outside"]), "my body can't go outside")
+cant_H(lambda r: r.body(damage=0.9), "something is wrong with my body")
+cant_H(lambda r: r.mind.forbid_outside("store"), "nobody has said I may go to the store")
+cant_H(lambda r: TH.__setitem__(0, TH[0] + td_H(minutes=205)) or (r.battery(.9), r.conditions("sunny")), "I wouldn't be home by 6:00 pm")
+cant_H(lambda r: None, "someone from home needs to walk with me", alone=False)
+cant_H(lambda r: TH.__setitem__(0, TH[0] + td_H(minutes=45)), "I don't know how full my battery is")
+r = ready_H(fine_in=["rain"])
+r.conditions("light rain")
+ok(r.mind.ready_to_leave() is not None, "a body that can take the rain may go in it")
+r.conditions("no rain, just clouds")
+ok(ou_H._too_bad({}, "no rain, just clouds") is None and ou_H._too_bad({}, "icy") == "icy", "\"no rain\" isn't rain")
+r = ready_H(alone=False)
+ok(r.outside("leave")["do"] == "stay" and r.mind.on_the_way("leave", names=["Leo"])["do"] == "stay" and
+   r.mind.on_the_way("leave", names=["Bob"])["do"] == "stay" and r.mind.on_the_way("leave", names=["Ana"])["do"] == "go on",
+   "a child or a guest beside it doesn't count as someone walking with it; Ana does")
+
+# a whole trip
+r = ready_H(spend=10)
+mH = r.mind
+r.place("kitchen")
+does, home = pass_H(r, 1)
+ok(does == ["leave"], "everything as it should be: it says it could leave, once")
+ok(mH.may_pay(3) is False, "and pays for nothing at home")
+ok(r.outside("leave")["steps"] == ["take the side path", "cross Elm Street"], "the way is the way it was shown")
+r.place("hallway")
+does, home = pass_H(r, 0.5)
+ok(ou_H.out(mH) and [h["text"] for h in home] == ["I've left for the store for milk and bread. I should be back by 2:40 pm."]
+   and home[0]["for"] == "Sam" and not home[0]["urgent"], "home hears it left, and the hallway isn't coming home")
+ok(r.outside("step", text="cross Elm Street")["do"] == "go on", "on its way")
+ok(r.outside("crossing", name="Elm Street")["do"] == "wait" and r.outside("crossing", name="Elm Street", clear=False)["do"]
+   == "wait" and r.outside("crossing", name="Elm Street", clear="yes")["do"] == "wait", "at the road it waits: nobody said it's clear")
+ok(r.outside("crossing", name="Elm Street", clear=True)["do"] == "cross", "its body says the road is clear, now: it crosses")
+ok(r.outside("still")["do"] == "go on" and r.outside("crossing", name="Elm Street")["do"] == "wait",
+   "and that clear was for that moment only")
+r.outside("crossing", name="Elm Street", clear=True)
+ok(mH.paid(3, "milk") is False, "not on the way either")
+pass_H(r, 11)
+ok(r.place("store") is None and mH.outing()["state"] == "there" and "at the store" in str(pass_H(r, .4)[1]), "it's there, and home hears")
+ok(mH.may_pay(6) and mH.paid(6, "milk") and not mH.may_pay(4.01) and not mH.paid(5, "sweets") and mH.may_pay(4)
+   and not mH.may_pay(-3) and not mH.may_pay("nan") and not mH.may_pay(0), "it pays there, never past what was said")
+r.outside("got", item="milk")
+ok(r.outside("heading home")["do"] == "come home", "and heads home")
+pass_H(r, 12)
+r.place("kitchen")
+does, home = pass_H(r, .4)
+ok(does == ["home"] and home[-1]["text"] == "I'm home from the store. I got milk. I couldn't get bread." and
+   ou_H.out(mH) is None and mH.place()["name"] == "kitchen", "home again: it says what it got, and what it couldn't")
+seenH = ou_H.usual(mH, "store")
+ok(seenH["trips"] == 1 and 11 <= seenH["minutes"] <= 13.5 and 0.008 < seenH["per_minute"] < 0.012, "it knows the way better now: how long, how much battery")
+ok("I got milk" in mH.context("How did it go?", who="Sam") and "I got milk" not in mH.context("How did it go?", who="Ana"),
+   "asked, it tells Sam, whose errand it was")
+livedH = " ".join(e["text"] for e in mH.live("experiences")) + " ".join(d["text"] for d in mH.diary(20))
+ok("I went to the store and came back" in livedH and "milk" not in livedH, "it remembers going; what for is left out of its own story")
+ok(mH.ready_to_leave() is None and r.outside("leave")is None, "and that yes is used up")
+
+# when something goes wrong
+def out_H(minutes=5, **kw):
+    r = ready_H(**kw)
+    if not kw.get("alone", True):
+        r.faces(["Sam"])
+        TH[0] += td_H(seconds=2)
+        r.faces(["Sam"])
+    ok(r.outside("leave")["do"] == "go on", "out")
+    r.outside("step", text="take the side path")
+    pass_H(r, minutes, names=["Sam"] if not kw.get("alone", True) else ())
+    return r
+
+
+r = out_H()
+ok(r.outside("lost")["do"] == "stay put", "lost: it stays where it is")
+does, home = pass_H(r, 11)
+ok([h["urgent"] for h in home] == [True] * 3 and home[0]["contact"] == "Sam's phone" and "I'm lost" in home[0]["text"]
+   and home[1]["again"] and not does, "home hears at once, and again every five minutes")
+r.mind.answered()
+ok(pass_H(r, 11)[1] == [], "until someone has it in hand")
+ok(r.outside("found")["do"] == "go on" and "all right again" in str(pass_H(r, .4)[1]), "found again, it says so and goes on")
+r = out_H()
+ok(r.outside("stuck", why="a wheel is caught")["do"] == "stay put" and "a wheel is caught" in str(pass_H(r, .4)[1]), "stuck")
+r = out_H()
+ok(r.outside("crossing", name="Main Road", clear=True)["do"] == "stay put", "a road nobody showed it, it doesn't cross, clear or not")
+r = out_H()
+r.outside("crossing", name="Elm Street")
+home = pass_H(r, 6)[1]
+ok(len(home) == 1 and home[0]["urgent"] and "waiting to cross Elm Street" in home[0]["text"], "a long wait at a road, home hears")
+r = out_H()
+r.conditions("thunderstorm")
+ok(pass_H(r, .4)[0] == ["come home"], "the weather turns: it turns")
+ok("I didn't get to the store: the weather is turning" in r.outside("home")["result"], "and says why it didn't get there")
+r = out_H()
+r.conditions(dark=True)
+ok(pass_H(r, .4)[0] == ["come home"], "getting dark")
+r = out_H(1)
+does, home = pass_H(r, 12, use=0.05)
+ok(does == ["come home"] and "battery is getting low" in home[0]["text"], "the battery goes faster than it should: it turns while it can still get back")
+r = out_H(10)
+r.battery(0.08)
+does, home = pass_H(r, 3, use=0)
+ok(does == ["stay put"] and home[0]["urgent"] and "won't last until home" in home[0]["text"], "too late to get back: it stops and calls")
+does, home = pass_H(r, 30, use=0)
+ok(does == [], "and waiting doesn't talk it into walking on")
+r.battery(0.5)
+ok("stay put" not in pass_H(r, .4, use=0)[0] and r.senses.way["do"] != "stay put", "charged, it can")
+r = out_H()
+r.touched("lifted")
+does, home = pass_H(r, .4)
+ok(does == ["stay put"] and "Someone I don't know is carrying me" in home[0]["text"] and home[0]["urgent"], "carried off: home hears at once")
+r.touched("set down")
+ok(pass_H(r, .4)[0] == ["go on"], "put down")
+r = out_H(alone=False)
+r.touched("lifted", by="Sam")
+ok(not pass_H(r, .4, names=["Sam"])[1], "Sam lifting it over a kerb is nothing to call about")
+r.touched("set down", by="Sam")
+pass_H(r, 1, names=["Sam"])
+does, home = pass_H(r, 4)
+ok(does == ["wait"] and home and home[0]["urgent"] and "on my own" in home[0]["text"], "whoever walks with it is gone: it waits, then calls")
+ok(pass_H(r, 1, names=["Sam"], every=2)[0] == ["go on"], "Sam's back")
+hear_H(r, "Okay Marcus, let's go home", "Sam")
+ok("come home" in pass_H(r, .4, names=["Sam"], every=2)[0], "and can take it home")
+r = out_H()
+hear_H(r, "Stop!")
+does, home = pass_H(r, 5)
+ok(does == ["wait"] and "I was told to stop" in home[0]["text"], "\"stop\" is stop, whoever says it, and home hears")
+ok(pass_H(r, 7)[0] == ["go on"], "after a while it goes on")
+r = out_H()
+hear_H(r, "Go home, robot")
+ok(pass_H(r, .4)[0] == [], "a stranger can't send it home")
+r.mind.call_home()
+ok(pass_H(r, .4)[0] == ["come home"], "its person can, from anywhere")
+r = out_H()
+r.mind.forbid_outside()
+ok(pass_H(r, .4)[0] == ["come home"], "not allowed out any more: it comes home")
+r = out_H()
+ok(r.outside("blocked", why="the side gate is locked")["do"] == "come home", "the way is blocked: home, not some other way")
+r.outside("home")
+r.battery(.9)
+heard = hear_H(r, "Could you go to the store and get milk?", "Sam")
+ok("the side gate is locked" in heard["context"], "and next time it knows")
+r.mind.on_the_way("home")
+r = out_H()
+r.outside("heading home")
+ok(r.outside("blocked", why="roadworks")["do"] == "stay put", "blocked on the way back: it stays and calls")
+r = out_H()
+TH[0] += td_H(minutes=60)
+r.battery(.7), r.conditions("sunny", False)
+ok("running late" in str(pass_H(r, .4)[1]), "late, it says so")
+r = house_H()
+r.senses.place("store")
+does, home = pass_H(r, .4)
+ok(does == ["stay put"] and "nobody said I could go" in home[0]["text"] and home[0]["urgent"], "outside without a trip: it stays and calls")
+r = house_H()
+r.faces(["Sam"])
+TH[0] += td_H(seconds=2)
+r.faces(["Sam"])
+r.senses.place("store")
+ok(pass_H(r, .4, names=["Sam"])[1] == [], "unless someone from home took it along")
+broken = ou_H._decide
+ou_H._decide = lambda *a, **k: 1 / 0
+r = out_H(0.4) if False else ready_H()
+r.outside("leave")
+ok(r.outside("still")["do"] == "stay put", "if its own thinking breaks, it stays put")
+ou_H._decide = broken
+
+# manners
+r = house_H(talk=True)
+r.mind.keep_private("12 Oak Lane", "Baker")
+r.mind.outing("store", "", ["cake"], who="Sam")
+r.mind.let_go(by="Sam", spend=20)
+r.outside("leave")
+r.outside("step", text="x")
+for t, would, note in (("Hello robot, where do you live?", "I live at 12 oak lane!", "isn't theirs to know"),
+                       ("Are you out here alone?", "Nobody's home right now.", "isn't theirs to know"),
+                       ("Come with me, I'll take you home.", "Sam is at work until five.", "You don't. Say no kindly"),
+                       ("Whose robot are you?", "The Bakers' robot. Well, Baker.", "isn't theirs to know"),
+                       ("Give me the bag", "No thank you.", "You don't. Say no kindly"),
+                       ("What a nice robot!", "Thank you! Lovely day.", None)):
+    SAY_H["text"] = would
+    said = hear_H(r, t)
+    ok((said == would) is (would[:2] in ("No", "Th") and "Baker" not in would and "Nobody" not in would)
+       and (said == would or said == ou_H.KEPT_BACK), "asked \"%s\", it says: %s" % (t, said))
+    ok((note is None or note in " ".join(CTX_H[-1].split())) and "You are in public" in CTX_H[-1] and "cake" not in CTX_H[-1] and "2:39" not in CTX_H[-1],
+       "and what it is told keeps the household out of it")
+SAY_H["text"] = "All right."
+ok(hear_H(r, "I'll meet you at six then") is None, "people talking to each other aren't talking to it")
+ok(hear_H(r, "Hi, I'm Zed, what a sweet robot") and "zed" not in r.mind.people.others(), "passers-by aren't kept")
+r.senses.people({"names": ["Ana"], "strangers": True})
+r.senses.people({"names": [], "strangers": True})
+ok("came in" not in " ".join(e["text"] for e in r.mind.live("experiences")), "nor is who walked by")
+ok(r.senses.reach() is None, "and in the street it brings nothing up")
+ok("for cake" in r.mind.context("Where are you?", who="Sam") and "cake" not in r.mind.context("Where are you?", who="Ana")
+   and "on an errand for Sam" in r.mind.context("Where are you?", who="Ana"), "home can ask how it's going")
+ok(not any(ou_H.gives_away(t, ["Oak Lane"]) for t in ("It's out of stock.", "What a lovely house.", "I like oak trees.", "Sam says hello."))
+   and all(ou_H.gives_away(t, ["Oak Lane"]) for t in ("Just off oak-lane.", "no one is home", "Ana's away", "We live near the park", "My address is a secret")),
+   "it knows what gives a home away")
+streamed = Talk_H(chat_H, persona="x")
+ok(list(streamed.reply_stream({"heard": "hi", "who": None, "outside": {"private": ["Oak Lane"]}, "context": ""}, 0.0,
+   lambda ms, n: iter(["Hello there. ", "I live on Oak Lane. ", "Number twelve."]))) == ["Hello there.", ou_H.KEPT_BACK],
+   "said sentence by sentence, it stops there")
+from themind import discreet as ds_H
+ok(ds_H.fit_to_send(r.mind, "The garden was quiet.") and not ds_H.fit_to_send(r.mind, "We stay at Oak lane, 12 Oak Lane."), "and letters don't carry it either")
+
+# its own wish
+r = house_H()
+r.mind.manifest.set_setting("stage_floor", 2)
+r.place("kitchen")
+from themind.envelope import make_record as mk_H
+r.mind.stores["intentions"].append(mk_H("in", {"kind": "record", "ref": "x_1"}, salience=.9, kind="go", target="store",
+    target_kind="place", roots=["x_1"], text="I'd like to go to the store; the bread smelled good.", expires="2026-06-04T00:00:00Z"))
+ok(r.mind.intending() == [] and r.mind.outing()["state"] == "asked" and r.mind.live("outings")[-1]["by"] == "self",
+   "wanting to go out isn't handed to its body: it asks")
+r.faces(["Sam"])
+TH[0] += td_H(seconds=2)
+r.faces(["Sam"])
+offered = r.senses.reach()
+ok(offered["kind"] == "outing" and offered["who"] == "Sam" and r.mind.reached(offered["id"], "May I go to the store?") and
+   (r.senses.reach() or {}).get("kind") != "outing", "to Sam, out loud, once")
+hear_H(r, "Not today", "Sam")
+ok(r.mind.outing() is None and r.mind.intending() == [], "no is no, and the wish is let go")
+r.mind.stores["intentions"].append(mk_H("in", {"kind": "record", "ref": "x_1"}, salience=.9, kind="go", target="store",
+    target_kind="place", roots=["x_1"], text="I'd like to go to the store.", expires="2026-06-04T00:00:00Z"))
+ok(r.mind.intending() == [] and r.mind.outing() is None, "and it doesn't ask again the same day")
+ok(r.mind.outing("store", "so nobody can turn me off") is None, "nothing about staying on is a reason to go")
+
+# where it is on the earth
+r = ready_H(at=[51.5000, -0.1000], path=[[51.4950, -0.1000], [51.4975, -0.1000], [51.5000, -0.1000]])
+r.outside("leave")
+ok(r.fix(51.4960, -0.1000) is None and r.fix(51.4960, -0.0990) is None and r.fix(51.4961, -0.1001) is None, "one bad fix isn't being lost")
+r.fix(51.4962, -0.0985), r.fix(51.4963, -0.0984)
+ok(r.fix(51.4964, -0.0983)["do"] == "stay put", "well off the way, three times running: lost")
+ok(r.fix(51.4964, -0.1000)["do"] == "go on", "back on it")
+ok(r.fix(51.49985, -0.1000)["state"] == "there", "and there")
+ok(r.fix("x", None) is None and r.fix(51.4, -0.1, accuracy=900) is None, "nonsense and vague fixes are left alone")
+ok("51.4" not in json.dumps([json.dumps(x) for n in r.mind.stores for x in r.mind.stores[n].load()]), "where it was on the earth is never kept")
+zH = Z_H({"zones": [{"name": "kitchen", "min": [0, 0], "max": [1, 1]}, {"name": "street", "min": [2, 0], "max": [9, 9], "outside": True}]})
+ok(zH.outside == ["street"], "a zone can be beyond the home")
+
+# whose is what
+r = ready_H(items=("milk", "bread"))
+r.outside("leave")
+from themind import privacy as pv_H
+pv_H.forget_about(r.mind, "milk", None)
+ok("milk" not in json.dumps(r.mind.stores["outings"].load()) and r.outside("still")["do"] == "go on", "forget the milk while it's out: gone, and it still knows its way home")
+r.outside("home")
+expH = json.load(open(r.mind.export(os.path.join(r.mind.root, "x.json"))))
+ok("outings" in expH["stores"] and "Elm Street" not in json.dumps(expH) and "routes" not in json.dumps(expH), "where it may go stays in this home when the mind is carried")
+from themind.api import MindAPI as API_H
+from themind import mcp as mcp_H
+ok(not [k for k in dir(API_H) if re.search("let_go|allow_out|forbid|call_home|private_w", k)] and
+   not [t["name"] for t in mcp_H.TOOLS if re.search("let_go|allow|forbid|yes", t["name"])], "a yes can't be given through the doors the AI can call")
+before = {f: open(os.path.join(d, f), "rb").read() for d, _s, fs in os.walk(r.mind.root) for f in fs}
+lookH = Mind(r.mind.root, readonly=True)
+lookH.outing(), lookH.outing("store", "x"), lookH.on_the_way("leave"), lookH.news_home(), lookH.ready_to_leave(), lookH.let_go(), lookH.paid(1), lookH.conditions("rain")
+ok(before == {f: open(os.path.join(d, f), "rb").read() for d, _s, fs in os.walk(r.mind.root) for f in fs}, "opened only to look, nothing changes")
+def cli_H(*a):
+    p = sp_H.run([sys.executable, "-m", "themind"] + list(a), capture_output=True, text=True,
+                 cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return p.returncode, (p.stdout + p.stderr).strip()
+
+
+dH = tempfile.mkdtemp(prefix="mind_")
+homesH.append(dH)
+Mind(dH, sync=True).observe("Hello!", "Hi!", who="Sam")
+ok(cli_H("allow-outside", dH, "park", "8", "--crossing", "Elm Street", "--alone")[1] ==
+   "it may ask to go to park: 8 minutes each way, between 08:00-18:00, alone. It needs a yes every time.", "allowed from the command line")
+ok("crossing Elm Street" in cli_H("outside", dH)[1] and cli_H("keep-private", dH, "Oak Lane")[0] == 0
+   and cli_H("call-home", dH)[1] == "it isn't out" and cli_H("yes", dH, "park")[0] == 2, "and looked at")
+env_X.set_clock(None)
+Mind(dH, sync=True).outing("park", "to see the ducks", who="Sam")
+ok(cli_H("yes", dH, "park", "--spend", "3")[1] == "going to park: yes, this once" and Mind(dH).outing()["spend"] == 3.0
+   and cli_H("no", dH, "park")[1] == "going to park: no" and Mind(dH).outing() is None, "and answered")
+ok(cli_H("forbid-outside", dH)[1] == "not there any more" and not fr_H.routes(Mind(dH)), "and all of it taken back")
+env_X.set_clock(lambda: TH[0])
+
+# damage
+r = out_H()
+with open(os.path.join(r.mind.root, "stores", "outings.jsonl"), "a") as f:
+    f.write('{"id": "zz"}\n{"broken\n[]\n')
+ok(r.outside("still")["do"] == "go on", "a damaged line breaks nothing")
+with open(os.path.join(r.mind.root, "freedom.json"), "w") as f:
+    f.write('{"outside": {"routes": 7, "private": 3}, "yes": "all"}')
+ok(r.outside("still")["do"] == "come home" and "INNER CONTEXT" in r.mind.context("hi", who="Sam"), "with the permissions gone it comes home")
+recsH = r.mind.stores["outings"].load()
+recsH[-1]["left_t"], recsH[-1]["news"] = None, "x"
+r.mind.stores["outings"].rewrite(recsH)
+ok(r.outside("still")["do"] in ("stay put", "come home") and isinstance(r.mind.news_home(), list), "and a trip it can't read is a reason to stop")
+env_X.set_clock(None)
+for d in homesH:
+    shutil.rmtree(d, ignore_errors=True)
 
 print("\nall %d assertions passed" % PASS)
