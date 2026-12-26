@@ -88,6 +88,7 @@ class RobotMind:
         self.talk = Talk(chat, persona=persona, history_turns=history_turns,
                          history_seconds=history_seconds, max_tokens=max_tokens) if chat else None
         self.zones = Zones(zones) if zones else None
+        self.senses.beyond = {n.lower() for n in self.zones.outside} if self.zones else set()
         for place in list(private_places or []) + (self.zones.private if self.zones else []):
             self.mind.set_private(place, True)
         self.sightings = Sightings(min_score=min_score, min_frames=min_frames,
@@ -141,6 +142,26 @@ class RobotMind:
         if name:
             self._arrived(name)
         return name
+
+    # ── outside (1.30) ───────────────────────────────────────────────────────
+    def outside(self, event, **said):
+        """What your robot reports on a trip outside, answered with what to
+        do: outside("leave"), outside("step", text="past the school"),
+        outside("crossing", name="Elm Street", clear=False), outside("lost"),
+        outside("got", item="milk"), outside("pay", amount=3.2,
+        what="milk") (the answer is "pay" or "don't pay"), outside("heading home"),
+        outside("home")... The answer's `do` is "go on", "cross", "wait",
+        "come home", "stay put", "stay" or "home". Your robot's own safety
+        always has the last word; `clear=True` is that word, for a road."""
+        return self.senses.outside(dict(said, event=event))
+
+    def fix(self, lat, lon, accuracy=None):
+        """Where it is on the earth, from its own receiver (GPS)."""
+        return self.senses.outside({"lat": lat, "lon": lon, "accuracy": accuracy})
+
+    def conditions(self, weather=None, dark=None):
+        """What it's like outside: conditions("light rain", dark=False)."""
+        return self.mind.conditions(weather, dark)
 
     def seen(self, detections, t=None, source="camera"):
         """One frame from an object detector: [(label, score), ...]. Returns
@@ -273,7 +294,8 @@ class RobotMind:
         if out is None or self.talk is None:
             return out
         if not out.get("introduced") and not self.turns.addressed(
-                out["heard"], out.get("who"), out.get("present"), out.get("strangers"), t):
+                out["heard"], out.get("who"), out.get("present"), out.get("strangers"), t,
+                outside=bool(out.get("outside"))):
             return None   # people talking to each other, not to it
         reply = self.talk.reply(out, t)
         self.last_style = out.get("style")   # how to say it: soft at night, gentle if upset
@@ -294,8 +316,9 @@ class RobotMind:
         just met ("introduced", with the name, for your face recognition),
         someone came or left ("present"), something it brings up first
         ("say", with a model), something it would like to do ("intention"),
-        how it is ("mood"), whom to look at and why ("look"), something
-        wrong ("urgent": a fall, a call for help, an alarm; first in the
+        a trip outside ("outing", with what to `do`), something to send home
+        from one ("home", with the words and whether it's urgent), how it is
+        ("mood"), whom to look at and why ("look"), something wrong ("urgent": a fall, a call for help, an alarm; first in the
         list, raised again every two minutes until `acted`), and "stop"
         (told to stop, or interrupted: cut the voice off now, and drop
         whatever it had offered, `withdrawn`)."""
@@ -324,6 +347,11 @@ class RobotMind:
             w = self.senses.intention()
             if w:
                 events.append({"type": "intention", "intention": w})
+        way = self.senses.way_now()   # a trip that could start, or what to do on one (1.30)
+        if way:
+            events.append({"type": "outing", "outing": way})
+        for n in self.senses.news_home():
+            events.append(dict(n, type="home"))
         if self._due("mood", t):
             m = self.senses.mood()
             if m:

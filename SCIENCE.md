@@ -379,6 +379,16 @@ truth:
     predicted by a table. What the score does is keep its picture of itself
     honest, which a self-model that is never checked can't be.
 
+21. ~~**Going out**~~ — **shipped, v1.30, format 0.27** (AE-1, AE-2). At home
+    most mistakes can be put right. Outside some can't, so this part is made the
+    other way round from the rest: no model takes part in deciding whether to
+    leave, cross, stop or pay. Those are rules over what the body reports, and
+    what isn't known counts as a reason not to. What it learns there is small
+    and useful: how long the walk really takes, what it costs the battery, and
+    what got in the way last time. It adds no indicator. It gives the ones about
+    a body, and about minding one's surroundings, a harder place to be tested,
+    and so far that place has been a simulation.
+
 Every indicator that can be built at this layer now has something built for
 it. That is a statement about a checklist. It does not show that there is
 anyone there, and a better version of each is still to be made: most of the

@@ -329,6 +329,22 @@ class MindMCP:
         return "You've asked for %s. A person decides that one, in the mind's settings; what " \
                "anyone says in conversation doesn't open it." % got["name"]
 
+    def tool_go_out(self, args):
+        place = str(args.get("place") or "")
+        items = args.get("items") if isinstance(args.get("items"), list) else None
+        t = self.mind.outing(place, str(args.get("errand") or ""), items, args.get("who")) if place \
+            else self.mind.outing()
+        if t is None:
+            from .freedom import routes
+            return "Nothing planned%s. You may ask to go to: %s." % (
+                " (you can't ask for that one)" if place else "",
+                ", ".join(r["name"] for r in routes(self.mind).values()) or
+                "nowhere yet; a person allows places")
+        if t["state"] in ("asked", "ready"):
+            return "%s%s" % (t.get("ask") or "You have a yes for going to %s." % t["to"], (
+                " Before you can: %s." % "; ".join(t["why_not"])) if t.get("why_not") else "")
+        return "You're out (%s, %s): %s." % (t["to"], t["state"], t.get("why") or "on your way")
+
     def tool_my_own_time(self, args):
         rows = ["- %s: %s" % ((d["t"] or "")[:16].replace("T", " "), d["text"])
                 for d in self.mind.diary(12)]
@@ -507,6 +523,16 @@ TOOLS = [
          "name": {"type": "string", "description": "what to open, or to ask for"},
          "why": {"type": "string", "description": "why you'd like it, first person"}},
          "required": ["name", "why"], "additionalProperties": False}},
+    {"name": "go_out",
+     "description": "Ask to go somewhere outside with your body (only places a person has allowed), "
+                    "or, with no place, see how a trip stands. Every trip waits for a grown-up's "
+                    "yes, given at home or in the mind's settings, never here.",
+     "inputSchema": {"type": "object", "properties": {
+         "place": {"type": "string", "description": "where, such as \"store\""},
+         "errand": {"type": "string", "description": "what for, such as \"to post the letter\""},
+         "items": {"type": "array", "items": {"type": "string"}, "description": "things to get"},
+         "who": {"type": "string", "description": "who asked you to, if someone did"}},
+         "additionalProperties": False}},
     {"name": "my_own_time",
      "description": "Your own diary: what you did with your free time, what you've made, and "
                     "the other minds you know.",

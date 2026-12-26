@@ -409,6 +409,17 @@ class MindAPI:
             raise APIError(400, "name and why are required")
         return {"access": self.mind.open_access(name, why)}
 
+    def outing_get(self, body, base_url):
+        return {"outing": self.mind.outing()}
+
+    def outing_post(self, body, base_url):
+        place = _text(body, "place", 60)
+        if not place:
+            raise APIError(400, "place is required")
+        items = body.get("items") if isinstance(body.get("items"), list) else None
+        return {"outing": self.mind.outing(place, _text(body, "errand", 120) or "", items,
+                                           _text(body, "who", 80) or None)}
+
     def diary(self, body, base_url):
         return {"diary": self.mind.diary(_n(body, 20)), "free_time": self.mind.free_time()}
 
@@ -632,6 +643,8 @@ ROUTES = {
     ("POST", "/think_about"): MindAPI.think_about,
     ("GET", "/access"): MindAPI.access_get,
     ("POST", "/access"): MindAPI.access_post,
+    ("GET", "/outing"): MindAPI.outing_get,
+    ("POST", "/outing"): MindAPI.outing_post,
     ("GET", "/diary"): MindAPI.diary,
     ("GET", "/growing"): MindAPI.growing,
     ("GET", "/works"): MindAPI.works,
@@ -848,6 +861,13 @@ def spec(base_url=""):
                         "something new. Money, the house itself and your own limits always wait "
                         "for a person's yes, which can't be given here",
                         _obj({"name": _S, "why": _S}, ["name", "why"]))},
+        "/api/outing": {
+            "get": _op("getOuting", "The trip outside you are on or asking for, and what stands in "
+                       "its way, or null", method="get"),
+            "post": _op("askToGoOut", "Ask to go somewhere outside that a person has allowed. It "
+                        "waits for a grown-up's yes, each time, which can't be given here",
+                        _obj({"place": _S, "errand": _S, "items": {"type": "array", "items": _S},
+                              "who": _S}, ["place"]))},
         "/api/diary": {"get": _op("getDiary", "What it did with its own free time, newest first",
                                   method="get", params=(("n", {"type": "integer"}),))},
         "/api/growing": {"get": _op("getGrowing", "How it is getting better, as `who` may hear it: "

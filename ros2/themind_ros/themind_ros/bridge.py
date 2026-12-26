@@ -30,6 +30,15 @@ Topics it listens to (all std_msgs/String unless said otherwise):
                           {"who", "activity"} (eating, lying down, taking
                           medicine, fell...). A fall is urgent
 
+    /themind/outside      what happens on a trip outside, from the robot's own
+                          navigation: {"event": "leave" | "step" | "crossing" |
+                          "blocked" | "lost" | "stuck" | "got" | "pay" | "heading
+                          home" | "home" ..., ...}; also {"weather", "dark"}. For a road,
+                          {"event": "crossing", "name", "clear": true} is the
+                          robot's own safety saying so, at that moment
+    /fix                  sensor_msgs/NavSatFix (`fix_topic`): where it is on the
+                          earth. Used only on a trip, and never kept
+
 Topics it publishes (std_msgs/String, JSON):
 
     /themind/context      after something is heard: {"who", "heard", "context"},
@@ -66,6 +75,15 @@ Topics it publishes (std_msgs/String, JSON):
                           what came of it, even when it has been told to stop.
                           The same want goes out on /themind/intention, first.
                           It never calls anyone: you do
+    /themind/outing       a trip outside: {"do", "why", "to", "step", "say", ...}
+                          when that changes. "leave": it has its yes and could
+                          go now (answer {"event": "leave"} on /themind/outside
+                          when you set out); then "go on", "cross", "wait", "come
+                          home", "stay put" or "home". Your robot's own safety
+                          always has the last word
+    /themind/home         something home should hear from a trip: {"id", "text",
+                          "urgent", "for", "contact"}. Sending it (a phone, a
+                          speaker at home) is yours
     /themind/attention    whom it would look at, when that changes:
                           {"look_at": a name, "someone", or null, "why":
                           "speaking" | "came in" | "seems upset" | "talking
@@ -88,8 +106,10 @@ separated), `timezone` (the household's, for "remind me at 6") and
 `urgent_seconds`, `can` and `cannot` (what its body can and can't do, comma
 separated, in the words a request would use: "go upstairs, lift heavy
 things"), `emergency_contact` (who it suggests calling when something is
-wrong), `quiet_hours` ("22:00-07:00": the household's night) and `pets`
-("Rex:dog, Milo:cat"). With no model, the
+wrong), `quiet_hours` ("22:00-07:00": the household's night), `pets`
+("Rex:dog, Milo:cat"), `outside_places` (names of places beyond the home,
+comma separated; the ones it may ask to go to are known already) and
+`outing_seconds` (how often it looks at a trip; 0 turns that off). With no model, the
 mind still lives through everything; its thinking is then handed out over the
 web API, for whatever model the robot has.
 """
@@ -103,7 +123,7 @@ import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import BatteryState
+from sensor_msgs.msg import BatteryState, NavSatFix
 from std_msgs.msg import String
 
 from themind import Mind
@@ -143,7 +163,7 @@ class Bridge(Node):
             ("mood_seconds", 5.0), ("state_seconds", 10.0), ("private_places", ""),
             ("timezone", ""), ("attention_seconds", 0.5), ("urgent_seconds", 1.0),
             ("can", ""), ("cannot", ""), ("emergency_contact", ""), ("quiet_hours", ""),
-            ("pets", ""),
+            ("pets", ""), ("outside_places", ""), ("outing_seconds", 1.0), ("fix_topic", "/fix"),
             ("battery_topic", "/battery_state"))}
         llm = openai_llm(p["model_base_url"], p["model"]) \
             if p["model_base_url"] and p["model"] else None
@@ -170,6 +190,8 @@ class Bridge(Node):
             name, _sep, kind = pet.partition(":")
             self.mind.add_pet(name.strip(), (kind or "dog").strip())
         self.senses = Senses(self.mind)
+        self.senses.beyond = {x.strip().lower() for x in str(p["outside_places"] or "").split(",")
+                              if x.strip()}
         self._thinking = threading.Lock()
         self.server = None
         if int(p["api_port"] or 0) > 0:
@@ -187,7 +209,8 @@ class Bridge(Node):
                           ("/themind/acted", self._on_acted),
                           ("/themind/touch", self._on_touch),
                           ("/themind/seems", self._on_seems),
-                          ("/themind/activity", self._on_activity)):
+                          ("/themind/activity", self._on_activity),
+                          ("/themind/outside", self._on_outside)):
             self.create_subscription(String, topic, fn, 10)
         self.context_pub = self.create_publisher(String, "/themind/context", 10)
         self.introduced_pub = self.create_publisher(String, "/themind/introduced", 10)
@@ -200,6 +223,13 @@ class Bridge(Node):
         self.attention_pub = self.create_publisher(String, "/themind/attention", 10)
         self.urgent_pub = self.create_publisher(String, "/themind/urgent", 10)
         self.expecting_pub = self.create_publisher(String, "/themind/expecting", 10)
+        self.outing_pub = self.create_publisher(String, "/themind/outing", 10)
+        self.home_pub = self.create_publisher(String, "/themind/home", 10)
+        if p["fix_topic"]:
+            self.create_subscription(NavSatFix, p["fix_topic"], self._on_fix,
+                                     qos_profile_sensor_data)
+        if float(p["outing_seconds"]) > 0:
+            self.create_timer(float(p["outing_seconds"]), self._on_way)
         if float(p["urgent_seconds"]) > 0:
             self.create_timer(float(p["urgent_seconds"]), self._on_urgent)
         if float(p["attention_seconds"]) > 0:
@@ -267,6 +297,37 @@ class Bridge(Node):
             self.get_logger().debug("not kept: %r" % (msg.data[:80],))
         self._on_urgent()   # an alarm is raised at once
 
+    # ── outside (1.30) ───────────────────────────────────────────────────────
+    def _on_outside(self, msg):
+        """The robot's navigation, on a trip: every report is answered."""
+        got = self.senses.outside(msg.data)
+        if got is not None:
+            self._publish(self.outing_pub, got)
+            if got.get("do") in ("pay", "don't pay"):
+                self.senses.way = None   # an answer about money, not where to go: say that again
+        self._on_news()
+
+    def _on_fix(self, msg):
+        if msg.status.status == -1 or (msg.latitude, msg.longitude) == (0.0, 0.0):
+            return   # no fix (a driver that doesn't say, -2 since Jazzy, is taken at its word)
+        cov = msg.position_covariance
+        near = max(cov[0], cov[4]) ** 0.5 if msg.position_covariance_type and \
+            min(cov[0], cov[4]) >= 0 else None
+        got = self.senses.outside({"lat": msg.latitude, "lon": msg.longitude, "accuracy": near})
+        if got is not None:
+            self._publish(self.outing_pub, got)
+            self._on_news()
+
+    def _on_way(self):
+        got = self.senses.way_now()
+        if got is not None:
+            self._publish(self.outing_pub, got)
+        self._on_news()
+
+    def _on_news(self):
+        for n in self.senses.news_home():
+            self._publish(self.home_pub, n)
+
     # ── talking ──────────────────────────────────────────────────────────────
     def _on_heard(self, msg):
         out = self.senses.hear(msg.data)
@@ -278,6 +339,8 @@ class Bridge(Node):
             if out.get("introduced"):
                 self._publish(self.introduced_pub, out["introduced"])
             self._publish(self.context_pub, out)
+            if out.get("stop") or out.get("outside"):
+                self._on_way()   # told to stop in the street, or to come home: at once
 
     def _on_said(self, msg):
         self.senses.said(msg.data)

@@ -88,6 +88,8 @@ there.
 | `/themind/intention` | once per offer, checked every few seconds | `{"id", "text", "kind", "target", "need", "expires"}`: something it would like to do. Do it if you choose, then answer on `/themind/acted` |
 | `/themind/mood` | when how it is changes | `{"label", "activation", "strain", "energy"}`, for eyes, lights, posture or tone of voice. See below |
 | `/themind/state` | every few seconds | `{"where", "present", "body", "stage", "mood", "on_its_mind", "would_like"}`: `on_its_mind` is at most three things, `[{"kind", "text", "strength"}]`, in words only where they are nobody's in particular |
+| `/themind/outing` | on a trip outside, when it changes | `{"do", "why", "to", "step", "say", "state"}`: `leave`, `go on`, `cross`, `wait`, `come home`, `stay put` or `home`. See [Going out](#going-out) |
+| `/themind/home` | on a trip outside | `{"id", "text", "urgent", "for", "contact"}`: something home should hear. Sending it is yours |
 | `/themind/expecting` | on arriving somewhere it knows | `{"where", "things": [...]}`: what it pictures there. The perception node recognizes those one frame sooner |
 | `/themind/stop` | when someone tells it to stop ("stop", "be quiet") | `{"who", "reason": "asked", "withdrawn"}`: cut its voice off, and drop the intention it had offered (`withdrawn`). It offers nothing until spoken to again, or ten minutes pass. The talk node also publishes `{"reason": "interrupted", "who", "too_soon", "known"}` here when someone talks over it, and the bridge learns from it (1.27) if `known` is true (it is sure who that was). A dialogue of your own can publish the same |
 | `/themind/urgent` | at once, then every two minutes until `/themind/acted` says what came of it | `{"id", "what", "who", "where", "since", "contact", "suggest", "still"}`: something wrong (a fall, a call for help, a smoke alarm, a scream). The want to go to them goes out first on `/themind/intention` too, even after "stop". It never calls anyone: `contact` is who you might |
@@ -486,6 +488,42 @@ loudly as he asked, that the stove has been on over an hour; it knows the
 kettle is nearly done, that his keys usually live in the hall, and how his
 water goal is going; Sam goes out, Alice comes home, hears his message, and
 asks where he is and how to feed Rex), on Jazzy and Humble, on every change.
+
+## Going out
+
+For a body that can walk or roll outside. Nothing here happens until a person
+shows it a place (`python3 -m themind allow-outside`) and says yes to the trip,
+on the command line or out loud.
+
+Tell it on `/themind/outside`, as JSON:
+
+| what | when |
+|---|---|
+| `{"weather": "light rain", "dark": false}` | whenever you know; it stays home without the weather |
+| `{"event": "leave"}` | as it sets out, after `leave` on `/themind/outing`. The answer may still be `stay` |
+| `{"event": "step", "text": "cross Elm Street"}` | at each part of the way |
+| `{"event": "crossing", "name": "Elm Street", "clear": true}` | at a road, and again each time your sensors look. Only `true`, in this message, means clear |
+| `{"event": "arrived"}` | there; a place on `/themind/place`, or a GPS fix near it, says so too |
+| `{"event": "pay", "amount": 3.2, "what": "milk"}` | before paying. The answer is `pay` or `don't pay` |
+| `{"event": "got", "item": "milk"}`, `"missed"` | as it goes |
+| `{"event": "blocked", "why": "the gate is locked"}`, `"stuck"`, `"lost"`, `"found"`, `"clear"`, `"moving"` | as they happen |
+| `{"event": "heading home"}`, `{"event": "home"}` | on the way back, and back |
+
+It answers on `/themind/outing` when what to do changes. `wait` and `stay put`
+mean don't move: `stay put` also means home has been called. **Your robot's own
+safety always has the last word**, so look again before you act on `cross`.
+
+A `sensor_msgs/NavSatFix` on `/fix` (`fix_topic`) lets it notice that it has
+arrived, or is well off the way it was shown, when the route has points on it.
+Where it was is never kept. Who walks with it comes from `/themind/present`, and
+being picked up from `/themind/touch`. In a zones file, `"outside": true` marks a
+zone beyond the home; so does the `outside_places` parameter. The talk node
+checks each sentence before it is said in the street.
+
+`ros2/outside_check.sh` runs four trips on real ROS 2, in a small neighborhood
+with traffic: a child who can't send it, Sam who can, a busy road, a stranger
+who asks where it lives, money, a storm, and someone who carries it off. It
+takes about a minute and a half. It is a simulation, not a street.
 
 ## Awake: what it pictures, what's on its mind, its effect, its dreams
 

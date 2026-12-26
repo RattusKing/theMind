@@ -165,9 +165,15 @@ def build_blocks(mind, incoming_text=None, who=None, company=None):
     try:
         from . import permissions
         refused = permissions.check(mind, incoming_text, who, company) if incoming_text else None
+        from . import outings
+        if not refused:   # in the street, there is more that isn't theirs to ask (1.30)
+            refused = outings.asked_too_much(mind, incoming_text, who, company)
         if refused:
             blocks.append((_block("WHAT YOU WON'T DO FOR THEM (it depends on who is asking):",
                                   [refused["note"]]), True))
+        going = outings.lines(mind, incoming_text, who, company)
+        if going:
+            blocks.append((_block(*going), True))
     except Exception:
         pass
     try:

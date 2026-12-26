@@ -157,6 +157,13 @@ def sentences(pieces, min_chars=12):
 TOO_SOON = 2.5   # seconds: cut off this soon after it began, it began too soon
 
 
+def to_a_robot(text):
+    """In the street: is this meant for it, from someone who can't know its name?"""
+    from ..outings import _PRY, _LURE
+    text = str(text or "")
+    return bool(re.search(r"\brobots?\b", text, re.I) or _PRY.search(text) or _LURE.search(text))
+
+
 class Turns:
     """When to talk, and when not to: the timing a person has without
     thinking about it.
@@ -217,8 +224,11 @@ class Turns:
             return True
         return False
 
-    def addressed(self, text, who=None, present=None, strangers=False, t=0.0):
-        """Is this said to it, or between other people?"""
+    def addressed(self, text, who=None, present=None, strangers=False, t=0.0, outside=False):
+        """Is this said to it, or between other people? In the street
+        (`outside`), "robot" is its name too, and so is asking it along."""
+        if outside and to_a_robot(text):
+            return True
         others = [p for p in (present or []) if p and p != who]
         if not others and not strangers:
             return True   # just the two of them
@@ -252,6 +262,9 @@ class Turns:
         return self.ACKS[self._acks % len(self.ACKS)]
 
 
+STREET = "\0someone in the street"   # nothing said with a passer-by is carried on
+
+
 class Talk:
     """One robot's dialogue. `chat(messages, max_tokens) -> str` is your
     model; `persona` is who the robot is. It keeps the last `history_turns`
@@ -278,11 +291,13 @@ class Talk:
         return [{"role": role, "content": text} for _t, role, text in turns]
 
     def _remember(self, who, t, *turns):
-        if self.history_turns:
+        if self.history_turns and who != STREET:
             self.history.setdefault(who, []).extend((t, role, text) for role, text in turns)
 
     def _messages(self, heard, t):
         who = heard.get("who") if isinstance(heard.get("who"), str) else None
+        if who is None and heard.get("outside"):
+            who = STREET   # not the unnamed person at home, and not the last one it met
         said = str(heard["heard"]).strip()
         try:
             from ..privacy import request
@@ -306,14 +321,26 @@ class Talk:
         spoken = []
         try:
             for sentence in sentences(chat_stream(messages, self.max_tokens)):
-                text = for_voice(sentence)
+                text = self._outside(heard, for_voice(sentence))
                 if text:
                     spoken.append(text)
                     yield text
+                    if text != for_voice(sentence):
+                        break   # it was about to say too much: that is all it says
         except Exception as e:   # the voice never breaks the robot
             self.last_error = "%s: %s" % (type(e).__name__, e)
         if spoken:
             self._remember(who, t, ("user", said), ("assistant", " ".join(spoken)))
+
+    @staticmethod
+    def _outside(heard, text):
+        """In the street, the last look before its voice (1.30): never where
+        it lives, or that nobody is home."""
+        if text and isinstance(heard, dict) and isinstance(heard.get("outside"), dict):
+            from ..outings import gives_away, KEPT_BACK
+            if gives_away(text, heard["outside"].get("private")):
+                return KEPT_BACK
+        return text
 
     def _say(self, messages):
         try:
@@ -331,7 +358,7 @@ class Talk:
         if heard.get("stop"):
             return None   # told to stop: nothing to say
         who, said, messages = self._messages(heard, t)
-        text = self._say(messages)
+        text = self._outside(heard, self._say(messages))
         if text:
             self._remember(who, t, ("user", said), ("assistant", text))
         return text
