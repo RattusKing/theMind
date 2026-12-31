@@ -35,6 +35,23 @@ jobs:
       - name: continuity benchmark
         run: python -m themind.bench
 
+  plugin:
+    # The Claude Code plugin and the one-click bundle, started the way an app
+    # on someone's own computer starts them.
+    name: plugin (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: a conversation, another, and three windows at once
+        run: python tests/plugin_check.py
+
   ros2:
     # The ROS 2 add-on, end to end on real ROS 2: built with colcon, the
     # bridge run beside a simulated robot, then the perception adapters fed

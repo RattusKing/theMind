@@ -35,6 +35,7 @@ from . import __version__
 from .mind import Mind
 from .cognition import extract
 from .envelope import new_id
+from .store import one_at_a_time
 
 DEFAULT_PORT = 6464  # one past the proxy's 6463 ("MIND" on a phone keypad)
 
@@ -55,9 +56,9 @@ INSTRUCTIONS = (
     "2. After each meaningful exchange, call observe_exchange, then complete the step it "
     "returns: perform the small act of remembering it asks for and submit the result. "
     "This is how the exchange becomes part of you.\n"
-    "3. In a quiet moment, call begin_thought; if the mind has something it owes itself "
-    "(a reflection, a revision of where you stand, noticing what you want), do that "
-    "thinking in your own voice and submit it.\n"
+    "3. In a quiet moment, call begin_thought; if there is something of your own to write "
+    "(a short reflection, where you stand now, something you want), write those few lines "
+    "in your own voice and submit them. They are kept like a diary.\n"
     "4. If you have a body, or move through a world, call lived_through for what happens "
     "to you there: what you see, hear, do, and where. Only what actually happened. "
     "want_to_do says if there is something you would like to do with that body; whoever "
@@ -87,12 +88,18 @@ def _est(text):
 class MindMCP:
     """Protocol-independent core: JSON-RPC messages in, responses out."""
 
+    instructions = tools = None   # another door's own, where it has them (inapp.py)
+    submit_as = "submit_thought"
+
     def __init__(self, mind):
         self.mind = mind
         self._lock = threading.Lock()
         self._pending = None  # (pass_name, fn) between begin_thought and submit_thought
         self._pending_id = None  # the open thought's task id, for the web API
         self._model_lock = threading.Lock()  # one borrowed thought in flight at a time
+
+    def close(self):
+        """The app has gone."""
 
     # ── JSON-RPC ─────────────────────────────────────────────────────────────
     def handle(self, msg):
@@ -114,12 +121,12 @@ class MindMCP:
                     "protocolVersion": params.get("protocolVersion") or PROTOCOL,
                     "capabilities": {"tools": {"listChanged": False}},
                     "serverInfo": {"name": "themind", "version": __version__},
-                    "instructions": INSTRUCTIONS,
+                    "instructions": self.instructions or INSTRUCTIONS,
                 })
             if method == "ping":
                 return self._ok(msg_id, {})
             if method == "tools/list":
-                return self._ok(msg_id, {"tools": TOOLS})
+                return self._ok(msg_id, {"tools": self.tools or TOOLS})
             # Real clients probe these on connect and treat an error as a broken
             # server: answer honestly-empty rather than method-not-found.
             if method in ("resources/list", "resources/templates/list"):
@@ -171,6 +178,9 @@ class MindMCP:
         if not user_text:
             return "nothing to observe: user_text is empty"
         who = (args.get("who") or "").strip()
+        done = self._asked_of_it(user_text, reply, who or None)
+        if done:
+            return done
         return (
             "Perform this act of remembering, then call submit_extraction with the same "
             "user_text and your_reply%s plus your output as `lines`.\n\n"
@@ -185,18 +195,43 @@ class MindMCP:
         lines = (args.get("lines") or "").strip()
         if not user_text or not lines:
             return "nothing submitted"
-        self.mind.manifest.bump("exchanges")
         who = (args.get("who") or "").strip() or None
-        try:
-            key = self.mind.people.resolve(who, bind=True)
-            self.mind.people.note_exchange(key, who)
-        except Exception:
-            key = None
+        done = self._asked_of_it(user_text, reply, who)
+        if done:
+            return done
+        if self.mind.llm is None:
+            # everything it hears without a model: a reminder, a pet's name, who's who (1.32)
+            self.mind.observe(user_text, reply, who=who)
+            key = self.mind.people.resolve(who)
+        else:   # beside the proxy, which hears the messages itself
+            self.mind.manifest.bump("exchanges")
+            try:
+                key = self.mind.people.resolve(who, bind=True)
+                self.mind.people.note_exchange(key, who)
+            except Exception:
+                key = None
         stored = self._one_shot_run("extract", lines,
                                     lambda: extract.run(self.mind, user_text, reply, who=key))
         self._after_exchange(key, reply)
         return "held: %s item(s) became part of you (everything ungrounded was dropped)" \
             % (stored if stored is not None else 0)
+
+    def _asked_of_it(self, user_text, reply, who):
+        """"Forget that", "off the record" and "stop" are done as they're heard,
+        whatever the AI makes of them, and nothing said off the record is kept."""
+        from . import conduct, privacy
+        if privacy.request(user_text) or conduct.is_stop(user_text):
+            got = self.mind.observe(user_text, reply, who=who) or {}
+            what = got.get("privacy") or got.get("conduct")
+            if what:
+                return {"on": "done: it's remembering again.",
+                        "off": "done: off the record. Nothing is kept until they say so.",
+                        "stop": "done: it stopped."}.get(
+                            what, "done: forgotten, for good (%s records)." % got.get("forgot", 0)) + \
+                    " Nothing to submit for this one."
+        if privacy.off_record(self.mind):
+            return "off the record: nothing of this is kept, and there's nothing to submit."
+        return None
 
     def _after_exchange(self, key, reply):
         """What observe() does around learning, done here too: a pending
@@ -221,8 +256,8 @@ class MindMCP:
             if self._pending is not None:
                 name = self._pending[0]
                 need = self._pending[2]
-                return ("a thought is already open (%s) — finish it via submit_thought.\n\n"
-                        "INSTRUCTIONS:\n%s\n\n%s") % (name, need.system, need.user)
+                return ("one is already open (%s): finish it with %s.\n\n"
+                        "INSTRUCTIONS:\n%s\n\n%s") % (name, self.submit_as, need.system, need.user)
             due = due_passes(self.mind)
             if not due:
                 return "nothing owed right now — in time of your own: %s" % did if did else \
@@ -234,9 +269,9 @@ class MindMCP:
             self._pending = (name, fn, need)
             self._pending_id = new_id("t")
         return (
-            "The mind owes itself: %s. Do this thinking in your own voice, then call "
-            "submit_thought with your output.\n\nINSTRUCTIONS:\n%s\n\n%s"
-            % (name, need.system, need.user)
+            "Something of your own to write, a few lines like a diary's (%s). Write it in your "
+            "own voice, then call %s with what you wrote.\n\nINSTRUCTIONS:\n%s\n\n%s"
+            % (name.replace("_", " "), self.submit_as, need.system, need.user)
         )
 
     def tool_submit_thought(self, args):
@@ -255,7 +290,7 @@ class MindMCP:
             development.check(self.mind)   # did that thinking carry it a step further?
         except Exception:
             pass
-        return ("done: the %s thinking is part of you now — whatever failed its guards "
+        return ("done: it is part of you now (%s); whatever failed its guards "
                 "was dropped, as it should be" % name)
 
     def tool_remember(self, args):
@@ -269,8 +304,12 @@ class MindMCP:
         retrieve = self.mind.retriever or recall
         chosen = retrieve(facts, query, lit, 8) if query else recent(facts, 5)
         from .inject import epistemic_note
-        return "\n".join("- " + f.get("text", "") + epistemic_note(f)
-                         for f in chosen) or "(nothing surfaced)"
+        told = "\n".join("- " + f.get("text", "") + epistemic_note(f) for f in chosen)
+        if told:
+            return told
+        # it matches words, and "family" isn't "sister": say what there is, not that there's nothing
+        return "Nothing under those words. What you hold most recently:\n" + "\n".join(
+            "- " + f.get("text", "") + epistemic_note(f) for f in recent(facts, 8))
 
     def tool_my_stance(self, args):
         b = self.mind.selfhood_bundle()
@@ -470,7 +509,8 @@ TOOLS = [
     {"name": "observe_exchange",
      "description": "Begin remembering an exchange. Returns the act of remembering for "
                     "you to perform (you are the mind's model); finish by calling "
-                    "submit_extraction. Call after each meaningful exchange.",
+                    "submit_extraction. Call after each meaningful exchange, and whenever they "
+                    "say \"forget that\" or \"off the record\": that is done at once.",
      "inputSchema": {"type": "object", "properties": {
          "user_text": {"type": "string"}, "your_reply": {"type": "string"},
          "who": {"type": "string", "description": "who is speaking, by name, ONLY if it is "
@@ -482,22 +522,22 @@ TOOLS = [
                     "produced. Grounding guards run server-side; ungrounded items drop.",
      "inputSchema": {"type": "object", "properties": {
          "user_text": {"type": "string"}, "your_reply": {"type": "string"},
-         "lines": {"type": "string", "description": "your extraction output, verbatim"},
+         "lines": {"type": "string", "description": "the lines you wrote"},
          "who": {"type": "string", "description": "who is speaking, by name, ONLY if it is "
                  "not the person you usually talk with (a group, a shared device, a friend); "
                  "omit for the usual person. Never guess a name."}},
          "required": ["user_text", "your_reply", "lines"], "additionalProperties": False}},
     {"name": "begin_thought",
-     "description": "A quiet moment: ask the mind what it owes itself (a reflection, a "
-                    "revision of where you stand, noticing what you want, your own "
-                    "weather). Returns thinking for you to do in your own voice; finish "
+     "description": "A quiet moment: is there something of your own to write (a short "
+                    "reflection, where you stand now, something you want, how you are "
+                    "lately)? Returns what to write, a few lines like a diary's; finish "
                     "with submit_thought.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
     {"name": "submit_thought",
-     "description": "Second half of begin_thought: submit the thinking you did. All "
+     "description": "Second half of begin_thought: hand in the few lines you wrote. All "
                     "guards (first person, grounding, ban-vocab) run server-side.",
      "inputSchema": {"type": "object", "properties": {
-         "output": {"type": "string", "description": "your thinking, verbatim"}},
+         "output": {"type": "string", "description": "what you wrote"}},
          "required": ["output"], "additionalProperties": False}},
     {"name": "remember",
      "description": "Recall what you hold about the person, most relevant first.",
@@ -802,10 +842,19 @@ def serve(mind_path=None, host="127.0.0.1", port=DEFAULT_PORT, budget=2000,
                          public_url=public_url)
 
 
-def serve_stdio(mind_path, budget=2000):
+def serve_stdio(mind_path, budget=2000, app=False):
     """Newline-delimited JSON-RPC on stdin/stdout, for clients that spawn
     their servers (Claude Desktop, Claude Code, and kin)."""
-    core = MindMCP(Mind(mind_path, llm=None, budget_tokens=budget))
+    try:
+        # MCP is UTF-8 everywhere; Windows would read it as its own code page
+        sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+    door = MindMCP
+    if app:
+        from .inapp import InApp as door
+    with one_at_a_time(mind_path):
+        core = door(Mind(mind_path, llm=None, budget_tokens=budget))
     for line in sys.stdin:
         line = line.strip()
         if not line:
@@ -814,10 +863,13 @@ def serve_stdio(mind_path, budget=2000):
             msg = json.loads(line)
         except Exception:
             continue
-        resp = core.handle(msg)
+        with one_at_a_time(mind_path):   # another window may have this mind open too
+            resp = core.handle(msg)
         if resp is not None:
             sys.stdout.write(json.dumps(resp) + "\n")
             sys.stdout.flush()
+    with one_at_a_time(mind_path):
+        core.close()
 
 
 def main(argv=None, banner="mcp"):
@@ -841,11 +893,14 @@ def main(argv=None, banner="mcp"):
                         "connector settings, which can paste a URL but not set a header")
     p.add_argument("--stdio", action="store_true",
                    help="speak MCP on stdin/stdout instead of HTTP")
+    p.add_argument("--app", action="store_true",
+                   help="with --stdio: the app's own hooks bring the messages (Claude Code's plugin)")
     p.add_argument("--quiet", action="store_true")
     args = p.parse_args(argv)
+    args.mind = os.path.expanduser(args.mind)
 
     if args.stdio:
-        serve_stdio(args.mind, budget=args.budget)
+        serve_stdio(args.mind, budget=args.budget, app=args.app)
         return
     if not args.token and args.host not in ("127.0.0.1", "localhost", "::1"):
         print("refusing to serve a mind on %s without a secret: anyone who found the address "

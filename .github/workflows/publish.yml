@@ -1,0 +1,55 @@
+# When a release is published: attach the one-file bundle to it, and tell the
+# official MCP Registry where it is, which is where directories such as
+# mcptry.com read from. Nothing is hosted and no key is kept: the registry knows
+# this repository by GitHub's own word. A version, once listed, can't be changed.
+name: publish
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "the release to publish again, if it didn't work the first time (V1.32.0)"
+        required: true
+
+permissions:
+  contents: write     # to attach the bundle to the release
+  id-token: write     # to show the registry whose repository this is
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  PUBLISHER: https://github.com/modelcontextprotocol/registry/releases/download/v1.8.59/mcp-publisher_linux_amd64.tar.gz
+  PUBLISHER_SHA256: e0ba114f5b674f9284de511a88103fbd9a3ec0020c036638ac755adca86e9808
+
+jobs:
+  publish:
+    name: bundle and MCP Registry
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: make the bundle, and check it runs
+        run: |
+          python plugin/bundle.py dist "$TAG"
+          python tests/plugin_check.py
+      - name: attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" dist/themind.mcpb --clobber --repo "$GITHUB_REPOSITORY"
+      - name: list it in the MCP Registry
+        run: |
+          mkdir publisher
+          curl -sSfL -o publisher.tar.gz "$PUBLISHER"
+          echo "$PUBLISHER_SHA256  publisher.tar.gz" | sha256sum --check
+          tar -xzf publisher.tar.gz -C publisher mcp-publisher
+          cd dist
+          ../publisher/mcp-publisher validate server.json
+          ../publisher/mcp-publisher login github-oidc
+          ../publisher/mcp-publisher publish server.json

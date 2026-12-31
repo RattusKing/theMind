@@ -5,11 +5,61 @@ human-readable) and 5 (corrupt reads degrade, never damage): a malformed line
 is skipped whole; a malformed file reads as empty; writes are atomic
 (tmp + rename) so a crash leaves prior state intact.
 """
+import contextlib
 import json
 import os
 import time
 
 from .envelope import now_iso, valid_record
+
+try:
+    import fcntl
+except ImportError:       # Windows
+    fcntl = None
+    try:
+        import msvcrt
+    except ImportError:
+        msvcrt = None
+
+
+def _hold(f):
+    """Take the lock on an open file, or say it's taken (OSError)."""
+    if fcntl:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    elif msvcrt:
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+
+
+@contextlib.contextmanager
+def one_at_a_time(root, wait=5.0):
+    """Two windows of an app can each run a server of their own on the same
+    mind. Whoever holds this has the folder to itself, so neither writes over
+    what the other just learned. The lock goes when the file is closed, even
+    by a crash. A folder that can't be locked (some network drives), or one
+    held longer than `wait`, is used all the same: a conversation is never
+    kept waiting on it."""
+    f = None
+    try:
+        os.makedirs(root, exist_ok=True)
+        f = open(os.path.join(root, ".lock"), "ab+")
+        until = time.monotonic() + wait
+        while True:
+            try:
+                _hold(f)
+                break
+            except OSError:
+                if time.monotonic() >= until:
+                    break
+                time.sleep(0.01)
+    except OSError:
+        pass
+    try:
+        yield
+    finally:
+        if f is not None:
+            with contextlib.suppress(OSError):
+                f.close()
 
 
 def _atomic_write(path, text):

@@ -215,7 +215,8 @@ mind/
 
 `manifest.json` is the only required file. A directory containing only a valid
 manifest is a newborn mind; every store is optional and an absent file reads as
-empty.
+empty. A `.lock` file holds nothing and is not part of the mind: several
+programs on one computer take turns by it (v1.32).
 
 ## Common record envelope
 
@@ -1385,7 +1386,11 @@ of them mechanical: no model decides what is private.
   dreamed of it, pictured from it, or saw come of it goes too (0.23), and so
   does what it thought through, wished it had done, came to like, or was told
   it is like because of it (0.24), made of it (0.25), or worked out from it
-  (0.26). A trip under way loses what it was for and still ends at home (0.27). The request itself is not counted as a conversation. This is the only
+  (0.26). A trip under way loses what it was for and still ends at home (0.27).
+  "My dog" is also the name they gave the dog. When a name is gone from every
+  record, the mind's own writing goes with it: the reflections and notes that
+  say it, and each sentence that does in its longer documents, such as
+  `story.json` (v1.32). The request itself is not counted as a conversation. This is the only
   deletion in the format. What is the mind's own (`own: true`: know-how, its days)
   is not anyone's to forget, and (0.21) someone it doesn't recognize can't
   make it forget anything: of their words about its memory, only "off the

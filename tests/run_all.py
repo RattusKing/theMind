@@ -2356,9 +2356,9 @@ beforeB = dict(mindB.manifest.state)
 outB = coreB.tool_begin_thought({})
 movedB = [k for k in mindB.manifest.state
           if k.startswith("last_") and beforeB.get(k) != mindB.manifest.state.get(k)]
-ok("The mind owes itself" in outB and not movedB,
+ok("Something of your own to write" in outB and not movedB,
    "handing a thought to the agent does not spend the pass's turn — it is pending, not done")
-ok([n for n, _f in due_fn2(mindB)] and due_fn2(mindB)[0][0] == outB.split(":")[1].split(".")[0].strip(),
+ok([n for n, _f in due_fn2(mindB)] and due_fn2(mindB)[0][0].replace("_", " ") == outB.split("(")[1].split(")")[0],
    "…so the same pass is still the one owed")
 
 # --- longest-waiting first, and never-run counts as longest ---
@@ -9470,7 +9470,7 @@ for name in list(mM.manifest.state):
 doorM = Mcp_L(mM)
 taskM = doorM.tool_begin_thought({})
 doorM.tool_submit_thought({"output": "WHEN: did=check, seemed=angry | THEN: it didn't | DO: -"})
-ok("The mind owes itself: learn" in taskM and mM.live("skills") and
+ok("Something of your own to write" in taskM and "(learn)" in taskM and mM.live("skills") and
    mM.live("skills")[0]["state"] == "trial", "a mind that thinks through its agent learns the same way")
 
 # who has the last word
@@ -10786,5 +10786,186 @@ readmeU = open(os.path.join(ROS_PKG, "README.md"), encoding="utf-8").read()
 ok(len(settingsU) == 23 and all('("%s", ' % n in launchU for n in settingsU), "every setting of the bridge can be given at launch")
 ok(all("`%s`" % n in readmeU for n in settingsU), "and is in the README")
 sh_U.rmtree(dU, ignore_errors=True)
+
+# ── 61. inside an app: the plugin, the bundle, and forgetting all of it (v1.32) ─
+print("inside an app")
+import glob as glob_P
+import importlib.util as ilu_P
+import shutil as sh_P
+from themind import inapp as inapp_P, privacy as privacy_P
+from themind import __version__ as VERSION_P
+from themind.envelope import make_record as rec_P
+
+REPO_P = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+dP = tempfile.mkdtemp()
+mP = Mind(os.path.join(dP, "m"))
+appP = inapp_P.InApp(mP)
+
+
+def came_P(words, app=None):
+    """A message came in: what the app is given to add to it."""
+    out = json.loads((app or appP).tool_app_message({"prompt": words}))
+    return out.get("hookSpecificOutput", {}).get("additionalContext", "")
+
+
+firstP = came_P("My sister Maya lives in Lisbon and I'm seeing her in April.")
+ok("[INNER CONTEXT" in firstP and "[KEEPING IT]" in firstP and "[A DIARY NOTE]" not in firstP,
+   "a conversation opens with its whole mind, and the question of what to keep")
+keptP = appP.tool_keep({"lines": "FACT: They have a sister, Maya, in Lisbon | QUOTE: My sister Maya lives in Lisbon | ENTITIES: Maya, Lisbon | KIND: relationship\n"
+                                 "EVENT: They are seeing Maya in April | QUOTE: I'm seeing her in April | ENTITIES: Maya | KIND: event\n"
+                                 "FACT: Maya is a doctor | QUOTE: she is a doctor | ENTITIES: Maya | KIND: profile\n"
+                                 "SAID: I love Lisbon | KIND: opinion"})
+ok(keptP.startswith("2 kept.") and "exact words" in keptP and "start it with FACT:" in keptP,
+   "what they really said is kept, even with its kind written first, and it hears what wasn't and why")
+ok(not mP.live("facts"), "nothing is written until it has been answered")
+appP.tool_app_reply({"reply": "April in Lisbon!"})
+ok([f["text"] for f in mP.live("facts")] == ["They have a sister, Maya, in Lisbon", "They are seeing Maya in April"]
+   and mP.manifest.state["exchanges"] == 1, "then it's part of its life, once")
+secondP = came_P("What time is it there?")
+ok(len(secondP) < len(firstP) / 2 and "HOW YOU LEAN" not in secondP, "later messages bring only what's new")
+ok(appP.tool_keep({"lines": "NONE"}) == "0 kept.", "nothing worth keeping is a fine answer")
+appP.tool_app_reply({"reply": "Same as London."})
+ok(appP.tool_keep({"lines": "FACT: x | QUOTE: y"}) == "nothing to keep", "and between messages there is nothing to keep from")
+ok("Maya" in came_P("hi", inapp_P.InApp(mP)), "a new conversation that opens with hi still knows who they are")
+appP.tool_app_fresh({})
+ok("[INNER CONTEXT" in came_P("and now?") and "HOW YOU LEAN" in came_P("and now?", inapp_P.InApp(mP)),
+   "cleared or shortened, a conversation gets its whole mind again")
+appP.tool_app_reply({"reply": "Now is fine."})
+
+# whose words they are
+beforeP = mP.manifest.state["exchanges"]
+for notP in ("/compact", "<task-notification>done</task-notification>",
+             '<pasted_content id="1">I live in Rome.</pasted_content id="1">', "", None, 7):
+    ok(came_P(notP) == "" and appP.tool_app_reply({"reply": "ok"}) == "{}", "not their words: %r" % (notP,))
+ok(mP.manifest.state["exchanges"] == beforeP, "so none of it is something they said")
+ok(inapp_P.their_words('look <pasted_content id="2">I live in Rome.</pasted_content id="2"> at this') == "look   at this",
+   "a paste inside a message is left out of what they said")
+came_P("I play the cello.")
+appP.tool_keep({"lines": "FACT: They play the cello | QUOTE: I play the cello | ENTITIES: cello | KIND: profile"})
+came_P("Anyway.")
+ok(any("cello" in f["text"] for f in mP.live("facts")), "interrupted before an answer, what they said still counts")
+appP.tool_app_reply({"reply": "Yes?"})
+
+# off the record
+offP = came_P("This is off the record.")
+ok("[KEEPING IT]" not in offP, "off the record, it isn't asked to keep anything")
+appP.tool_app_reply({"reply": "Of course."})
+came_P("I might quit my job.")
+appP.tool_keep({"lines": "FACT: They might quit | QUOTE: I might quit my job | ENTITIES: job | KIND: event"})
+appP.tool_app_reply({"reply": "I see."})
+ok(not any("quit" in f["text"] for f in mP.live("facts")), "and what it tries to keep anyway isn't kept")
+came_P("Okay, you can remember again.")
+appP.tool_app_reply({"reply": "Good."})
+
+# a diary note: asked for now and then, never in the first message, in words that say what it is
+appP._asked = None
+for iP in range(14):
+    mP.observe("Let's look at part %d next." % iP, "Sure.")
+dueP = came_P("And the next?")
+ok("[A DIARY NOTE]" in dueP, "when it has something of its own to write, it's told so")
+askP = appP.tool_diary_prompt({})
+ok("diary_note" in askP and "submit_thought" not in askP, "it's asked for a few lines, and where to hand them in")
+ok(appP.tool_diary_note({"output": "I keep thinking about Maya and the Lisbon spring."}).startswith("done"), "which it hands in")
+appP.tool_app_reply({"reply": "Here."})
+ok("[A DIARY NOTE]" not in came_P("And the next?"), "and it isn't asked again for a while")
+appP.close()
+offeredP = {t["name"]: t for t in inapp_P.APP_TOOLS}
+ok(all(hasattr(appP, "tool_" + n) for n in offeredP) and all(
+    offeredP[n]["_meta"]["anthropic/alwaysLoad"] for n in ("keep", "remember", "diary_prompt", "diary_note")),
+   "every tool it offers is there, and what it's asked for by name is at hand")
+ok(not any(n in offeredP for n in ("app_message", "app_reply", "app_fresh", "observe_exchange", "open_inner_context")),
+   "what the app calls isn't offered to the AI")
+# some models' safeguards stop a message that seems to ask for their private reasoning; ours asks for a diary
+wordsP = " ".join([inapp_P.INSTRUCTIONS, inapp_P.KEEP, inapp_P.KEEP_AGAIN, inapp_P.DIARY] +
+                  [json.dumps(offeredP[n]) for n in ("keep", "diary_prompt", "diary_note")])
+ok(not re.search(r"your (?:own )?(?:thinking|reasoning|thoughts)|verbatim (?:thought|output)", wordsP),
+   "nothing it says reads like asking an AI for its reasoning")
+ok(appP.tool_remember({"query": "zebras"}).startswith("Nothing under those words. What you hold most recently:\n- "),
+   "asked for something it has no words for, it says what it does hold")
+
+# forgetting reaches what it wrote itself
+mF = Mind(os.path.join(dP, "f"))
+for saidF, lineF, whoF in (
+        ("I'm Levi, and I work at the bakery.", "FACT: Levi works at the bakery | QUOTE: I work at the bakery | ENTITIES: Levi, bakery | KIND: profile", "Levi"),
+        ("My dog Biscuit has surgery on Friday.", "FACT: Levi has a dog named Biscuit | QUOTE: My dog Biscuit | ENTITIES: Biscuit | KIND: relationship\n"
+         "FACT: Biscuit has surgery on Friday | QUOTE: has surgery on Friday | ENTITIES: Biscuit, Friday | KIND: event", "Levi"),
+        ("Our cat Pixel sleeps all day.", "FACT: They have a cat named Pixel | QUOTE: Our cat Pixel | ENTITIES: Pixel | KIND: relationship", "Sam")):
+    Mcp_L(mF).tool_submit_extraction({"user_text": saidF, "your_reply": "I see.", "who": whoF, "lines": lineF})
+for textF in ("I keep thinking about Biscuit and Friday.", "Levi seemed glad it was nearly Friday.", "Pixel had the sunny spot."):
+    mF.stores["reflections"].append(rec_P("r", {"kind": "inference", "ref": "reflect-pass"}, salience=0.5, text=textF, kind="daily"))
+mF.story_doc.save({"chapter": {"text": "We met in winter. Biscuit was going in for surgery. Levi bakes."}, "past": [{"text": "Only Biscuit."}, {"text": "The bakery."}]})
+mF.inner_doc.save({"current": {"text": "Uneasy for Biscuit.", "t": env_X.now_iso()}})
+toldF = mF.observe("Please forget what I said about my dog.", "Of course.", who="Levi")
+leftF = [p for p in glob_P.glob(os.path.join(dP, "f", "**", "*"), recursive=True)
+         if os.path.isfile(p) and "biscuit" in open(p, encoding="utf-8", errors="replace").read().lower()]
+ok(toldF["forgot"] == 3 and not leftF, "\"forget what I said about my dog\": Biscuit is gone from every file, by name too (%s)" % leftF)
+ok([r["text"] for r in mF.live("reflections")] == ["Levi seemed glad it was nearly Friday.", "Pixel had the sunny spot."],
+   "what it wrote about anyone else stays, and Friday is still a day")
+ok(mF.story_doc.load()["chapter"]["text"] == "We met in winter. Levi bakes." and mF.story_doc.load()["past"] == [{"text": "The bakery."}],
+   "its story loses the sentences, not the chapter")
+ok([p["name"] for p in mF.manifest.setting("pets")] == ["Pixel"] and any("Pixel" in f["text"] for f in mF.live("facts")),
+   "and someone else's cat is still theirs")
+mF.stores["reflections"].append(rec_P("r", {"kind": "inference", "ref": "reflect-pass"}, salience=0.5, text="Sam made me laugh.", kind="daily"))
+Mcp_L(mF).tool_submit_extraction({"user_text": "My friend Sam owes me ten dollars.", "your_reply": "Oh?", "who": "Levi",
+                                  "lines": "FACT: Sam owes Levi ten dollars | QUOTE: My friend Sam owes me ten dollars | ENTITIES: Sam | KIND: event"})
+mF.observe("Forget what I said about my friend.", "Done.", who="Levi")
+ok(not any("dollars" in f["text"] for f in mF.live("facts")) and any("Sam made me laugh" in r["text"] for r in mF.live("reflections")),
+   "someone it knows for themselves isn't forgotten with a remark about them")
+
+# one version everywhere, and a listing the registry takes
+specP = ilu_P.spec_from_file_location("bundle_p", os.path.join(REPO_P, "plugin", "bundle.py"))
+bundleP = ilu_P.module_from_spec(specP)
+specP.loader.exec_module(bundleP)
+
+
+def file_P(*parts):
+    return open(os.path.join(REPO_P, *parts), encoding="utf-8").read()
+
+
+pluginP, marketP = json.loads(file_P(".claude-plugin", "plugin.json")), json.loads(file_P(".claude-plugin", "marketplace.json"))
+listP = bundleP.listing("0" * 64, "V" + VERSION_P)
+ok({pluginP["version"], bundleP.manifest()["version"], listP["version"], bundleP.version(),
+    re.search(r'^version = "([^"]+)"', file_P("pyproject.toml"), re.M).group(1),
+    re.search(r'version="([^"]+)"', file_P("ros2", "themind_ros", "setup.py")).group(1),
+    re.search(r"<version>([^<]+)<", file_P("ros2", "themind_ros", "package.xml")).group(1)} == {VERSION_P},
+   "the plugin, the bundle, the listing and the code are one version")
+ok(marketP["plugins"][0]["name"] == pluginP["name"] == "themind" and marketP["name"] == "rattusking", "the repository is its own marketplace")
+hooksP = [h for groups in pluginP["hooks"].values() for g in groups for h in g["hooks"]]
+ok(len(hooksP) == 3 and all(h["server"] == "plugin:themind:mind" and hasattr(inapp_P.InApp, "tool_" + h["tool"]) for h in hooksP),
+   "every hook calls something that exists")
+ok(len(listP["description"]) <= 100 and listP["name"] == "io.github.RattusKing/themind" and
+   listP["packages"][0]["identifier"].endswith("/releases/download/V%s/themind.mcpb" % VERSION_P), "the registry's page points at the release")
+errP = io.StringIO()
+with contextlib.redirect_stderr(errP):
+    ok(bundleP.main([os.path.join(dP, "no"), "V0.0.1"]) == 1 and not os.path.exists(os.path.join(dP, "no")),
+       "a release tagged as another version isn't published")
+specP = ilu_P.spec_from_file_location("plugin_check_p", os.path.join(REPO_P, "tests", "plugin_check.py"))
+plugin_P = ilu_P.module_from_spec(specP)
+specP.loader.exec_module(plugin_P)
+with contextlib.redirect_stdout(io.StringIO()):
+    plugin_P.main()
+ok(plugin_P.PASS == 11, "and an app can start it: two conversations, three windows at once, the bundle by itself")
+
+# the plain MCP door hears them too, without the AI having to understand
+mM2 = Mind(os.path.join(dP, "door"))
+doorP = Mcp_L(mM2)
+
+
+def tell_P(words, lines="NONE"):
+    askedP = doorP.tool_observe_exchange({"user_text": words, "your_reply": "Okay."})
+    return askedP, doorP.tool_submit_extraction({"user_text": words, "your_reply": "Okay.", "lines": lines})
+
+
+jobP = "FACT: They hate their job | QUOTE: I hate my job | ENTITIES: job | KIND: profile"
+ok("Perform this act" in tell_P("I hate my job.", jobP)[0] and len(mM2.live("facts")) == 1 and
+   mM2.manifest.state["exchanges"] == 1, "over MCP an exchange is learned from, and counted once")
+ok("forgotten, for good" in tell_P("Forget what I said about my job.")[0] and not mM2.live("facts"),
+   "\"forget what I said about my job\" is done there as it's heard")
+tell_P("This is off the record.")
+offP = tell_P("I hate my job.", jobP)
+ok(all("off the record" in t for t in offP) and not mM2.live("facts"), "so is off the record, whatever the AI submits")
+tell_P("You can remember again."), tell_P("Remind me to call Mom tomorrow at 6.")
+ok(mM2.live("commitments") and "Perform this act" in tell_P("I hate my job.", jobP)[0], "and a reminder is heard, model or no model")
+sh_P.rmtree(dP, ignore_errors=True)
 
 print("\nall %d assertions passed" % PASS)
