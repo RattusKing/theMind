@@ -1,0 +1,92 @@
+{
+  "name": "themind",
+  "displayName": "theMind",
+  "version": "1.32.0",
+  "description": "A mind for your AI: it remembers you between sessions, forms its own opinions, and grows. Everything stays in one folder on your computer.",
+  "author": {
+    "name": "RattusKing",
+    "url": "https://github.com/RattusKing"
+  },
+  "homepage": "https://github.com/RattusKing/theMind",
+  "repository": "https://github.com/RattusKing/theMind",
+  "license": "Apache-2.0",
+  "keywords": [
+    "memory",
+    "ai-companion",
+    "persistence",
+    "robotics",
+    "mcp"
+  ],
+  "icon": "./plugin/icon.png",
+  "mcpServers": {
+    "mind": {
+      "command": "${user_config.python}",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/plugin/server.py",
+        "--app"
+      ],
+      "env": {
+        "THEMIND_MIND": "${user_config.mind_folder}"
+      }
+    }
+  },
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:themind:mind",
+            "tool": "app_message",
+            "timeout": 10,
+            "input": {
+              "prompt": "${prompt}"
+            }
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:themind:mind",
+            "tool": "app_reply",
+            "timeout": 10,
+            "input": {
+              "reply": "${last_assistant_message}"
+            }
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "clear|compact",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:themind:mind",
+            "tool": "app_fresh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "userConfig": {
+    "mind_folder": {
+      "type": "string",
+      "title": "Where its mind lives",
+      "description": "The folder that holds everything it remembers. It stays there if you remove the plugin.",
+      "default": "~/.themind/mind"
+    },
+    "python": {
+      "type": "string",
+      "title": "Python command",
+      "description": "Python 3.9 or newer. On Windows this is usually python.",
+      "default": "python3"
+    }
+  }
+}

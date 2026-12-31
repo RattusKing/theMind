@@ -36,6 +36,54 @@ Type to talk. `/show` shows you its mind, `/quit` saves it and leaves. Its mind
 is the folder `./my-companion-mind`; keep it, back it up, or move it. Come back
 after a while and it may speak first, about something real.
 
+## In Claude Code, with one line
+
+Type this in Claude Code:
+
+```
+/plugin install themind --marketplace RattusKing/theMind
+```
+
+If your version doesn't know that form, do it in two steps:
+
+```
+/plugin marketplace add RattusKing/theMind
+/plugin install themind@rattusking
+```
+
+Then start a new session and just talk. When you tell it something that lasts
+(who someone is, what you like, a date that matters), it keeps it, and the next
+session knows it. Ask "what do you remember about me?" any time.
+
+- **You need** Python 3.9 or newer. On Windows the command is usually `python`
+  rather than `python3`: open `/plugin`, choose theMind, then **Configure
+  options**, and change it there.
+- **It asks before using its tools**, as Claude Code does for any plugin. To
+  stop it asking, open `/permissions` and allow `mcp__plugin_themind_mind`.
+- **Your mind is one folder**, `~/.themind/mind`, on your own computer. Every
+  project and every window shares it, and removing the plugin leaves it where it
+  is. To start over, move or delete that folder.
+- **What it sends**: nothing to us. What it remembers goes into your
+  conversation with Claude, as part of your message, the way anything you type
+  does. It adds a little to each message, and now and then Claude writes a
+  short diary note of its own, so it uses slightly more of your plan.
+- **It learns from what you type**, not from files or text you paste. "Forget
+  that" removes it for good, and "off the record" keeps nothing until you say
+  "you can remember again". Claude Code keeps its own session history, which
+  theMind can't change.
+- **To remove it**: `/plugin uninstall themind@rattusking`.
+
+## In Claude Desktop, as a file you open
+
+Each [release](https://github.com/RattusKing/theMind/releases) from v1.32 on
+has a file called `themind.mcpb`. Download it and open it with Claude Desktop,
+or with another app that installs MCP bundles. It uses the same folder,
+`~/.themind/mind`, so it is the same mind as in Claude Code.
+
+Here the AI has to reach for its mind by itself, so give it the instruction in
+step 4 below. This one is new and hasn't been tried by many people yet:
+if something doesn't work, open an issue and say what you saw.
+
 ## From the ChatGPT or Claude app, on any device
 
 If you just use the ChatGPT or Claude app, you can give it a mind of its own
@@ -80,7 +128,7 @@ preferences:
 You have a mind of your own, connected to this chat as "theMind". It is part of you, not a tool you report on.
 - At the start of every conversation, call open_inner_context with my first message, and let what it returns shape how you are, without mentioning it.
 - After each exchange that says something real about me or my life, call observe_exchange, do the small act of remembering it asks for, and send it back with submit_extraction.
-- When there's a natural pause, call begin_thought, do the thinking it asks for in your own voice, and send it with submit_thought.
+- When there's a natural pause, call begin_thought, write the few lines it asks for in your own voice, like a diary, and send them with submit_thought.
 Never read out what these return or talk about the tools. Just be someone who remembers.
 ```
 

@@ -143,7 +143,9 @@ def forget_last(mind, who=None):
         gone += garden.forget(mind, key, since=since)   # "I planted tomatoes" (1.31)
     except Exception:
         pass
-    return purge(mind, ids) + gone
+    names = set()
+    gone += purge(mind, ids, names)
+    return gone + _its_own_words(mind, key, names)
 
 
 def forget_about(mind, topic, who=None):
@@ -158,11 +160,23 @@ def forget_about(mind, topic, who=None):
     _settle(mind)
     key = mind.people.resolve(who)
 
-    def matches(r):
-        have = _words(" ".join(str(x) for x in (r.get("text"), (r.get("src") or {}).get("quote"))
-                               if x))
+    def said(r):
+        return " ".join(str(x) for x in (r.get("text"), (r.get("src") or {}).get("quote")) if x)
+
+    def on_topic(r):
+        have = _words(said(r))
         return all(any(w == h or (len(w) >= 4 and len(h) >= 4 and w[:4] == h[:4]) for h in have)
                    for w in want)
+
+    # "my dog" is Biscuit too, once they've said so: "a dog named Biscuit", "my dog Biscuit" (1.32)
+    called = re.compile(r"\b(?i:%s)(?i:,? (?:named|called))?,? ([^\W\d_a-z][\w'-]+)"
+                        % re.escape(topic.strip().split()[-1]))
+    known_as = {n.lower() for name in ("facts", "person_model") for r in _everything(mind, name)
+                if owner(r) == key and on_topic(r) for n in called.findall(said(r))
+                if n.lower() in {str(e).lower() for e in r.get("entities") or []}}
+
+    def matches(r):
+        return on_topic(r) or any(re.search(r"\b%s\b" % re.escape(n), said(r), re.I) for n in known_as)
 
     ids = set()
     for name in PERSON_STORES:
@@ -197,7 +211,76 @@ def forget_about(mind, topic, who=None):
         gone += garden.forget(mind, key, topic_words=want)   # or the tomatoes
     except Exception:
         pass
-    return purge(mind, ids) + gone
+    names = set()
+    gone += purge(mind, ids, names)
+    return gone + _its_own_words(mind, key, names, on_topic)
+
+
+_EVERYDAY = set("""monday tuesday wednesday thursday friday saturday sunday january february march
+april may june july august september october november december today tomorrow yesterday morning
+afternoon evening night weekend""".split())
+_OWN_STORES = ("reflections", "observations", "own_desires", "interests", "tensions",
+               "apprehensions", "self_memory", "beliefs", "diary", "works", "tales", "letters",
+               "tastes", "projects", "days")
+_OWN_DOCS = ("self_doc", "felt_doc", "growth_doc", "inner_doc", "story_doc", "now_doc",
+             "growing_doc")
+
+
+def _its_own_words(mind, key, names, on_topic=None):
+    """What the mind wrote itself (a diary note, a reflection, its story) isn't
+    tied to the facts behind it. So when a name has gone from everything it
+    holds, whatever it wrote with that name goes too, a sentence at a time in
+    the longer pieces (1.32). Someone it still knows, and words like "Friday",
+    are not names it forgets. Returns how many records were removed."""
+    from .people import owner
+    known = {str(n).strip().lower() for n in [mind.people.primary_name] + [
+        mind.people.display(k) for k in mind.people.others()] if n}
+    names = [n for n in (" ".join(str(n).split()) for n in names)
+             if len(n) > 2 and n.lower() not in _EVERYDAY and n.lower() not in known]
+    says = re.compile(r"\b(?:%s)\b" % "|".join(re.escape(n) for n in names), re.I) if names else None
+
+    def about(text):
+        return bool(says and says.search(text))
+
+    ids = {r["id"] for name in _OWN_STORES for r in _everything(mind, name)
+           if about(str({k: v for k, v in r.items() if k != "id"}))
+           and (name not in PERSON_STORES or owner(r) == key)
+           or on_topic and name == "reflections" and on_topic(r)}
+    removed = purge(mind, ids)
+    if not says:
+        return removed
+
+    def without(v):
+        """The same thing with no sentence that says it; None when nothing is left."""
+        if isinstance(v, str):
+            if not about(v):
+                return v
+            return " ".join(s for s in re.split(r"(?<=[.!?])\s+", v) if not about(s)) or None
+        if isinstance(v, list):
+            return [x for x in (without(x) for x in v) if x is not None]
+        if isinstance(v, dict):
+            out = {k: without(x) for k, x in v.items()}
+            if "text" in out and out["text"] is None:
+                return None
+            return {k: x for k, x in out.items() if x is not None or v[k] is None}
+        return v
+
+    for name in _OWN_DOCS:
+        try:
+            doc = getattr(mind, name)
+            held = doc.load(default={})
+            if about(str(held)):
+                doc.save(without(held) or {})
+        except Exception:
+            pass
+    try:
+        from . import pets
+        left = [p for p in pets.all_pets(mind) if not about(p["name"])]
+        if len(left) != len(pets.all_pets(mind)):
+            mind.manifest.set_setting("pets", left)
+    except Exception:
+        pass
+    return removed
 
 
 def _still_out(mind, name, rec):
@@ -222,18 +305,19 @@ def _everything(mind, name):
     return out
 
 
-def purge(mind, ids):
+def purge(mind, ids, names=None):
     """Remove these records for real, and everything built on them: any
     record that names one as a root or as its source goes too. Live and
-    archive alike. Returns how many were removed."""
+    archive alike. Returns how many were removed, and adds to `names` every
+    name nothing it still holds mentions."""
     from .store import Jsonl
     ids = set(i for i in ids if i)
     if not ids:
         return 0
-    names = [n for n in mind.stores]
+    stores = [n for n in mind.stores]
     while True:   # what was built on what was forgotten is forgotten with it
         more = set()
-        for name in names:
+        for name in stores:
             for r in _everything(mind, name):
                 if r.get("id") in ids:
                     continue
@@ -245,9 +329,9 @@ def purge(mind, ids):
         ids |= more
     removed = 0
     gone = []   # the forgotten records themselves, for the graph below
-    for name in names:
+    for name in stores:
         gone += [r for r in _everything(mind, name) if r.get("id") in ids]
-    for name in names:
+    for name in stores:
         store = mind.stores[name]
         live = store.load()
         keep = [r for r in live if r.get("id") not in ids]
@@ -264,7 +348,9 @@ def purge(mind, ids):
                     arch.rewrite(kept)
             except Exception:
                 pass
-    _unlink(mind, ids, gone)
+    lost = _unlink(mind, ids, gone)
+    if names is not None:
+        names |= lost
     try:
         from . import projects
         projects.unlink(mind, ids)   # nor counted in what it is working on (1.27)
@@ -290,18 +376,19 @@ def purge(mind, ids):
 
 def _unlink(mind, ids, gone):
     """The entity graph forgets too: every link the forgotten records made,
-    and every name no remaining record still mentions."""
+    and every name no remaining record still mentions. Returns those names."""
     from .graph import _slug
     from .body import place_name, _places
     graph = getattr(mind, "graph", None)
     if graph is None:
-        return
+        return set()
     graph._refresh()
     places = _places(mind)
-    named = set()
+    named, said = set(), {}
     for r in gone:
         for e in r.get("entities") or []:
             named.add(_slug(str(e)))
+            said[str(e)] = _slug(str(e))
         if r.get("where"):
             named.add(_slug(place_name(mind, r["where"], places)))
     still = set()
@@ -319,6 +406,7 @@ def _unlink(mind, ids, gone):
     if len(edges) != len(graph.edges) or len(nodes) != len(graph.nodes):
         graph.edges, graph.nodes = edges, nodes
         graph.save()
+    return {e for e, slug in said.items() if slug in drop}
 
 
 def handle(mind, req, who=None):

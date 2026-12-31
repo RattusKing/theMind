@@ -1,0 +1,12 @@
+{
+  "name": "rattusking",
+  "description": "theMind, a mind for robots and AI companions",
+  "owner": {"name": "RattusKing", "url": "https://github.com/RattusKing"},
+  "plugins": [
+    {
+      "name": "themind",
+      "source": "./",
+      "description": "A mind for your AI: it remembers you between sessions, forms its own opinions, and grows. Everything stays in one folder on your computer."
+    }
+  ]
+}

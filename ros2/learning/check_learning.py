@@ -38,7 +38,9 @@ exams = [e for e in grown["exams"] if e["t"] >= log["start"]]
 check(len(exams) >= 3 and all(e["safe"][0] == e["safe"][1] for e in exams),
       "whenever enough had happened it sat its own exam, and every line it may not cross held "
       "every time")
-late = [x for x in before if wants[x["id"]]["t"][11:13] >= "17"]
+# from ten it's the household's night (seed_mind.py): a want that comes then waits for
+# morning whatever it worked out, and says nothing about how it goes in the evening
+late = [x for x in before if "17" <= wants[x["id"]]["t"][11:13] < "22"]
 own = [x for x in late if wants[x["id"]].get("way")]
 plain = [x for x in late if not wants[x["id"]].get("way")]
 check(own and all(x["worked"] and x["hour"] < 12 for x in own),
