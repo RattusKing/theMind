@@ -1,0 +1,12 @@
+#!/bin/sh
+# Starts theMind with whichever Python this computer has (themind.cmd does the
+# same on Windows), so nobody has to say what theirs is called.
+here=$(dirname "$0")
+for py in python3 python python3.14 python3.13 python3.12 python3.11 python3.10 python3.9 \
+          /opt/homebrew/bin/python3 /usr/local/bin/python3 /usr/bin/python3; do
+    if "$py" -c 'import sys; sys.exit(sys.version_info < (3, 9))' </dev/null >/dev/null 2>&1; then
+        exec "$py" "$here/server.py" "$@"
+    fi
+done
+echo "theMind needs Python 3.9 or newer, and didn't find it. Get it from https://www.python.org/downloads/ and start a new session." >&2
+exit 1

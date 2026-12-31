@@ -44,25 +44,25 @@ Type this in Claude Code:
 /plugin install themind --marketplace RattusKing/theMind
 ```
 
-If your version doesn't know that form, do it in two steps:
+Before Claude Code 2.1.275 it takes two lines. They work on newer versions too:
 
 ```
 /plugin marketplace add RattusKing/theMind
 /plugin install themind@rattusking
 ```
 
-Then start a new session and just talk. When you tell it something that lasts
+There is nothing to set up after that. Start a new session and just talk. When you tell it something that lasts
 (who someone is, what you like, a date that matters), it keeps it, and the next
 session knows it. Ask "what do you remember about me?" any time.
 
-- **You need** Python 3.9 or newer. On Windows the command is usually `python`
-  rather than `python3`: open `/plugin`, choose theMind, then **Configure
-  options**, and change it there.
+- **You need** [Python](https://www.python.org/downloads/) 3.9 or newer, on
+  Windows, macOS or Linux. It finds yours by itself, whatever it's called.
 - **It asks before using its tools**, as Claude Code does for any plugin. To
   stop it asking, open `/permissions` and allow `mcp__plugin_themind_mind`.
 - **Your mind is one folder**, `~/.themind/mind`, on your own computer. Every
   project and every window shares it, and removing the plugin leaves it where it
-  is. To start over, move or delete that folder.
+  is. To start over, move or delete that folder. To keep it somewhere else, set
+  `THEMIND_MIND` to the full path of a folder before you start Claude Code.
 - **What it sends**: nothing to us. What it remembers goes into your
   conversation with Claude, as part of your message, the way anything you type
   does. It adds a little to each message, and now and then Claude writes a
@@ -71,6 +71,12 @@ session knows it. Ask "what do you remember about me?" any time.
   that" removes it for good, and "off the record" keeps nothing until you say
   "you can remember again". Claude Code keeps its own session history, which
   theMind can't change.
+- **If it doesn't seem to remember**, open `/mcp` and look for `mind`. If it
+  failed to connect, Python is usually what's missing: install it, then start a
+  new session.
+- **If the install ended with "options not yet set"**, that was v1.32.0, and
+  nothing had gone wrong. For a version without it, open `/plugin`, go to
+  **Installed**, pick theMind and choose **Update now**.
 - **To remove it**: `/plugin uninstall themind@rattusking`.
 
 ## In Claude Desktop, as a file you open

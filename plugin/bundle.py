@@ -40,7 +40,6 @@ def version():
 
 
 def manifest():
-    folder = json.loads(_read(".claude-plugin", "plugin.json"))["userConfig"]["mind_folder"]
     return {
         "manifest_version": "0.4",
         "name": "themind",
@@ -63,8 +62,10 @@ def manifest():
                 "env": {"THEMIND_MIND": "${user_config.mind_folder}"},
             },
         },
-        "user_config": {"mind_folder": dict(folder, description=folder["description"].replace(
-            "the plugin", "theMind from this app"))},
+        "user_config": {"mind_folder": {
+            "type": "string", "title": "Where its mind lives", "default": "~/.themind/mind",
+            "description": "The folder that holds everything it remembers. It stays there if you "
+                           "remove theMind from this app."}},
         "compatibility": {"platforms": ["darwin", "linux", "win32"],
                           "runtimes": {"python": ">=3.9"}},
     }

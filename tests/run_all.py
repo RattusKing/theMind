@@ -10792,6 +10792,7 @@ print("inside an app")
 import glob as glob_P
 import importlib.util as ilu_P
 import shutil as sh_P
+import subprocess as subprocess_P
 from themind import inapp as inapp_P, privacy as privacy_P
 from themind import __version__ as VERSION_P
 from themind.envelope import make_record as rec_P
@@ -10930,6 +10931,18 @@ ok({pluginP["version"], bundleP.manifest()["version"], listP["version"], bundleP
     re.search(r"<version>([^<]+)<", file_P("ros2", "themind_ros", "package.xml")).group(1)} == {VERSION_P},
    "the plugin, the bundle, the listing and the code are one version")
 ok(marketP["plugins"][0]["name"] == pluginP["name"] == "themind" and marketP["name"] == "rattusking", "the repository is its own marketplace")
+serverP = pluginP["mcpServers"]["mind"]
+ok("userConfig" not in pluginP and serverP["command"] == "${CLAUDE_PLUGIN_ROOT}/plugin/themind",
+   "installing it leaves nothing to set, not even what Python is called")
+ok(os.name == "nt" or os.access(os.path.join(REPO_P, "plugin", "themind"), os.X_OK), "its starter can be run")
+if os.name != "nt":
+    noneP = re.sub(r"for py in .*?; do", "for py in no-python-here; do", file_P("plugin", "themind"), flags=re.S)
+    with open(os.path.join(dP, "themind"), "w") as fP:
+        fP.write(noneP)
+    gotP = subprocess_P.run(["sh", os.path.join(dP, "themind")], stdin=subprocess_P.DEVNULL, stdout=subprocess_P.PIPE,
+                            stderr=subprocess_P.PIPE)
+    ok(gotP.returncode == 1 and b"needs Python 3.9 or newer" in gotP.stderr and not gotP.stdout,
+       "without a Python it says what to get, and where")
 hooksP = [h for groups in pluginP["hooks"].values() for g in groups for h in g["hooks"]]
 ok(len(hooksP) == 3 and all(h["server"] == "plugin:themind:mind" and hasattr(inapp_P.InApp, "tool_" + h["tool"]) for h in hooksP),
    "every hook calls something that exists")
