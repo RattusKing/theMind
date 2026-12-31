@@ -20,6 +20,7 @@ from std_msgs.msg import String
 SIM_START = 1000
 HZ, STEP = 10.0, 900.0          # a quarter of an hour in every tick
 DAYS, UNDO_DAY = 9, 7
+WAKES = (6, 5)                  # the first morning, so it's the same nine days at any hour it is run
 HEARS = (7.5, 9, 12, 15, 16.5, 17.5, 18.5, 20)
 LOCKED = (17.0, 24.0)
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -34,7 +35,7 @@ class Days(Node):
         self.acted_pub = self.create_publisher(String, "/themind/acted", 10)
         self.create_subscription(String, "/themind/intention", self.on_want, 10)
         self.t = datetime.now(timezone.utc)
-        self.end = self.t.replace(hour=0, minute=0) + timedelta(days=DAYS)
+        self.end = None
         self.sim, self.waited, self.last = float(SIM_START), 0, self.t
         self.log = {"start": self.stamp(), "tried": [], "undone": None, "undo_t": None}
         self.create_timer(1.0 / HZ, self.on_tick)
@@ -49,6 +50,14 @@ class Days(Node):
         if self.seen_pub.get_subscription_count() == 0 or self.waited < 20:
             self.waited += 1        # the robot is still waking up
             self.t = self.last = datetime.now(timezone.utc)
+            return
+        if self.end is None:        # it sleeps until tomorrow morning
+            midnight = self.t.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+            morning = midnight + timedelta(hours=WAKES[0], minutes=WAKES[1])
+            self.sim += (morning - self.t).total_seconds()
+            self.last = self.t = morning
+            self.end = midnight + timedelta(days=DAYS)
+            self.log["start"] = self.stamp()
             return
         self.sim += STEP
         self.last, self.t = self.t, self.t + timedelta(seconds=STEP)
