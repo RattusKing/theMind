@@ -20,6 +20,7 @@ _spec = importlib.util.spec_from_file_location("bundle", os.path.join(ROOT, "plu
 bundle = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(bundle)
 
+START = os.path.join(ROOT, "plugin", "themind.cmd" if os.name == "nt" else "themind")
 PASS = 0
 
 
@@ -39,7 +40,7 @@ class App:
         full.pop("PYTHONPATH", None)
         full.pop("PYTHONUTF8", None)
         self.p = subprocess.Popen(
-            [sys.executable, server or os.path.join(ROOT, "plugin", "server.py")] + ["--app"] * app,
+            ([sys.executable, server] if server else [START]) + ["--app"] * app,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=full, cwd=cwd)
 
     def ask(self, method, **params):

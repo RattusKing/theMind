@@ -51,6 +51,10 @@ jobs:
           python-version: "3.12"
       - name: a conversation, another, and three windows at once
         run: python tests/plugin_check.py
+      - name: installed in the real Claude Code by someone new
+        run: |
+          npm install -g --no-fund --no-audit @anthropic-ai/claude-code@2.1.358
+          python tests/claude_code_check.py
 
   ros2:
     # The ROS 2 add-on, end to end on real ROS 2: built with colcon, the

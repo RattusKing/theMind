@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "themind"
-version = "1.32.0"
+version = "1.32.1"
 description = "A consciousness layer for robots and AI companions - plug into any LLM or ROS 2, unplug clean."
 readme = "README.md"
 requires-python = ">=3.9"

@@ -1,0 +1,4 @@
+# Windows reads this one
+*.cmd text eol=crlf
+# and these run under sh, wherever they were checked out
+plugin/themind text eol=lf

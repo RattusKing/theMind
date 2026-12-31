@@ -1,7 +1,7 @@
 {
   "name": "themind",
   "displayName": "theMind",
-  "version": "1.32.0",
+  "version": "1.32.1",
   "description": "A mind for your AI: it remembers you between sessions, forms its own opinions, and grows. Everything stays in one folder on your computer.",
   "author": {
     "name": "RattusKing",
@@ -20,13 +20,12 @@
   "icon": "./plugin/icon.png",
   "mcpServers": {
     "mind": {
-      "command": "${user_config.python}",
+      "command": "${CLAUDE_PLUGIN_ROOT}/plugin/themind",
       "args": [
-        "${CLAUDE_PLUGIN_ROOT}/plugin/server.py",
         "--app"
       ],
       "env": {
-        "THEMIND_MIND": "${user_config.mind_folder}"
+        "THEMIND_MIND": "${THEMIND_MIND:-}"
       }
     }
   },
@@ -74,19 +73,5 @@
         ]
       }
     ]
-  },
-  "userConfig": {
-    "mind_folder": {
-      "type": "string",
-      "title": "Where its mind lives",
-      "description": "The folder that holds everything it remembers. It stays there if you remove the plugin.",
-      "default": "~/.themind/mind"
-    },
-    "python": {
-      "type": "string",
-      "title": "Python command",
-      "description": "Python 3.9 or newer. On Windows this is usually python.",
-      "default": "python3"
-    }
   }
 }

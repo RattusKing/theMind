@@ -472,6 +472,13 @@ python3 companion.py --model <your model's name>      # /show to see its mind, /
 /plugin install themind --marketplace RattusKing/theMind
 ```
 
+On a Claude Code before 2.1.275, use these two instead:
+
+```
+/plugin marketplace add RattusKing/theMind
+/plugin install themind@rattusking
+```
+
 It remembers you from one session to the next, using the Claude you already
 have. Its mind is a folder on your own computer, `~/.themind/mind`, which stays
 yours if you remove the plugin.
@@ -1099,13 +1106,14 @@ python3 -m themind.bench                       # the continuity test: five simul
   has not yet been exercised against every real platform's connector
   implementation, and the one-click hosted mind for the ChatGPT and Claude apps
   has not yet been tried end to end in those apps by a real user; report what
-  you find. The Claude Code plugin has been run in real sessions on Linux, and
-  its server is tested on Windows and macOS. The one-click bundle hasn't been
+  you find. The Claude Code plugin has been run in real sessions on Linux;
+  on Windows and macOS, installing it and connecting to it is tested on every
+  change, but not yet a whole conversation. The one-click bundle hasn't been
   opened in the Claude Desktop app yet.
 
 ## Status
 
-**v1.32.0, format 0.28.** The on-disk format — what a mind is, at rest — is
+**v1.32.1, format 0.28.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
