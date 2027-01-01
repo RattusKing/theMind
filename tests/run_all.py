@@ -10952,6 +10952,9 @@ errP = io.StringIO()
 with contextlib.redirect_stderr(errP):
     ok(bundleP.main([os.path.join(dP, "no"), "V0.0.1"]) == 1 and not os.path.exists(os.path.join(dP, "no")),
        "a release tagged as another version isn't published")
+for tagP in ("V.%s", "v%s ", "%s"):
+    with contextlib.redirect_stdout(io.StringIO()):
+        ok(bundleP.main([os.path.join(dP, "typo"), tagP % VERSION_P]) == 0, "a stray dot or space in the tag is forgiven: %r" % tagP)
 specP = ilu_P.spec_from_file_location("plugin_check_p", os.path.join(REPO_P, "tests", "plugin_check.py"))
 plugin_P = ilu_P.module_from_spec(specP)
 specP.loader.exec_module(plugin_P)
@@ -10980,5 +10983,97 @@ ok(all("off the record" in t for t in offP) and not mM2.live("facts"), "so is of
 tell_P("You can remember again."), tell_P("Remind me to call Mom tomorrow at 6.")
 ok(mM2.live("commitments") and "Perform this act" in tell_P("I hate my job.", jobP)[0], "and a reminder is heard, model or no model")
 sh_P.rmtree(dP, ignore_errors=True)
+
+# ── 62. the fact memory by itself (v1.33) ────────────────────────────────────
+import subprocess as subprocess_F
+from themind.facts import Facts as Facts_F
+
+dF = tempfile.mkdtemp()
+fF = Facts_F(os.path.join(dF, "one"))
+docF = "# Billing\n\nInvoices live in\nMySQL 8.0, and it\u2019s backed up nightly."
+
+
+def no_F(call, *a, **k):
+    try:
+        call(*a, **k)
+    except ValueError as e:
+        return str(e)
+    return ""
+
+
+oldF = fF.add("Billing stores invoices in MySQL.", source="docs/billing.md", quote="invoices live in MySQL 8.0", document=docF)
+ok(oldF["checked"] and oldF["source"] == "docs/billing.md" and not oldF["might_replace"], "a fact is kept with its source, its quote checked there")
+ok(fF.add("Backups run nightly.", "docs/billing.md", "it's backed up nightly", document=docF)["checked"], "a line break or a curly quote doesn't matter")
+ok("doesn't say" in no_F(fF.add, "Billing uses Oracle.", "docs/billing.md", "invoices live in Oracle", document=docF) and
+   "doesn't say" in no_F(fF.add, "Billing uses MySQL 8.", "docs/billing.md", "MySQL 8", document=docF) and
+   "doesn't say" in no_F(fF.add, "They live in My.", "docs/billing.md", "live in My", document=docF) and len(fF.current()) == 2,
+   "a quote that isn't in the document is refused, and so is half a word or half a version")
+ok(not fF.add("The office is in Lisbon.", "the handbook", "our Lisbon office")["checked"], "without the document it's kept, and says it wasn't checked")
+ok(all(no_F(fF.add, *a) for a in (("", "x", "y"), ("x", " ", "y"), ("x", "y", ""), ("x", "y", "..."), ("x", None, "y"))) and len(fF.current()) == 3,
+   "nothing is kept without its evidence")
+newF = fF.add("Billing stores invoices in Postgres.", "commit 3f2a91c", "move invoices to Postgres",
+              document="billing: move invoices to Postgres", replaces=oldF["id"])
+ok([f["id"] for f in fF.search("Is billing still on MySQL for invoices?")][:1] == [newF["id"]] and
+   oldF["id"] not in [f["id"] for f in fF.search("MySQL") + fF.current()], "asked about what was replaced, it answers with what replaced it")
+ok([f["id"] for f in fF.search("MySQL")] == [newF["id"]], "even when only the old one has the word")
+ok([f["text"] for f in fF.history(oldF["id"])] == [oldF["text"], newF["text"]] == [f["text"] for f in fF.history(newF["id"])] and
+   fF.history(newF["id"])[0]["replaced_by"] == newF["id"] and fF.history(newF["id"])[0]["quote"], "the old one is kept, with its evidence and what replaced it")
+ok("already replaced by " + newF["id"] in no_F(fF.add, "Billing stores invoices in Redis.", "a", "b", replaces=oldF["id"]) and
+   "already replaced" in no_F(fF.replace, oldF["id"], newF["id"]) and "no fact" in no_F(fF.retire, "fact_no", "gone") and
+   no_F(fF.replace, newF["id"], newF["id"]) and len(fF.current()) == 3, "what was already replaced can't be replaced again: whoever came second is told")
+maybeF = fF.add("Billing stores invoices in DynamoDB.", "commit 99", "invoices to DynamoDB")
+ok([f["id"] for f in maybeF["might_replace"]] == [newF["id"]] and len(fF.clashes()) == 1 and len(fF.current()) == 4,
+   "one that may contradict another says so, and nothing is decided for you")
+fF.replace(newF["id"], maybeF["id"])
+ok(not fF.clashes() and [len(fF.history(i["id"])) for i in (oldF, newF, maybeF)] == [3, 3, 3], "said afterwards, it counts the same")
+fF.retire(maybeF["id"], "billing was sold")
+ok(not fF.search("invoices MySQL Postgres DynamoDB") and fF.history(oldF["id"])[-1]["retired"] == "billing was sold", "one that ended with nothing in its place just stops coming up")
+
+aF = Facts_F(os.path.join(dF, "about"))
+aF.add("Invoices live in MySQL.", "d", "q", about=["Billing", "storage"])
+aF.add("The search service uses Postgres for storage.", "d", "q", about=["search", "storage"])
+gotF = aF.add("Billing data was moved to Postgres.", "d", "q", about=["storage", "billing "])
+ok([f["text"] for f in gotF["might_replace"]] == ["Invoices live in MySQL."] and len(aF.current(about=["billing", "storage"])) == 2,
+   "told what each is about, it finds the one that's out of date however it was worded, and only that one")
+for tF, wF in (("The API is written in Go.", "go"), ("The engine is written in C++.", "c++"), ("Images are served from S3.", "s3")):
+    aF.add(tF, "d", wF)
+    ok([f["text"] for f in aF.search("is anything in %s?" % wF)] == [tF], "a short name counts: %s" % wF)
+
+specF = ilu_P.spec_from_file_location("facts_alone_f", os.path.join(REPO_P, "examples", "facts_alone.py"))
+exF = ilu_P.module_from_spec(specF)
+specF.loader.exec_module(exF)
+for topicsF in (True, False):
+    rF = exF.run(os.path.join(dF, "many-%s" % topicsF), topicsF)
+    ok(rF["old"] == 0 and rF["first"] == rF["asked"] > 100 and rF["noticed"] == rF["unmarked"] == 30 and (rF["false_alarms"] == 0 or not topicsF),
+       "110 decisions that look alike, 60 replaced: never an old one, always the right one first (%s)" % ("about" if topicsF else "words"))
+
+# several programs at once, and a crash halfway
+manyF = os.path.join(dF, "several")
+firstF = Facts_F(manyF).add("The queue is Kafka.", "d", "q")
+codeF = ("import sys; sys.path.insert(0, %r); from themind.facts import Facts; f = Facts(%r)\n"
+         "for n in range(8): f.add('Worker %%s wrote line %%d.' %% (sys.argv[1], n), 'd', 'q')\n"
+         "try: f.add('The queue is number %%s.' %% sys.argv[1], 'd', 'q', replaces=%r); print('won')\n"
+         "except ValueError: print('told')" % (REPO_P, manyF, firstF["id"]))
+runF = [subprocess_F.Popen([sys.executable, "-c", codeF, str(n)], stdout=subprocess_F.PIPE) for n in range(4)]
+saidF = sorted(p.communicate()[0].decode().strip() for p in runF)
+ok(saidF == ["told", "told", "told", "won"] and len(Facts_F(manyF).current()) == 33 and len(Facts_F(manyF).history(firstF["id"])) == 2,
+   "four programs at once lose nothing, and only one of them replaces a fact")
+cF = Facts_F(os.path.join(dF, "crash"))
+c1F = cF.add("The cache is Redis.", "d", "q")
+keptF = open(cF._live.path, encoding="utf-8").read()
+c2F = cF.add("The cache is Varnish.", "d", "q", replaces=c1F["id"])
+with open(cF._live.path, "a", encoding="utf-8") as fhF:
+    fhF.write(keptF)                                                    # stopped before the old one left the first file
+ok([f["id"] for f in cF.current()] == [c2F["id"]] == [f["id"] for f in cF.search("Redis")], "a crash halfway never brings an old one back")
+os.remove(cF._old.path)                                                 # or before it reached the archive
+ok([f["id"] for f in cF.current()] == [c2F["id"]] and len(cF.history(c1F["id"])) == 2, "wherever it happened")
+cF._old.path = os.path.join(dF, "no-such-folder", "facts.jsonl")
+try:
+    cF.retire(c2F["id"], "x")
+    saidF = ""
+except OSError as e:
+    saidF = str(e)
+ok("couldn't write" in saidF and [f["id"] for f in cF.current()] == [c2F["id"]], "when it can't write, it says so and loses nothing")
+sh_P.rmtree(dF, ignore_errors=True)
 
 print("\nall %d assertions passed" % PASS)
