@@ -65,10 +65,11 @@ _IN = re.compile(r"\b(?:kitchen|bath\w*|bed\s?room|living|lounge|office|hall\w*|
 def _doc(mind):
     d = mind.garden_doc.load(default={}) or {}
     d = d if isinstance(d, dict) else {}
-    for k, v in (("plants", {}), ("rain", [])):
+    for k, v in (("plants", {}), ("rain", []), ("lost", [])):
         if not isinstance(d.get(k), type(v)):
             d[k] = v
     d["rain"] = [t for t in d["rain"] if isinstance(t, str)]
+    d["lost"] = [x for x in d["lost"] if isinstance(x, dict) and isinstance(x.get("name"), str) and isinstance(x.get("t"), str)]
     d["plants"] = {k: p for k, p in d["plants"].items() if isinstance(p, dict) and isinstance(p.get("name"), str) and p["name"]
                    and all(isinstance(p.get(f, []), list) for f in ("waters", "looks"))
                    and all(isinstance(t, str) for t in p.get("waters") or [])
@@ -320,6 +321,8 @@ def _keep(mind, got, by=None, body=False):
             if p is None:
                 continue
             d["plants"] = {k: v for k, v in d["plants"].items() if v is not p}
+            if not extra:   # it died; nobody took it out (1.35)
+                d["lost"] = d["lost"][-4:] + [{"name": p["name"], "t": now_iso(), "by": by or ""}]
             _save(mind, d)
         elif not looked(mind, what, act, by):
             if act == "ripe" or body:
@@ -356,7 +359,10 @@ def forget(mind, who=None, since=None, topic_words=None):
             continue
         d["plants"].pop(k)
         gone += 1
-    if gone:
+    kept = [x for x in d["lost"] if x.get("by") != by or since is not None and x["t"] < since or topic_words is not None and not (
+        topic_words and set(topic_words) & set(freedom.key(x["name"]).split()))]
+    if gone or len(kept) < len(d["lost"]):
+        d["lost"] = kept
         _save(mind, d)
     return gone
 

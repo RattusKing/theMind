@@ -487,7 +487,7 @@ ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind talk:=true \
 
 And for eyes, lights or posture, `/themind/mood` says how it is when that
 changes: hurt, asleep, tired, uncomfortable, alert, surprised, shaken, keyed up, sorry,
-frustrated, glad, curious or settled
+frustrated, sad, glad, fond, curious or settled
 (`mind.mood()` and `GET /api/mood` off ROS).
 
 When it would like to go somewhere, the robot decides. If you use Nav2,
@@ -709,7 +709,10 @@ to both and they begin as the same someone. To choose how it leans:
 It feels things its own way too. Ask it "How are you feeling?", or "What scares
 you?", or look: `robot.mind.heart("Sam")`. To have it take scares lightly:
 `robot.mind.set_heart({"afraid": {"strong": 0.2, "long": 0.2}})`; to have it feel
-things as any other mind would: `robot.mind.set_heart(False)`.
+things as any other mind would: `robot.mind.set_heart(False)`. There are a hundred
+things it can feel, each from something that happens to it:
+[FEELINGS.md](FEELINGS.md) lists them, and the ones it doesn't have. Ask it about
+any of them by name: "Do you ever get jealous?", "Are you homesick?"
 
 **A life of its own.** This one you turn on, a piece at a time.
 

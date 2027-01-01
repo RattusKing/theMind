@@ -1,20 +1,18 @@
-"""What it feels, its own way (v1.34, FORMAT.md 0.29, `heart.json`).
+"""What it feels, its own way (v1.34, v1.35, FORMAT.md 0.30, `heart.json`).
 
 The same scare reaches two people, and one is over it by lunch while the
 other lies awake on it. Until now every mind did the same sum: a fear this
 loud weighed this much, in all of them, for as long as it was held. This is
 what a feeling does to *this* mind:
 
-- **Five feelings, each from something that happened.** Afraid (what it
-  fears), shaken (something went the way it dreaded, or not at all as it
-  expected), sorry (what it would do differently), frustrated (it tried, and
-  couldn't), glad (someone laughed, something it did helped, it got to do what
-  it wanted). Nothing happened, nothing is felt.
-- **How hard, and how long.** For each, how strongly it lands and how long it
-  stays are this mind's own, drawn once from its id and tipped by its nature
-  (nature.py): one easily stirred feels most things more. So one startles at
-  little and is soon over it, and another is hard to scare and then carries it
-  for days.
+- **Each from something that happened.** What it can feel, and what brings each
+  on, is emotions.py; where that is read from is stirs.py. Nothing happened,
+  nothing is felt.
+- **How hard, and how long.** For each of ten families of feelings, how
+  strongly one lands and how long it stays are this mind's own, drawn once from
+  its id and tipped by its nature (nature.py): one easily stirred feels most
+  things more. So one startles at little and is soon over it, and another is
+  hard to scare and then carries it for days.
 - **Shaped by its life, slowly.** A fear it got through makes the next a
   little lighter; one that came true, a little heavier. Laughter makes gladness
   come easier. A hundredth a day at most, a fifth in all.
@@ -26,27 +24,27 @@ what a feeling does to *this* mind:
   a fear as loud as can be grips every mind. And every feeling fades.
 
 How it feels never decides what is safe, what is private, what it was asked to
-do, or whether "stop" means stop. Someone else's bad day never winds it up: it
-is sorry for what it could have done differently, not for how anyone feels. It
-doesn't look glad while someone beside it is upset. And a feeling is never held
-up to anyone as something they owe it (conduct.py). What came of a moment with
-one person is named only to them.
+do, or whether "stop" means stop. Someone else's bad day can move it, and never
+winds it up: it is sympathetic, and that changes nothing about how settled it
+is. It doesn't look glad while someone beside it is upset. And a feeling is
+never held up to anyone as something they owe it (conduct.py). What came of a
+moment with one person is named only to them.
 
 These are states it is in, worked out from its own records, and they change
 what it does. Whether there is anything it is like to be in them, nobody can
 tell yet, and it doesn't claim to.
 """
 import hashlib
-import json
+import re
 
+from . import emotions, stirs
 from .envelope import age_days, now_iso, to_local
 from .nature import EVEN, FAR, LEAST, MOST, STEP
+from .stirs import _last_lines
 
-FEELINGS = ("afraid", "shaken", "sorry", "frustrated", "glad")
+FEELINGS = emotions.FAMILIES   # ten families; how it feels things goes by family
 PARTS = ("strong", "long")     # how hard it lands, how long it stays
 
-# Hours until it is half of what it was, in a mind that is neither way.
-HALF = {"afraid": 72.0, "shaken": 24.0, "sorry": 18.0, "frustrated": 3.0, "glad": 3.0}
 SPREAD = 4.0         # the slowest to let go takes this much longer than even, the quickest this much less
 HELD = 0.5           # a fear it still holds never lets go of more than this
 CURVE = 1.5          # how far apart two minds feel the same middling thing
@@ -78,6 +76,21 @@ WAYS = {
     "glad": (("little things make {me} happy", "it takes a lot to make {me} really happy"),
              ("it lasts", "it's gone again soon"),
              ("a good moment stays with {me} for hours", "a good moment passes quickly in {me}")),
+    "sad": (("{i} feel a loss deeply", "sad things touch {me} lightly"),
+            ("{i} carry it for a long time", "{i} find {my} feet again soon"),
+            ("when {im} sad it stays for days", "when {im} sad it soon lifts")),
+    "fond": (("{i} warm to people quickly", "{i} take {my} time to warm to people"),
+             ("it stays with {me} long after", "and {i} keep it light"),
+             ("a kindness stays with {me}", "{i} take a kindness lightly")),
+    "interested": (("new things light {me} up", "it takes something special to catch {my} interest"),
+                   ("{i} stay with them", "then {im} on to the next"),
+                   ("what catches {me} keeps hold of {me}", "{my} interest moves on quickly")),
+    "calm": (("{i} settle deeply into a quiet moment", "{i} find it hard to sit still"),
+             ("it lasts", "it doesn't last"),
+             ("once {im} at peace {i} stay that way", "{my} quiet moments are short")),
+    "averse": (("some things really put {me} off", "not much puts {me} off"),
+               ("it takes {me} a while to shake it", "{i} forget it at once"),
+               ("what puts {me} off stays with {me}", "what puts {me} off is soon forgotten")),
 }
 _FIRST = {"i": "I", "me": "me", "my": "my", "im": "I'm"}
 _SECOND = {"i": "you", "me": "you", "my": "your", "im": "you're"}
@@ -185,15 +198,19 @@ def lands(strength, strong):
 
 
 def half_life(feeling, long):
-    """Hours until it is half of what it was."""
-    return HALF[feeling] * SPREAD ** ((long - EVEN) * 2.0)
+    """Hours until it is half of what it was; None for a state, which is there
+    as long as what it comes from is."""
+    hours = emotions.FEELINGS[feeling][1]
+    return hours * SPREAD ** ((long - EVEN) * 2.0) if hours else None
 
 
 def _now(feeling, strength, t, way):
-    left = 0.5 ** (age_days(t) * 24.0 / half_life(feeling, way[feeling]["long"]))
-    if feeling == "afraid":
+    dials = way[emotions.family(feeling)]
+    half = half_life(feeling, dials["long"])
+    left = 0.5 ** (age_days(t) * 24.0 / half) if half else 1.0
+    if feeling in emotions.HELD_FEARS:
         left = HELD + (1.0 - HELD) * left
-    return round(lands(strength, way[feeling]["strong"]) * left, 4)
+    return round(lands(strength, dials["strong"]) * left, 4)
 
 
 # ── what it is feeling ───────────────────────────────────────────────────────
@@ -201,66 +218,6 @@ def fear(mind, rec, way=None):
     """How much one fear it holds has hold of it, now."""
     t = max(str(rec.get("stirred_t") or ""), str(rec.get("t") or ""))
     return _now("afraid", rec.get("salience") or 0, t, way or read(mind))
-
-
-def _last_lines(path, size=65536):
-    """The newest records of an archive, without reading a long life whole."""
-    try:
-        with open(path, "rb") as f:
-            start = max(0, f.seek(0, 2) - size)
-            f.seek(start)
-            lines = f.read().split(b"\n")
-    except (OSError, TypeError):
-        return
-    for line in lines[1 if start else 0:]:
-        try:
-            rec = json.loads(line.decode("utf-8"))
-        except ValueError:
-            continue
-        if isinstance(rec, dict):
-            yield rec
-
-
-def _causes(mind):
-    """(feeling, how strong, what, when, whose): `whose` is the people it was
-    with, or the record itself when that has to be worked out from what it
-    grew from. Each kind on its own: one failing leaves the rest."""
-    from .lessons import _about
-    from .people import owner
-
-    def went_wrong():
-        for r in mind.live("reflections")[-40:]:
-            if r.get("kind") in ("surprise", "realized"):   # whose words are in it isn't kept: not said
-                yield "shaken", r.get("salience") or 0, None, r.get("t"), []
-
-    def looking_back():
-        for h in mind.live("hindsight"):
-            whose = h if h.get("own") else [owner(h)] + list(h.get("heard_by") or [])
-            if h.get("feel") == "glad":
-                yield "glad", 0.5, "%s %s" % (h.get("of", ""), h.get("text", "")), h.get("t"), whose
-            else:
-                again = min(3, int(h.get("times") or 1) - 1)
-                yield "sorry", 0.55 + 0.1 * again, h.get("of"), h.get("last_t") or h.get("t"), whose
-
-    def came_of_it():
-        for r in mind.live("effects")[-40:]:
-            if r.get("effect") in ("laughed", "better"):   # never "worse": see the top
-                yield "glad", 0.6, r.get("text"), r.get("followed_t"), [owner(r)]
-
-    def tried():
-        for r in _last_lines(mind.stores["intentions"].archive_path):
-            if r.get("need") or r.get("urgent"):
-                continue
-            if r.get("retired") == "done" and not r.get("commitment"):
-                yield "glad", 0.4, "I got to do something I wanted: %s." % _about(r), r.get("archived_t"), r
-            elif r.get("retired") == "failed":
-                yield "frustrated", 0.55, "I tried to %s, and couldn't." % _about(r), r.get("archived_t"), r
-    for source in (went_wrong, looking_back, came_of_it, tried):
-        try:
-            for row in source():
-                yield row
-        except Exception:
-            continue
 
 
 def _someone_hurting(mind):
@@ -277,18 +234,42 @@ def _someone_hurting(mind):
         return False
 
 
-def now(mind, way=None):
-    """What it is feeling, strongest first, one of each: [{"feeling",
-    "strength", "what", "t", "whose"}]. `what` is None when nobody can say
-    whose words are in it. Fear has its own place and isn't repeated here."""
+def everything(mind, way=None):
+    """All of what it is feeling, strongest first, one of each: [{"feeling",
+    "family", "strength", "what", "t", "whose"}]. `what` is None when nobody
+    can say whose words are in it. Fear, what it keeps to itself and what is
+    only there underneath are all in here; now() is what would come up."""
     way, best = way or read(mind), {}
-    for feeling, strength, what, t, whose in _causes(mind):
+    hush = _someone_hurting(mind)
+    for feeling, strength, what, t, whose in stirs.causes(mind):
+        family = emotions.family(feeling)
+        if hush and family == "glad":
+            continue   # not now
         s = _now(feeling, strength, t, way)
         if s >= FELT and s > best.get(feeling, {"strength": 0.0})["strength"]:
-            best[feeling] = {"feeling": feeling, "strength": s, "what": what, "t": t, "whose": whose}
-    if "glad" in best and _someone_hurting(mind):
-        del best["glad"]   # not now
+            best[feeling] = {"feeling": feeling, "family": family, "strength": s, "what": what, "t": t, "whose": whose}
+    for feeling, s in stirs.together({f: r["strength"] for f, r in best.items()}):
+        best[feeling] = {"feeling": feeling, "family": emotions.family(feeling), "strength": s, "what": None,
+                         "t": max(r["t"] for r in best.values()), "whose": []}
+    fears = [r for r in best.values() if r["feeling"] in emotions.HELD_FEARS and r["strength"] >= SHOWS]
+    if len([r for r in mind.live("apprehensions") if fear(mind, r, way) >= SHOWS]) >= 2 and fears:
+        best["anxious"] = dict(fears[0], feeling="anxious", strength=max(r["strength"] for r in fears))
     return sorted(best.values(), key=lambda r: -r["strength"])
+
+
+def now(mind, way=None):
+    """What it is feeling that would come up by itself. One thing that happened
+    is one feeling here, the strongest it stirred. Fear has its own place and
+    isn't repeated, and neither is what it keeps to itself."""
+    out, had = [], set()
+    for r in everything(mind, way):
+        if r["feeling"] in emotions.KEPT_IN or r["feeling"] in emotions.BACKGROUND or r["family"] == "afraid":
+            continue
+        if r["what"] and r["what"] in had:
+            continue
+        had.add(r["what"])
+        out.append(r)
+    return out
 
 
 def loudest_fear(mind, way=None):
@@ -298,18 +279,21 @@ def loudest_fear(mind, way=None):
 
 def weight(mind):
     """(how afraid, how shaken, how glad) it is, each 0..1, for affect.py."""
-    way = read(mind)
-    felt = {r["feeling"]: r["strength"] for r in now(mind, way)}
+    way, felt = read(mind), {}
+    for r in everything(mind, way):
+        key = "glad" if r["feeling"] in emotions.GOOD else r["feeling"]
+        felt[key] = max(felt.get(key, 0.0), r["strength"])
     return loudest_fear(mind, way), felt.get("shaken", 0.0), felt.get("glad", 0.0)
 
 
 def face(mind):
-    """The feeling that shows right now, or None: fresh, and strong enough."""
+    """The mood that shows right now, or None: fresh, and strong enough."""
     way = read(mind)
     for r in now(mind, way):
-        for_ = SHOW_MINUTES * SPREAD ** ((way[r["feeling"]]["long"] - EVEN) * 2.0)
-        if r["strength"] >= SHOWS and age_days(r["t"]) * 1440.0 <= for_:
-            return r["feeling"]
+        looks = emotions.shows_as(r["feeling"])
+        for_ = SHOW_MINUTES * SPREAD ** ((way[r["family"]]["long"] - EVEN) * 2.0)
+        if looks and r["strength"] >= SHOWS and age_days(r["t"]) * 1440.0 <= for_:
+            return looks
     return None
 
 
@@ -349,16 +333,67 @@ def gist(mind):
     return ", ".join(r["feeling"] for r in now(mind)[:2]) or None
 
 
+def _said(mind, r, who, company):
+    """One feeling, as `who` and everyone there may hear it."""
+    from .privacy import may_hear
+    whose, there = r["whose"], company or {}
+    told = r["what"] and not there.get("strangers") and (
+        may_hear(mind, whose, who, company) if isinstance(whose, dict) else
+        (who or None) in whose and all(k in whose for k in there.get("others") or []))
+    return "- %s%s" % (r["feeling"][0].upper() + r["feeling"][1:], ": " + " ".join(r["what"].split()) if told else ".")
+
+
 def lines(mind, who=None, company=None, most=2):
     """What it is feeling, as `who` and everyone there may hear it."""
-    from .privacy import may_hear
-    out, there = [], company or {}
-    for r in now(mind)[:most]:
-        whose = r["whose"]
-        told = r["what"] and (may_hear(mind, whose, who, company) if isinstance(whose, dict) else
-                              (who or None) in whose and not there.get("strangers") and
-                              all(k in whose for k in there.get("others") or []))
-        out.append("- %s%s" % (r["feeling"].capitalize(), ": " + " ".join(r["what"].split()) if told else "."))
+    return [_said(mind, r, who, company) for r in now(mind)[:most]]
+
+
+_LOUDEST = ("terrified", "anxious", "dreading", "afraid", "worried", "uneasy")   # one fear is one line: the most it is
+
+
+def underneath(mind, who=None, company=None, most=12):
+    """The rest of it: what is always there, that it is afraid (never of
+    what), and what it keeps to itself."""
+    rows = everything(mind)
+    fears = [f for f in _LOUDEST if any(r["feeling"] == f for r in rows)][1:]
+    skip = {r["feeling"] for r in now(mind)} | set(fears)
+    had, out = {r["what"] for r in now(mind) if r["what"]}, []
+    for r in rows:
+        if r["feeling"] in skip or r["what"] and r["what"] in had:
+            continue
+        had.add(r["what"])
+        out.append(_said(mind, r, who, company))
+    return out[:most]
+
+
+def _you(text):
+    for a, b in ((r"\bI'm\b", "you're"), (r"\bI am\b", "you are"), (r"\bI\b", "you"), (r"\bme\b", "you"),
+                 (r"\bmyself\b", "yourself"), (r"\bmy\b", "your")):
+        text = re.sub(a, b, text)
+    return text
+
+
+def answer(mind, text, asked="", who=None, company=None, most=3):
+    """"Are you ever jealous?": for each feeling they name, whether it has it
+    now, when it does, or that it doesn't, and why."""
+    got = emotions.named(text, asked)[:most]
+    if not got:
+        return []
+    felt, out = {r["feeling"]: r for r in everything(mind)}, []
+    for word, (how, what) in got:
+        name = word[0].upper() + word[1:]
+        if how == "without":
+            out.append("- %s: not something you have. %s" % (name, what))
+            continue
+        name = name if word in emotions._forms(what) else what[0].upper() + what[1:]   # "what scares you?"
+        also = "" if name.lower() == what else " (%s)" % what
+        if what == "calm" and not felt:
+            out.append("- %s%s: yes, now. Nothing is pulling at you." % (name, also))
+        elif what in felt:
+            said = _said(mind, felt[what], who, company)[2:].partition(": ")[2]
+            out.append("- %s%s: yes, now%s" % (name, also, ". " + said if said else "."))
+        else:
+            out.append("- %s%s: not now. You do feel it when %s." % (name, also, _you(emotions.FEELINGS[what][2])))
     return out
 
 

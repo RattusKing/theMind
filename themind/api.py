@@ -890,11 +890,12 @@ def spec(base_url=""):
                                  method="get", params=(("who", _WHO), ("present", _PRESENT),
                                                        ("strangers", _STRANGERS)))},
         "/api/heart": {
-            "get": _op("getHeart", "What it is feeling, as `who` may hear it, and how it feels things: how "
-                       "hard each feeling lands and how long it stays", method="get",
+            "get": _op("getHeart", "What it is feeling, as `who` may hear it (`now`: what would come up; "
+                       "`underneath`: the rest, which is only said when asked), and how it feels things: how "
+                       "hard each family of feelings lands and how long it stays", method="get",
                        params=(("who", _WHO), ("present", _PRESENT), ("strangers", _STRANGERS))),
             "post": _op("setHeart", "Choose how it feels things: `ways` as an object of feelings (afraid, "
-                        "shaken, sorry, frustrated, glad), each with strong and long (0 to 1), false for "
+                        "shaken, sorry, frustrated, glad, sad, fond, interested, calm, averse), each with strong and long (0 to 1), false for "
                         "the same as any other mind, true or null for its own",
                         {"type": "object", "properties": {"ways": {
                             "type": ["object", "boolean", "null"],
@@ -1050,7 +1051,7 @@ def spec(base_url=""):
         "/api/mood": {"get": _op(
             "getMood", "How it is right now, for a body to show (eyes, lights, posture, "
             "tone): label (hurt, asleep, tired, uncomfortable, alert, surprised, shaken, keyed up, sorry, "
-            "frustrated, glad, curious, settled), "
+            "frustrated, sad, glad, fond, curious, settled), "
             "activation, strain and energy. How much, never what", method="get")},
         "/api/intend": {"get": _op(
             "getIntention", "Something it would like to do with its body, or null. An offer "

@@ -650,17 +650,36 @@ class Mind:
 
     def heart(self, who=None, present=None, strangers=False):
         """What it is feeling, and how it feels things (1.34): `{"now":
-        ["Glad: I said something, and Sam laughed."], "ways": {"afraid":
-        {"strong": 0..1, "long": 0..1}, ...}, "words": "A scare hits me hard,
-        but I'm over it quickly."}`. `strong` is how hard a feeling lands,
-        `long` how long it stays; 0.5 is neither way. What a feeling came of
-        is told only to those who were part of it."""
+        ["Amused: I said something, and Sam laughed."], "underneath":
+        ["Fond: I'm with Sam, ..."], "ways": {"afraid": {"strong": 0..1,
+        "long": 0..1}, ...}, "words": "A scare hits me hard, but I'm over it
+        quickly."}`. `now` is what would come up by itself; `underneath` (1.35)
+        what is always there, that it is afraid, and what it keeps to itself.
+        `strong` is how hard a family of feelings lands, `long` how long it
+        stays; 0.5 is neither way. What a feeling came of is told only to
+        those who were part of it."""
         from . import heart
         try:
-            felt = heart.lines(self, self.people.resolve(who), self.company(who, present, strangers))
+            who_, there = self.people.resolve(who), self.company(who, present, strangers)
+            felt, under = heart.lines(self, who_, there, most=6), heart.underneath(self, who_, there)
         except Exception:
-            felt = []
-        return {"now": [f[2:] for f in felt], "ways": heart.read(self), "words": heart.first_person(self)}
+            felt, under = [], []
+        return {"now": [f[2:] for f in felt], "underneath": [f[2:] for f in under], "ways": heart.read(self), "words": heart.first_person(self)}
+
+    def can_feel(self, word=None):
+        """The feelings it can have, and what brings each on (1.35): `{"glad":
+        {"family": "glad", "when": "something I did was good for someone..."},
+        ...}`. With a word ("jealousy"), just that: `{"feeling", "has", "when"
+        or "why"}`, or None for a word that is no feeling it knows."""
+        from . import emotions
+        if word is None:
+            return {n: {"family": row[0], "when": row[2]} for n, row in emotions.FEELINGS.items()}
+        got = emotions.lookup(word)
+        if got is None:
+            return None
+        if got[0] == "has":
+            return {"feeling": got[1], "has": True, "when": emotions.FEELINGS[got[1]][2]}
+        return {"feeling": str(word), "has": False, "why": got[1]}
 
     def set_heart(self, ways=None):
         """Choose how it feels things: `{"afraid": {"strong": 0.2}, ...}` (the
@@ -1137,8 +1156,8 @@ class Mind:
         """How it is right now, coarsely, for a body to show (eyes, lights,
         posture, tone): `{"label", "activation", "strain", "energy"}`. The
         label is one of hurt, asleep (1.23), tired, uncomfortable, alert, surprised (1.26),
-        shaken (1.34), keyed up, sorry, frustrated, glad (1.34), curious or
-        settled. It says how much, never what: no fear or want by name."""
+        shaken (1.34), keyed up, sorry, frustrated, sad (1.35), glad (1.34),
+        fond (1.35), curious or settled. It says how much, never what: no fear or want by name."""
         try:
             from .affect import mood
             return mood(self)
@@ -1252,7 +1271,7 @@ class Mind:
         try:
             from . import household, pets
             household.learn(self, user_text, key)   # "this is my daughter Alice"
-            pets.learn(self, user_text)              # "our dog Rex"
+            pets.learn(self, user_text, key)         # "our dog Rex"
         except Exception:
             pass
         try:

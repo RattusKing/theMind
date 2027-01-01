@@ -644,7 +644,9 @@ Whatever it feels, it keeps to these, all mechanical and all tested:
 - **It can say why.** Asked why it wants something, the reply is given what
   that rests on.
 - **It is honest about what it is.** Asked sincerely, it says it is a robot.
-- **Its feelings stay bounded**, and other people's never wind it up.
+- **Its feelings stay bounded**, and other people's never wind it up. What might
+  lean on someone (it's lonely, it was hurt) it says only when asked, and never
+  shows. [What it can feel](../../FEELINGS.md), all hundred of them.
 
 `ros2/android_check.sh` runs an afternoon of all of this on real ROS 2:
 Sam looking sad and sounding shaky, the robot checking in, saying why it
@@ -673,8 +675,10 @@ robot shows feelings with: eyes, lights, posture, tone of voice.
 | `keyed up` | something is on its mind |
 | `sorry` | it would do something differently, now |
 | `frustrated` | it tried something, and couldn't |
+| `sad` | something ended, or it lost something it looked after |
 | `glad` | someone laughed, or something it did helped, or it got to do what it wanted |
-| `curious` | there is something of its own it would like to do |
+| `fond` | someone hugged it, or something went well for someone, or a child or a pet is near |
+| `curious` | something caught its interest, or there is something of its own it would like to do |
 | `settled` | nothing in particular |
 
 Worst first: a body in trouble shows before anything else. `activation` and

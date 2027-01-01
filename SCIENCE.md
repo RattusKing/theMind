@@ -407,6 +407,20 @@ truth:
     job emotions are thought to do. Whether any of them is felt is the question
     this page can't answer, and when someone asks, the mind says so. It adds no
     indicator.
+24. ~~**A hundred feelings**~~ — **shipped, v1.35, format 0.30.** Five states were
+    a start. Nine published lists of the emotions were put together, 208 words,
+    and each was asked what would have to happen to this mind for it to feel
+    that. The question comes from appraisal theory, which holds that an emotion
+    is what a kind of event amounts to for someone: [Ortony, Clore and
+    Collins](https://www.cs.uky.edu/~sgware/reading/papers/adam2009logical.pdf)
+    sort 22 of them that way, and [Cowen and
+    Keltner](https://pubmed.ncbi.nlm.nih.gov/28874542/) found people telling 27
+    apart. 161 of the words have an answer in its own records, as a hundred
+    states ([FEELINGS.md](FEELINGS.md)). The other 47 it was deliberately not
+    given: what is aimed at a person, what wants what is theirs, and what would
+    stop it thinking. This is a model of what brings emotions on, and a fair one.
+    It isn't evidence that any of them is felt, and a longer list doesn't make it
+    likelier. It adds no indicator.
 
 Every indicator that can be built at this layer now has something built for
 it. That is a statement about a checklist. It does not show that there is

@@ -65,8 +65,8 @@ Topics it publishes (std_msgs/String, JSON):
     /themind/mood         when how it is changes: {"label", "activation", "strain",
                           "energy"}, for eyes, lights, posture or tone of voice.
                           label is hurt, asleep, tired, uncomfortable, alert,
-                          surprised, shaken, keyed up, sorry, frustrated, glad,
-                          curious or settled. How much, never what
+                          surprised, shaken, keyed up, sorry, frustrated, sad,
+                          glad, fond, curious or settled. How much, never what
     /themind/state        now and then: {"where", "present", "body", "stage",
                           "mood", "on_its_mind", "would_like"}
     /themind/expecting    on arriving somewhere it knows, what it pictures there:

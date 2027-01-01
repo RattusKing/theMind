@@ -108,7 +108,7 @@ def note(mind):
 # How it is, for a body to show (v1.16). Worst first: a body in trouble shows
 # that before anything else, as anything with a body does.
 MOODS = ("hurt", "asleep", "tired", "uncomfortable", "alert", "surprised", "shaken", "keyed up",
-         "sorry", "frustrated", "glad", "curious", "settled")
+         "sorry", "frustrated", "sad", "glad", "fond", "curious", "settled")
 
 
 def mood(mind):
@@ -119,10 +119,11 @@ def mood(mind):
       spoken to it for half an hour; 1.23), tired (energy low), uncomfortable
       (heat or strain), alert (how activated it is), surprised (something just
       wasn't as it pictured, for a minute or so; 1.26), shaken, keyed up,
-      sorry, frustrated or glad (for half an hour or so after something made
-      it so, longer or shorter by its own way of feeling things; 1.34),
-      curious (there is something of its own it would like to do), else
-      settled.
+      sorry, frustrated, sad, glad or fond (for half an hour or so after
+      something made it so, longer or shorter by its own way of feeling
+      things; 1.34, 1.35), curious (something caught it, or there is something
+      of its own it would like to do), else settled. What it keeps to itself
+      (lonely, missing someone, hurt...) never shows here (emotions.py).
     - `activation` is the charge above, 0..1; `strain` is how much of its
       own condition is against it, 0..1; `energy` is its battery, 0..1, or
       None when there is no fresh reading.
@@ -180,7 +181,7 @@ def mood(mind):
         label = "alert"
     elif surprised:
         label = "surprised"
-    elif felt == "shaken":
+    elif felt in ("surprised", "shaken"):
         label = felt
     elif activation >= MIN_CHARGE:
         label = "keyed up"
