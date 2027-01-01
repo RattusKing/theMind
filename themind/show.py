@@ -89,9 +89,11 @@ def report(mind):
     except Exception:
         pass
     try:
-        from . import nature, projects, tastes, values
+        from . import heart, nature, projects, tastes, values
         out["nature"] = nature.first_person(mind)
         out["leanings"] = nature.read(mind)
+        out["feels_things"] = heart.first_person(mind, most=3)
+        out["feeling"] = heart.gist(mind)
         out["values"] = ["%s (%s; %s)" % (v["text"].rstrip("."), v["stage"], values.because(v))
                          for v in values.held(mind)]
         out["likes"] = [r["text"] for r in tastes.held(mind, everything=True)]
@@ -212,6 +214,12 @@ def render(r):
     if r.get("nature"):
         head("HOW IT LEANS (its own nature, underneath the character it's given)")
         item(r["nature"])
+    if r.get("feels_things") or r.get("feeling"):
+        head("HOW IT FEELS THINGS (its own way)")
+        if r.get("feels_things"):
+            item(r["feels_things"])
+        if r.get("feeling"):
+            item("Right now: %s." % r["feeling"])
     head("WHERE IT STANDS ON ITS OWN EXPERIENCE")
     stance = r.get("stance") or {}
     if stance.get("text"):

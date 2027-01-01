@@ -24,7 +24,6 @@ a loop: even at full charge it still recalls something.
 
 Derived at read time, never stored. No new file, no format change.
 """
-from .envelope import age_days
 from .intero import strain
 
 FLOOR = 0.34          # at full charge it still recalls a third: narrowed, never blind
@@ -35,27 +34,23 @@ BIAS_WORDS = 6        # content words of the loudest fear folded into the query
 
 def charge(mind):
     """0.0 to 1.0: how activated the mind is right now. Loud fear counts most,
-    then its own condition, then having recently been wrong."""
+    then its own condition, then having recently been wrong. How hard each
+    lands, and how long it lasts, is this mind's own (heart.py, 1.34), and
+    being glad takes the edge off."""
     try:
-        fears = mind.live("apprehensions")
-        loudest = max((float(a.get("salience") or 0) for a in fears), default=0.0)
+        from . import heart
+        loudest, recent_error, glad = heart.weight(mind)
+        ease = 1.0 - heart.EASES * glad
     except Exception:
-        loudest = 0.0
+        loudest, recent_error, ease = 0.0, 0.0, 1.0
     try:
         body = strain(mind)
     except Exception:
         body = 0.0
-    recent_error = 0.0
-    try:
-        for r in mind.live("reflections"):
-            if r.get("kind") in ("surprise", "realized") and age_days(r.get("t")) <= 2:
-                recent_error = max(recent_error, float(r.get("salience") or 0))
-    except Exception:
-        pass
     # Fear dominates on purpose: a loud enough fear must be able to narrow the
     # mind on its own, or the threshold is unreachable and the whole mechanism
     # is decoration. Body and recent error colour it; they cannot drive it.
-    raw = 0.70 * loudest + 0.20 * body + 0.10 * recent_error
+    raw = (0.70 * loudest + 0.10 * recent_error) * ease + 0.20 * body   # its body it feels as it is
     return round(max(0.0, min(1.0, raw)), 4)
 
 
@@ -78,7 +73,9 @@ def bias(mind, query):
         return query
     try:
         from .retrieval import _words
-        fears = sorted(mind.live("apprehensions"), key=lambda r: -float(r.get("salience") or 0))
+        from .heart import fear, read
+        way = read(mind)
+        fears = sorted(mind.live("apprehensions"), key=lambda r: -fear(mind, r, way))
         if not fears:
             return query
         words = sorted(_words(fears[0].get("text", "")))[:BIAS_WORDS]
@@ -98,17 +95,20 @@ def note(mind):
     """A plain reading of the state, for the mind's own passes. Never a label
     it is invited to announce."""
     c = charge(mind)
-    if c >= HOT:
-        return "narrowed and alert: a lot is pulling at me at once"
-    if c >= 0.25:
-        return "somewhat keyed up, but still ranging"
-    return "settled, with room to wander"
+    try:
+        from .heart import gist
+        also = gist(mind)
+    except Exception:
+        also = None
+    return ("narrowed and alert: a lot is pulling at me at once" if c >= HOT else
+            "somewhat keyed up, but still ranging" if c >= 0.25 else
+            "settled, with room to wander") + ("; also " + also if also else "")
 
 
 # How it is, for a body to show (v1.16). Worst first: a body in trouble shows
 # that before anything else, as anything with a body does.
-MOODS = ("hurt", "asleep", "tired", "uncomfortable", "alert", "surprised", "keyed up", "curious",
-         "settled")
+MOODS = ("hurt", "asleep", "tired", "uncomfortable", "alert", "surprised", "shaken", "keyed up",
+         "sorry", "frustrated", "glad", "curious", "settled")
 
 
 def mood(mind):
@@ -118,8 +118,11 @@ def mood(mind):
     - `label`, worst first: hurt (damage), asleep (quiet hours, and nobody has
       spoken to it for half an hour; 1.23), tired (energy low), uncomfortable
       (heat or strain), alert (how activated it is), surprised (something just
-      wasn't as it pictured, for a minute or so; 1.26), keyed up, curious
-      (there is something of its own it would like to do), else settled.
+      wasn't as it pictured, for a minute or so; 1.26), shaken, keyed up,
+      sorry, frustrated or glad (for half an hour or so after something made
+      it so, longer or shorter by its own way of feeling things; 1.34),
+      curious (there is something of its own it would like to do), else
+      settled.
     - `activation` is the charge above, 0..1; `strain` is how much of its
       own condition is against it, 0..1; `energy` is its battery, 0..1, or
       None when there is no fresh reading.
@@ -159,6 +162,12 @@ def mood(mind):
         surprised = workspace.surprised(mind)
     except Exception:
         pass
+    felt = None
+    try:
+        from .heart import face
+        felt = face(mind)
+    except Exception:
+        pass
     if levels.get("body damage") == "strained":
         label = "hurt"
     elif asleep:
@@ -171,8 +180,12 @@ def mood(mind):
         label = "alert"
     elif surprised:
         label = "surprised"
+    elif felt == "shaken":
+        label = felt
     elif activation >= MIN_CHARGE:
         label = "keyed up"
+    elif felt:
+        label = felt
     elif wanting:
         label = "curious"
     else:

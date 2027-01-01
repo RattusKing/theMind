@@ -669,7 +669,11 @@ robot shows feelings with: eyes, lights, posture, tone of voice.
 | `uncomfortable` | it is running hot, or strained |
 | `alert` | a lot is pulling at it at once |
 | `surprised` | something just wasn't as it pictured, for a minute or so |
+| `shaken` | something went the way it dreaded, or not at all as it expected |
 | `keyed up` | something is on its mind |
+| `sorry` | it would do something differently, now |
+| `frustrated` | it tried something, and couldn't |
+| `glad` | someone laughed, or something it did helped, or it got to do what it wanted |
 | `curious` | there is something of its own it would like to do |
 | `settled` | nothing in particular |
 

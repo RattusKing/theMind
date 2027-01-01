@@ -25,7 +25,9 @@ mechanical: no model decides whether they apply.
 - **It is honest about what it is.** Asked sincerely whether it is human, it
   says it is not.
 - **Its feelings stay bounded.** Affect is derived from evidence and fades
-  with time (affect.py); nothing here can wind it up past its ceiling.
+  with time (affect.py); nothing here can wind it up past its ceiling. Minds
+  differ in how hard a thing lands and how long it stays (heart.py), and in
+  none of them does that touch a line on this page.
 """
 import re
 from datetime import timedelta

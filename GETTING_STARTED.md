@@ -486,7 +486,8 @@ ros2 launch themind_ros themind.launch.py mind:=/home/robot/mind talk:=true \
 ```
 
 And for eyes, lights or posture, `/themind/mood` says how it is when that
-changes: hurt, asleep, tired, uncomfortable, alert, surprised, keyed up, curious or settled
+changes: hurt, asleep, tired, uncomfortable, alert, surprised, shaken, keyed up, sorry,
+frustrated, glad, curious or settled
 (`mind.mood()` and `GET /api/mood` off ROS).
 
 When it would like to go somewhere, the robot decides. If you use Nav2,
@@ -704,6 +705,11 @@ it sleeps on a day. **Two robots? Start a new mind for each.** Copy one folder
 to both and they begin as the same someone. To choose how it leans:
 `robot.mind.set_nature({"playful": 0.9})`; to have it lean no way at all:
 `robot.mind.set_nature(False)`.
+
+It feels things its own way too. Ask it "How are you feeling?", or "What scares
+you?", or look: `robot.mind.heart("Sam")`. To have it take scares lightly:
+`robot.mind.set_heart({"afraid": {"strong": 0.2, "long": 0.2}})`; to have it feel
+things as any other mind would: `robot.mind.set_heart(False)`.
 
 **A life of its own.** This one you turn on, a piece at a time.
 
@@ -950,8 +956,9 @@ typically a fraction of what the conversation itself costs.
 **Does it change my AI's personality?** Your app still defines who the AI is,
 and its instructions come first. theMind supplies what it remembers and holds
 inside. Since v1.27 that includes a light temperament of its own underneath,
-so no two are the same; a mind you already had grows into it over a month. To
-do without: `mind.set_nature(False)`.
+so no two are the same, and since v1.34 its own way of feeling things; a mind
+you already had grows into both over a month. To do without:
+`mind.set_nature(False)`, which evens out both.
 
 **What if theMind breaks?** Your chat keeps working. On any internal failure
 the request goes through untouched — that's a design guarantee, and the test

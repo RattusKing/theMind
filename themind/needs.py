@@ -55,6 +55,11 @@ def _contact(mind):
     if not newest:
         return "unknown", "no one has spoken to me yet"
     days = age_days(newest)
+    try:
+        from .nature import lean
+        days *= lean(mind, "sociable", 0.5)   # one that loves company misses it sooner (1.34)
+    except Exception:
+        pass
     if days < 3:
         return "met", "I have been spoken to recently"
     if days < 14:

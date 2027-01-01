@@ -8,7 +8,7 @@ import os
 from .envelope import age_days, now_iso
 from .store import JsonDoc
 
-FORMAT = "themind/0.28"
+FORMAT = "themind/0.29"
 
 
 def _minor(fmt):
@@ -36,6 +36,8 @@ class Manifest:
             if _minor(fmt) < 24 and age_days(data.get("created")) > 1 and \
                     not old.get("nature_from"):
                 old["nature_from"] = now_iso()   # already someone: it grows into its nature
+            if _minor(fmt) < 29 and age_days(data.get("created")) > 1 and not old.get("heart_from"):
+                old["heart_from"] = now_iso()    # and into its own way of feeling things
         data.setdefault("state", {})
         data.setdefault("settings", {})   # per-mind choices the host makes, not the mind
         st = data["state"]

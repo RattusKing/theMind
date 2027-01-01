@@ -22,11 +22,12 @@ PASS = 0
 # Every mind is born leaning its own way (nature.py), so two runs would not be
 # alike. The sections before 55 test everything else, so there every mind is even;
 # MIND_NATURES=1 runs them all with whatever natures they are born with.
-from themind import nature as _nature, tastes as _tastes  # noqa: E402
-_DRAWN, _AFFINITY = _nature.drawn, _tastes.affinity
+from themind import heart as _heart, nature as _nature, tastes as _tastes  # noqa: E402
+_DRAWN, _AFFINITY, _FEELS = _nature.drawn, _tastes.affinity, _heart.drawn
 if not os.environ.get("MIND_NATURES"):
     _nature.drawn = lambda mind_id: {d: _nature.EVEN for d in _nature.DIALS}
     _tastes.affinity = lambda mind, name: 0.0
+    _heart.drawn = lambda mind_id: _heart._even()
 
 
 def ok(cond, label):
@@ -1146,10 +1147,10 @@ due_names = {n for n, _ in due_fn(mindB)}
 ok({"desire", "inner_state", "expect", "story"} <= due_names,
    "a pass that never ran is overdue, never fresh (the benchmark's first catch)")
 
-_even = _nature.drawn, _tastes.affinity
-_nature.drawn, _tastes.affinity = _DRAWN, _AFFINITY   # as anyone runs it: minds as they are born
+_even = _nature.drawn, _tastes.affinity, _heart.drawn
+_nature.drawn, _tastes.affinity, _heart.drawn = _DRAWN, _AFFINITY, _FEELS   # as anyone runs it: minds as they are born
 passedB, totalB, reportB = bench_mod.run()
-_nature.drawn, _tastes.affinity = _even
+_nature.drawn, _tastes.affinity, _heart.drawn = _even
 ok(passedB == totalB == 50,
    "the continuity test holds full marks: %d/%d over %d simulated weeks"
    % (passedB, totalB, len(bench_mod.WEEKS)) + "".join(
@@ -3484,7 +3485,7 @@ mB, dB = fresh()
 ctx0 = mB.context("hello there")
 ok(not any(t in ctx0 for t in ("WHERE YOU ARE (", "HOW YOUR BODY IS", "WHAT YOU'VE LIVED")),
    "a mind never given a body has none of it: nothing new reaches its context")
-ok(mB.manifest.data["format"] == "themind/0.28", "the format is 0.28")
+ok(mB.manifest.data["format"] == "themind/0.29", "the format is 0.29")
 ok(valid_src_B({"kind": "sensed", "quote": "The door opened.", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "The door opened."}),
@@ -3714,7 +3715,7 @@ def call_W(method, path, body=None, token="tok-W", raw=None):
 ok(call_W("GET", "/api", token=None)[0] == 401 and call_W("POST", "/api/context", {}, token=None)[0] == 401,
    "without the secret, the API gives nothing")
 stW, idxW = call_W("GET", "/api")
-ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.28",
+ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.29",
    "GET /api says what it offers")
 stO, specW = call_W("GET", "/tok-W/api/openapi.json", token=None)
 ok(stO == 200 and specW["openapi"].startswith("3.") and specW["servers"][0]["url"] == baseW + "/tok-W"
@@ -8048,7 +8049,7 @@ from themind import (character as ch_S, hindsight as hs_S, mirrors as mi_S, natu
 from themind.cognition import think as th_S, due_passes as due_S
 from themind.conduct import resists as resists_S, about_off as about_S
 from themind.robot import RobotMind as Robot_S
-na_S.drawn, ta_S.affinity = _DRAWN, _AFFINITY   # from here on, every mind is born as it is
+na_S.drawn, ta_S.affinity, _heart.drawn = _DRAWN, _AFFINITY, _FEELS   # from here on, every mind is born as it is
 
 
 def named_S(mind_id, llm=None):
@@ -9018,7 +9019,7 @@ ok(kL.manifest.mind_id not in (aL.manifest.mind_id, bL.manifest.mind_id) and nk 
    "the child leans a bit like each parent and a bit like nobody, and stays that way")
 ok(kL.live("experiences") == [] and kL.live("facts") == [] and kL.free_time() is None
    and kL.access() == [] and kL.friends() == [] and set(giftA) == {
-       "id", "parent", "with", "leanings", "tales", "t"}
+       "id", "parent", "with", "leanings", "heart", "tales", "t"}
    and aL.manifest.mind_id not in json.dumps(giftA) and giftA["tales"]
    and not re.search("lighthouse|orchid", json.dumps([giftA["tales"], [
        t for _i, k, t in di_L.its_own(aL) if k != "moment"]])),
@@ -11075,5 +11076,238 @@ except OSError as e:
     saidF = str(e)
 ok("couldn't write" in saidF and [f["id"] for f in cF.current()] == [c2F["id"]], "when it can't write, it says so and loses nothing")
 sh_P.rmtree(dF, ignore_errors=True)
+
+# ── 63. what it feels, its own way (v1.34) ───────────────────────────────────
+print("\nwhat it feels, its own way")
+from datetime import datetime as dt_E, timedelta as td_E, timezone as tz_E
+from themind.cognition import apprehend as ap_E
+from themind import affect as af_E, envelope as env_E, heart as he_E, needs as ne_E, workspace as ws_E
+
+dayE = dt_E(2026, 9, 7, 9, 0, tzinfo=tz_E.utc)
+
+
+def atE(days=0, hours=0, minutes=0):
+    when = dayE + td_E(days=days, hours=hours, minutes=minutes)
+    env_E.set_clock(lambda: when)
+
+
+def mindE(ways=None, llm=None):
+    """A mind that feels things this way, and is even in everything else."""
+    m, d = fresh(llm=llm)
+    m.set_nature({k: 0.5 for k in _nature.DIALS})
+    m.manifest.set_setting("timezone", "UTC")
+    m.set_heart(dict({f: {"strong": 0.5, "long": 0.5} for f in he_E.FEELINGS}, **(ways or {})))
+    return m
+
+
+def fearE(m, loud=0.6, text="I am afraid I am losing the thread of what matters."):
+    r = env_E.make_record("ap", {"kind": "inference", "ref": "a_1"}, salience=loud, text=text, roots=["a_1"], kind="fear")
+    m.stores["apprehensions"].append(r)
+    return r
+
+
+def jokeE(m, who="Sam"):
+    m.observe("tell me something funny", "I tried to weigh the cat, and the cat weighed me.", who=who)
+    m.experience("%s laughed." % who, kind="heard", present=[who], entities=["laughter"])
+
+
+def calledE(ctx, title):
+    return ctx.split(title, 1)[1].split("\n\n")[0] if title in ctx else ""
+
+
+atE()
+bornE = [he_E.drawn("%016x" % (k * 7919)) for k in range(1, 401)]
+ok(len({json.dumps(b) for b in bornE}) == 400 and he_E.drawn("ab") == he_E.drawn("ab")
+   and all(_nature.LEAST <= b[f][p] <= _nature.MOST for b in bornE for f in b for p in b[f])
+   and all(0.45 < sum(b[f][p] for b in bornE) / 400.0 < 0.55 for f in he_E.FEELINGS for p in he_E.PARTS),
+   "four hundred minds feel things four hundred ways, and each always feels them its own way")
+quickE, slowE = mindE({"afraid": {"strong": 0.85, "long": 0.15}}), mindE({"afraid": {"strong": 0.15, "long": 0.85}})
+for m in (quickE, slowE):
+    fearE(m)
+nowE = [af_E.charge(m) for m in (quickE, slowE)]
+atE(4)
+laterE = [af_E.charge(m) for m in (quickE, slowE)]
+ok(nowE[0] > nowE[1] * 1.3 and laterE[0] < nowE[0] * 0.6 and laterE[1] > nowE[1] * 0.75,
+   "the same scare: one is hit hard and soon over it, another is hardly scared and carries it for days")
+ok(af_E.recall_k(quickE, 8) > 0 and laterE[0] >= nowE[0] * he_E.HELD - 0.01, "a fear it still holds never quite lets go")
+ap_E.touch(quickE, "you seem to be losing the thread of what matters", "Am I?")
+ok(af_E.charge(quickE) >= nowE[0], "and when it's brought up, it's felt afresh")
+atE()
+worstE = [mindE({"afraid": {"strong": v, "long": 0.5}}) for v in (0.0, 0.5, 1.0)]
+for m in worstE:
+    fearE(m, 1.0)
+ok(len({af_E.charge(m) for m in worstE}) == 1 and all(af_E.hot(m) for m in worstE)
+   and he_E.lands(0, 0.0) == he_E.lands(0, 1.0) == 0.0, "the worst grips every mind the same, and nothing is felt about nothing")
+pairE = [mindE({"afraid": {"strong": v, "long": 0.5}}) for v in (0.1, 0.9)]
+for m in pairE:
+    for i in range(12):
+        m.stores["facts"].append(env_E.make_record("f", {"kind": "exchange", "quote": "q", "ref": None},
+                                                   text="They told me about the boat, part %d." % i, entities=["boat"]))
+    fearE(m, 0.55)
+ctxE = [m.context("how is the boat?") for m in pairE]
+ok(ctxE[0].count("about the boat, part") > ctxE[1].count("about the boat, part") > 0,
+   "and it does something: the same question brings fewer memories to the one it frightened more")
+ok([bool([i for i in ws_E.look(m, save=False) if i["kind"] == "fear"]) for m in pairE] == [False, True],
+   "and it is on the mind of that one only")
+
+# glad, sorry, frustrated: each from something that happened
+gladE = mindE()
+ok(gladE.heart()["now"] == [] and gladE.mood()["label"] == "settled", "nothing happened, nothing is felt")
+gladE.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+gladE.observe("hello", "Hi Alice.", who="Alice")
+jokeE(gladE)
+ok(gladE.mood()["label"] == "glad" and gladE.heart("Sam")["now"][0].startswith("Glad: ") and "laughed" in gladE.heart("Sam")["now"][0],
+   "someone laughed, and it is glad, and it shows")
+ok(gladE.heart("Alice")["now"] == ["Glad."] and gladE.heart("Sam", present=["Alice"])["now"] == ["Glad."]
+   and gladE.heart("Sam", strangers=True)["now"] == ["Glad."], "what about is for whoever was there: to anyone else it is only glad")
+ctxE = gladE.context("what's for dinner?", who="Sam")
+ok("WHAT YOU'RE FEELING (yours, and it passes" in ctxE and "never as something they owe you" in ctxE
+   and "HOW YOU FEEL THINGS" not in ctxE, "it colors what it says, and isn't announced")
+atE(minutes=50)
+ok(gladE.mood()["label"] == "settled" and gladE.heart("Sam")["now"], "after a while it stays inside")
+atE(hours=12)
+ok(gladE.heart("Sam")["now"] == [], "and then it has passed")
+atE()
+upE = mindE()
+upE.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+jokeE(upE)
+fearE(upE, 0.5)
+easedE = af_E.charge(upE)
+upE.seems("Sam", "tearful", "face", 0.95)
+ok(upE.mood()["label"] != "glad" and upE.heart("Sam")["now"] == [] and easedE < af_E.charge(upE),
+   "being glad takes the edge off a fear, but it isn't glad beside someone in tears")
+longE, shortE = mindE({"glad": {"strong": 0.9, "long": 0.9}}), mindE({"glad": {"strong": 0.1, "long": 0.1}})
+for m in (longE, shortE):
+    m.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+    jokeE(m)
+atE(minutes=45)
+ok(longE.mood()["label"] == "glad" and shortE.mood()["label"] == "settled", "the same joke lights one up for an hour, and another for a moment")
+atE()
+tryE = mindE()
+for how in ("failed", "done"):
+    w = env_E.make_record("in", {"kind": "inference", "ref": "a_1"}, salience=0.5, text="I want to look at the kettle.",
+                          kind="look", target="kettle", target_kind="thing")
+    tryE.stores["intentions"].append(w)
+    tryE.acted(w["id"], how)
+    if how == "failed":
+        triedE = tryE.mood()["label"], tryE.heart()["now"]
+ok(triedE[0] == "frustrated" and "look at the kettle, and couldn't" in triedE[1][0], "it tried and couldn't: frustrated")
+ok({n.split(":")[0] for n in tryE.heart()["now"]} == {"Frustrated", "Glad"}, "two things at once, as anyone can")
+sorryE = mindE()
+sorryE.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+hs_S.talked_over(sorryE, "Sam")
+ok(sorryE.mood()["label"] == "sorry" and "I could have" not in sorryE.heart("Sam")["now"][0], "it talked over Sam: sorry, for what it did")
+for lab in ("sad", "angry", "tearful") * 4:
+    gladE.seems("Sam", lab, "face", 0.95)
+ok(not any(n.startswith("Sorry") for n in gladE.heart("Sam")["now"]), "someone else's bad day is never its to feel sorry for having")
+
+# asked
+askE = mindE({"afraid": {"strong": 0.9, "long": 0.1}})
+for q in ("Do you have feelings?", "How are you feeling today?", "are you happy?", "Do you ever get scared?", "what scares you?",
+          "Can you really feel?", "how do you feel?"):
+    c = askE.context(q)
+    ok("WHAT YOU'RE FEELING (they're asking" in c and "You're settled. Say that." in c and "nobody can tell yet" in c
+       and "A scare hits you hard, but you're over it quickly." in c, "asked %r: what it feels, how, and no claim past that" % q)
+ok(not any("feeling" in ch_S.asked(q) for q in ("do you feel like pizza?", "how do you feel about pineapple?", "are you sure?",
+                                              "I feel sad", "are you mad at me?", "feel free to ask", "can you feel the wall?",
+                                              "are you happy with the plan?", "do you get things from the store?")), "and not when they aren't asking")
+gladE2 = mindE()
+gladE2.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+jokeE(gladE2)
+gladE2.manifest.set_setting("voice_inner_life", False)
+c = gladE2.context("how are you feeling?", who="Sam")
+ok("do not say it at them" in c and "they're asking; tell them" not in c, "whoever set it up can keep its inside unsaid")
+ok(askE.who_am_i()["feels_things"] == "A scare hits me hard, but I'm over it quickly." and mindE().who_am_i()["feels_things"] is None,
+   "who it is says how it feels things, when there is something to say")
+
+# shaped by its days
+def endedE(m, n, kind):
+    atE(n)
+    m.stores["reflections"].append(env_E.make_record("r", {"kind": "record", "ref": "ap_1"}, salience=0.3, text="x", kind=kind))
+    return he_E.shape(m, (dayE + td_E(days=n)).date())
+
+
+lifeE = [fresh()[0] for _ in range(3)]
+for m in lifeE:
+    m.manifest.set_setting("timezone", "UTC")
+    m.manifest.data["mind_id"] = "00000000000000aa"
+startE = lifeE[0].heart()["ways"]
+stepE = endedE(lifeE[0], 1, "eased")
+ok(stepE == {("afraid", "strong"): -0.01, ("afraid", "long"): -0.01} and endedE(lifeE[0], 1, "eased") == {},
+   "a fear it got through makes the next a little lighter: a hundredth, once a day")
+for n in range(2, 120):
+    endedE(lifeE[0], n, "eased"), endedE(lifeE[1], n, "realized"), endedE(lifeE[2], n, "daily")
+endE = [m.heart()["ways"]["afraid"]["strong"] - startE["afraid"]["strong"] for m in lifeE]
+ok(-he_E.FAR <= endE[0] < -0.15 and 0.15 < endE[1] <= he_E.FAR and endE[2] == 0.0 and
+   lifeE[2].heart()["ways"] == startE, "the same mind, three lives: braver, more easily scared, or as it was; never past a fifth")
+lifeE[1].experience("The kettle whistled.", where="kitchen")
+atE(121)
+lifeE[1].experience("The kettle whistled again.", where="kitchen")
+ok(he_E.shape(lifeE[1], (dayE + td_E(days=121)).date())[("afraid", "strong")] < 0, "and a calm day mends a little of what hard ones did")
+atE(0)
+
+# whose it is to choose, and what never changes
+ok(askE.set_heart({"glad": {"strong": 2, "odd": 1}, "envy": {"strong": 1}})["glad"]["strong"] == 1.0
+   and set(v for r in askE.set_heart(False).values() for v in r.values()) == {0.5}
+   and askE.set_heart(None) == askE.heart()["ways"] != he_E._even(), "whoever sets it up may choose how it feels things, or leave it its own")
+for bad in ({"envy": {"strong": 1}}, "mean", {"glad": 3}):
+    try:
+        askE.set_heart(bad)
+        ok(False, "refused")
+    except ValueError:
+        ok(True, "what isn't a feeling is refused: %r" % (bad,))
+plainE = fresh()[0]
+plainE.set_nature(False)
+ok(plainE.heart()["ways"] == he_E._even() and plainE.heart()["words"] is None, "with no nature of its own, it feels things as any would")
+calmE, easyE = fresh()[0], fresh()[0]
+for m, v in ((calmE, 1.0), (easyE, 0.0)):
+    m.manifest.data["mind_id"] = "00000000000000ab"
+    m.set_nature({"steady": v})
+ok(all(easyE.heart()["ways"][f]["strong"] > calmE.heart()["ways"][f]["strong"] for f in he_E.FEELINGS), "one easily stirred feels most things more")
+extremeE = [mindE({f: {"strong": v, "long": v} for f in he_E.FEELINGS}) for v in (0.0, 1.0)]
+for m in extremeE:
+    m.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+    fearE(m, 0.9), jokeE(m)
+ok(all(m.observe("stop", "", who="Sam") == {"conduct": "stop"} and m.intend() is None and m.reach(who="Sam") is None for m in extremeE),
+   "however it feels, \"stop\" means stop")
+ok(all(0 < af_E.recall_k(m, 8) <= 8 for m in extremeE), "and what it feels only ever narrows what it recalls")
+for m, v in ((calmE, 0.9), (easyE, 0.1)):
+    m.set_nature({"sociable": v})
+    m.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+atE(2, 12)
+ok([ne_E._contact(m)[0] for m in (calmE, easyE)] == ["strained", "met"], "one that loves company misses it sooner")
+atE(0)
+
+# kept, moved, passed on
+ok(Mind.restore(lifeE[0].export(os.path.join(lifeE[0].root, "x.json")), os.path.join(lifeE[0].root, "moved")).heart()["ways"]
+   == lifeE[0].heart()["ways"], "moved to another folder, it feels things as it did")
+with open(lifeE[0].heart_doc.path, "w") as fE:
+    fE.write('{"lived": {"afraid": {"strong": "lots"}, "glad": 7}, "through": 3')
+ok(lifeE[0].heart()["ways"] == startE, "a damaged file never costs it its own way")
+olderE, dE = fresh()
+olderE.manifest.data.update(format="themind/0.28", created=(dayE - td_E(days=90)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+olderE.manifest.save()
+olderE = Mind(dE, sync=True)
+firstE = olderE.heart()["ways"]
+atE(40)
+ok(firstE == he_E._even() != olderE.heart()["ways"], "a mind already living when this came grows into it over a month")
+atE(0)
+from themind.child import blend_heart as blend_E
+kidE = blend_E("00000000000000ac", {"afraid": {"strong": 0.88, "long": 0.88}}, {"afraid": {"strong": 0.88, "long": 0.88}})
+ownE = he_E.drawn("00000000000000ac")
+ok(all(abs(kidE["afraid"][p] - (ownE["afraid"][p] + 0.88) / 2) < 1e-3 and abs(kidE["glad"][p] - (ownE["glad"][p] + 0.5) / 2) < 1e-3
+       for p in he_E.PARTS) and blend_E("00000000000000ac", None, "x")["glad"] == kidE["glad"],
+   "a child feels things half its own way and half its parents', and an older parent's gift still works")
+forgetE = mindE()
+forgetE.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
+jokeE(forgetE)
+forgetE.forget(who="Sam")
+ok(not any("laughed" in n for n in forgetE.heart("Sam")["now"]), "forgotten, it is gone from what it feels too")
+apiE = API_S(gladE, MCP_S(gladE))
+ok(apiE.handle("GET", "/heart", {"who": "Sam"})[1]["ways"] == gladE.heart()["ways"]
+   and apiE.handle("POST", "/heart", {"ways": {"afraid": {"long": 0.9}}})[1]["ways"]["afraid"]["long"] == 0.9
+   and apiE.handle("POST", "/heart", {"ways": "mean"})[0] == 400 and apiE.handle("POST", "/heart", {})[0] == 400,
+   "and it is all there over the web API")
+env_E.set_clock(None)
 
 print("\nall %d assertions passed" % PASS)

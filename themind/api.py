@@ -387,6 +387,19 @@ class MindAPI:
         return self.mind.who_am_i(_text(body, "who", 80), _names(body),
                                   bool(body.get("strangers")))
 
+    def heart_get(self, body, base_url):
+        return self.mind.heart(_text(body, "who", 80), _names(body), bool(body.get("strangers")))
+
+    def heart_post(self, body, base_url):
+        if "ways" not in body:
+            raise APIError(400, "ways is required: an object of feelings, each with strong and long (0 to "
+                                "1), false for the same as any other mind, or null for its own")
+        try:
+            self.mind.set_heart(body.get("ways"))
+        except ValueError as e:
+            raise APIError(400, str(e))
+        return self.mind.heart()
+
     def nature_get(self, body, base_url):
         return self.mind.nature()
 
@@ -664,6 +677,8 @@ ROUTES = {
     ("GET", "/self"): MindAPI.self_,
     ("GET", "/nature"): MindAPI.nature_get,
     ("POST", "/nature"): MindAPI.nature_post,
+    ("GET", "/heart"): MindAPI.heart_get,
+    ("POST", "/heart"): MindAPI.heart_post,
     ("POST", "/think_about"): MindAPI.think_about,
     ("GET", "/access"): MindAPI.access_get,
     ("POST", "/access"): MindAPI.access_post,
@@ -874,6 +889,16 @@ def spec(base_url=""):
                                  "seen, what it would do differently, what it is thinking over",
                                  method="get", params=(("who", _WHO), ("present", _PRESENT),
                                                        ("strangers", _STRANGERS)))},
+        "/api/heart": {
+            "get": _op("getHeart", "What it is feeling, as `who` may hear it, and how it feels things: how "
+                       "hard each feeling lands and how long it stays", method="get",
+                       params=(("who", _WHO), ("present", _PRESENT), ("strangers", _STRANGERS))),
+            "post": _op("setHeart", "Choose how it feels things: `ways` as an object of feelings (afraid, "
+                        "shaken, sorry, frustrated, glad), each with strong and long (0 to 1), false for "
+                        "the same as any other mind, true or null for its own",
+                        {"type": "object", "properties": {"ways": {
+                            "type": ["object", "boolean", "null"],
+                            "additionalProperties": {"type": "object"}}}, "required": ["ways"]})},
         "/api/nature": {
             "get": _op("getNature", "How it leans, underneath the character you give it",
                        method="get"),
@@ -1024,7 +1049,8 @@ def spec(base_url=""):
         "/api/pets": {"get": _op("getPets", "The household's pets", method="get")},
         "/api/mood": {"get": _op(
             "getMood", "How it is right now, for a body to show (eyes, lights, posture, "
-            "tone): label (hurt, asleep, tired, uncomfortable, alert, keyed up, curious, settled), "
+            "tone): label (hurt, asleep, tired, uncomfortable, alert, surprised, shaken, keyed up, sorry, "
+            "frustrated, glad, curious, settled), "
             "activation, strain and energy. How much, never what", method="get")},
         "/api/intend": {"get": _op(
             "getIntention", "Something it would like to do with its body, or null. An offer "

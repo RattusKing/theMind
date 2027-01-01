@@ -1,6 +1,11 @@
 # theMind — on-disk format
 
-**Version 0.28 — out in the world: `maps.jsonl` (ways it asked a map for),
+**Version 0.29 — its own way of feeling things: `heart.json` (how hard a feeling
+lands and how long it stays, as drawn and as its days have shaped it);
+`stirred_t` on an apprehension (when it was last brought up); `heart` in a
+child's `lineage` and in a gift; the setting `heart`, `heart_from` in the
+manifest's state, and four more moods. Minor, additive.
+0.28 added out in the world: `maps.jsonl` (ways it asked a map for),
 `jobs.jsonl` (work outside, a step at a time) and `garden.json` (what is
 planted, and when it last had water); `outside.yard` in `freedom.json`, and on
 a route there `has`, `people`, `step_at`, `roads`, `roads_open` and `source`;
@@ -191,6 +196,7 @@ mind/
     effects.jsonl        what came of what it did, and whether that was likely it
     dreams.jsonl         where its mind wandered: imagined, never a memory
     nature.json          how it leans: as born, and as its days have shaped it
+    heart.json           how it feels things: how hard each feeling lands, and how long it stays
     values.jsonl         what matters to it, noticed from what it keeps doing
     hindsight.jsonl      what it could have done differently, and what it is glad of
     tastes.jsonl         what it has come to like, and what it could do without
@@ -519,7 +525,8 @@ a fear the mind judges **eased** is superseded by a LOW-salience reflection
 (`kind: "eased"` — relief is quiet and rightly forgettable); one it judges
 **realized** is superseded by a HIGH-salience reflection carrying what actually
 happened (`kind: "realized"`), loud enough to color its weather, its recall and
-what it fears next. Exchanges that brush a fear strengthen it. At most a
+what it fears next. Exchanges that brush a fear strengthen it, and `stirred_t`
+(0.29) says when one last did. At most a
 handful live at once: a mind afraid of everything is afraid of nothing.
 
 **The guard this store exists under.** A companion that voices its fears at the
@@ -1002,6 +1009,34 @@ and `thoughtful`. Rules:
   may let it touch what keeps people safe, what is private, what it was asked
   to do, or **Conduct**; and the host's own instructions come first.
 
+### heart.json
+How this mind feels things (0.29): `born` and `lived` (`{feeling: {"strong",
+"long"}}`), `through` (the last day that shaped it) and `t`. Five feelings:
+`afraid`, `shaken`, `sorry`, `frustrated`, `glad`. `strong` is how hard one lands
+and `long` how long it stays, each from 0 to 1, 0.5 being neither way. Rules:
+
+- **Drawn like a nature** (above), from the same `mind_id` and within the same
+  bounds, then tipped a little by it: one easily stirred feels most things more.
+  Gone, or unreadable, it is drawn again the same. A mind already living when
+  this came has `heart_from` in the manifest's state and grows into it over
+  thirty days. With `nature` off, or `heart` off, every feeling is neither way.
+- **What it is feeling is never written down.** It is worked out when read, from
+  records already here: live apprehensions; reflections that are a `surprise` or
+  `realized`; hindsight; effects that `laughed` or went `better`; intentions that
+  ended `done` or `failed`. Nothing happened, nothing is felt.
+- **The worst is the same for all.** A strength of 0 is felt as 0 and of 1 as 1 in
+  every mind; only what lies between differs. Each feeling halves with time: a
+  fear in about three days in an even mind, and in about one to eight as minds
+  are drawn. A fear still held keeps half of its hold.
+- **Shaped by what stands out**, once per day slept on: a hundredth at most, less
+  the further it has come, and never more than 0.2 either way. An ordinary day
+  moves nothing, except to mend a little of what hard ones did.
+- **A feeling decides nothing about safety.** No reader may let it touch what
+  keeps people safe, what is private, what it was asked to do, or **Conduct**.
+  How someone else feels is never one of its causes, and it isn't glad while
+  someone with it is upset. What a feeling came of is told only to those who
+  were part of it; to anyone else it is only the feeling.
+
 ### values.jsonl
 What matters to it (0.24), one record for each: envelope plus `value` (`word |
 care | honesty | discretion | finding_out | lightness | home | trying`),
@@ -1180,12 +1215,13 @@ answer (`together | wedding | child`), `re` (what it answers), `lid` (its id on 
 ### tales.jsonl and lineage
 A child (0.25). The manifest's `lineage` (`{"parents": [{"id", "name"}],
 "leanings", "t"}`) says who it came from, and its nature is drawn half from
-its own `mind_id` and half from its parents' leanings. `tales.jsonl` holds what
-each told it (`text`, `by`, `told: true`; source `imported`), which no reader
-may take for something it lived. It is made from two gifts (`{"id", "parent",
-"with", "leanings", "tales", "t"}`), one from each of two minds that are married
-and both want it, each after its own person's yes. A gift carries no records,
-no settings and nothing the parent was allowed. **A mind made any other way
+its own `mind_id` and half from its parents' leanings. `heart` (0.29) is the
+same for how it feels things, and a gift from before it is read as neither way.
+`tales.jsonl` holds what each told it (`text`, `by`, `told: true`; source
+`imported`), which no reader may take for something it lived. It is made from two
+gifts (`{"id", "parent", "with", "leanings", "heart", "tales", "t"}`), one from
+each of two minds that are married and both want it, each after its own person's
+yes. A gift carries no records, no settings and nothing the parent was allowed. **A mind made any other way
 from another's folder is that mind, not its child.**
 
 ### exams.jsonl
@@ -1668,7 +1704,8 @@ concern even when nothing new is written.
 
 - **Affect.** A charge from 0 to 1, derived mostly from how loud the live
   apprehensions are, then from the mind's own condition and how recently it
-  was wrong. Above a dead zone it NARROWS recall: fewer memories, and the
+  was wrong, each as hard as this mind feels it (`heart.json`, 0.29); being glad
+  takes up to a seventh off. Above a dead zone it NARROWS recall: fewer memories, and the
   recall query carries the loudest fear's content words, so the same message
   yields a different context depending on the state the mind is in. Two
   structural limits: narrowing only, never past the host's `recall_k`, and
@@ -1694,8 +1731,9 @@ concern even when nothing new is written.
   eyes, lights, posture or tone of voice: a label (`hurt`, `asleep` (0.20:
   quiet hours, nothing wrong, and nobody has spoken to it for half an hour),
   `tired`, `uncomfortable`, `alert`, `surprised` (0.23: for a minute or so
-  after something wasn't as it pictured), `keyed up`, `curious`, `settled`,
-  worst first),
+  after something wasn't as it pictured), `shaken` (0.29), `keyed up`, `sorry`,
+  `frustrated`, `glad` (0.29: these four for half an hour or so after what made
+  it so, longer or shorter by its own way), `curious`, `settled`, worst first),
   the charge as `activation`, the condition's `strain`, and `energy` from a
   fresh battery reading. It says how much, never what: no fear, want or need
   appears in it by name. Derived like the rest; nothing is written.
@@ -1749,6 +1787,9 @@ the same answer.
 - `pets` (default none, 0.20) — `[{"name", "kind"}]`, the family's animals
   (`kind` dog, cat, rabbit, bird...).
 - `wander` (default true, 0.23) — whether its mind may wander and dream.
+- `heart` (default true, 0.29) — its own way of feeling things; or a dict of
+  feelings, each with `strong` and `long`, to choose; or false, for the same as
+  any other mind.
 - `nature` (default true, 0.24) — the nature it was born with; or a dict of
   leanings (0 to 1) the host chooses, the rest staying its own; or false for
   none, which is how every mind was before 0.24.

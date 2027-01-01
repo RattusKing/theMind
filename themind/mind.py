@@ -120,6 +120,7 @@ class Mind:
         self.garden_doc = JsonDoc(self._p("stores", "garden.json"))
         self.now_doc = JsonDoc(self._p("stores", "now.json"))
         self.nature_doc = JsonDoc(self._p("stores", "nature.json"))
+        self.heart_doc = JsonDoc(self._p("stores", "heart.json"))
         self.growing_doc = JsonDoc(self._p("stores", "growing.json"))
         self.freedom_doc = JsonDoc(self._p("freedom.json"))   # its person's to write, never its own
         if defaults is not None and not self.readonly:
@@ -647,6 +648,27 @@ class Mind:
         from . import nature
         return nature.choose(self, leanings) if not self.readonly else nature.read(self)
 
+    def heart(self, who=None, present=None, strangers=False):
+        """What it is feeling, and how it feels things (1.34): `{"now":
+        ["Glad: I said something, and Sam laughed."], "ways": {"afraid":
+        {"strong": 0..1, "long": 0..1}, ...}, "words": "A scare hits me hard,
+        but I'm over it quickly."}`. `strong` is how hard a feeling lands,
+        `long` how long it stays; 0.5 is neither way. What a feeling came of
+        is told only to those who were part of it."""
+        from . import heart
+        try:
+            felt = heart.lines(self, self.people.resolve(who), self.company(who, present, strangers))
+        except Exception:
+            felt = []
+        return {"now": [f[2:] for f in felt], "ways": heart.read(self), "words": heart.first_person(self)}
+
+    def set_heart(self, ways=None):
+        """Choose how it feels things: `{"afraid": {"strong": 0.2}, ...}` (the
+        ones you leave out stay its own), False for the same as any other
+        mind, None for its own. Returns its ways as they are now."""
+        from . import heart
+        return heart.choose(self, ways) if not self.readonly else heart.read(self)
+
     def who_am_i(self, who=None, present=None, strangers=False):
         """Who it is, as `who` may hear it: `{"nature", "leanings", "values",
         "likes", "dislikes", "working_on", "seen_as", "would_do_differently",
@@ -1115,7 +1137,8 @@ class Mind:
         """How it is right now, coarsely, for a body to show (eyes, lights,
         posture, tone): `{"label", "activation", "strain", "energy"}`. The
         label is one of hurt, asleep (1.23), tired, uncomfortable, alert, surprised (1.26),
-        keyed up, curious or settled. It says how much, never what: no fear or want by name."""
+        shaken (1.34), keyed up, sorry, frustrated, glad (1.34), curious or
+        settled. It says how much, never what: no fear or want by name."""
         try:
             from .affect import mood
             return mood(self)
@@ -1832,7 +1855,8 @@ class Mind:
                           ("tuning", self.tuning.doc), ("places", self.places_doc),
                           ("body", self.body_doc), ("home", self.home_doc),
                           ("garden", self.garden_doc),
-                          ("nature", self.nature_doc), ("growing", self.growing_doc)):
+                          ("nature", self.nature_doc), ("heart", self.heart_doc),
+                          ("growing", self.growing_doc)):
             data["stores"][name] = doc.load(default={})
         data["stores"]["ledger"] = self.ledger.load()
         for name in STORES:
@@ -2022,7 +2046,7 @@ class Mind:
             Jsonl(os.path.join(dest_dir, "stores", name + ".jsonl"),
                   validate=False).rewrite(stores.get(name) or [])
         for name in ("graph", "self", "felt_sense", "growth", "inner_state", "story", "people",
-                     "tuning", "places", "body", "home", "garden", "nature", "growing"):
+                     "tuning", "places", "body", "home", "garden", "nature", "heart", "growing"):
             if stores.get(name):
                 JsonDoc(os.path.join(dest_dir, "stores", name + ".json")).save(stores[name])
         if stores.get("ledger"):
