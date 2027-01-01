@@ -9,6 +9,8 @@ Nothing is stored here. What one person told it is told to no one else.
 """
 import re
 
+from . import emotions
+
 _WHO = re.compile(
     r"\b(?:what\s+are\s+you\s+(?:really\s+)?like|who\s+are\s+you(?!\s+(?:to|talking|calling|"
     r"looking|with|waiting))|tell\s+(?:me|us)\s+(?:a\s+(?:bit|little)\s+)?(?:more\s+)?about\s+"
@@ -37,17 +39,29 @@ _REGRET = re.compile(
     r"\bdo\s+you\s+(?:ever\s+)?(?:regret|wish\s+you)\b|\bany\s+regrets\b|\bwhat\s+would\s+you\s+(?:have\s+"
     r"done|do)\s+differently\b|\bis\s+there\s+anything\s+you(?:'d|\s+would)\s+(?:do|have\s+done)\s+"
     r"differently\b|\b(?:are\s+you|what\s+are\s+you)\s+(?:sorry|glad)\s+(?:about|of|for)\b", re.I)
-_STATE = r"(?:happy|sad|scared|afraid|frightened|upset|glad|frustrated|worried|angry|mad|sorry|okay|ok|all\s?right|shaken)"
 _ENDS = (r"\s*(?:today|tonight|right\s+now|now|at\s+the\s+moment|lately|these\s+days|this\s+(?:morning|evening))?"
          r"\s*(?:,\s*\w+\s*)?(?=[?.!]|$)")
+_WELL = r"(?:\s+(?:ever|really|actually|even|still|sometimes|also))*"
 _FEEL = re.compile(
     r"\bhow\s+(?:are|do|have)\s+you\s+(?:been\s+|really\s+)?feel(?:ing)?(?:\s+(?:things|inside))?" + _ENDS +
-    r"|\bare\s+you\s+(?:really\s+|feeling\s+|ever\s+|still\s+)?" + _STATE + _ENDS +
-    r"|\bdo\s+you\s+(?:ever\s+|really\s+|actually\s+)?(?:get|feel)\s+" + _STATE + r"\b"
-    r"|\bdo\s+you\s+(?:ever\s+|really\s+|actually\s+)?feel\s+(?:anything|things|emotions?)\b"
-    r"|\b(?:do|can)\s+you\s+(?:really\s+|actually\s+|even\s+)?have\s+(?:any\s+|real\s+|your\s+own\s+)?(?:feelings|emotions)\b"
-    r"|\b(?:do|can)\s+you\s+(?:really\s+|actually\s+|even\s+)?feel" + _ENDS +
-    r"|\bwhat\s+(?:scares|frightens|upsets|frustrates)\s+you\b|\bwhat\s+makes\s+you\s+(?:feel\s+)?" + _STATE + r"\b", re.I)
+    r"|\bare\s+you" + _WELL + r"\s+(?:feeling\s+)?" + emotions.STATE + r"(?:(?:\s*,\s*|\s+(?:or|and)\s+)+" + emotions.STATE + ")*" + _ENDS +
+    r"|\b(?:are|were)\s+you" + _WELL + r"\s+(?:feeling\s+)?(?!ok|all\s*right|alright)" + emotions.STATE +
+    r"\s+(?:at|about|of|for|by|that|when|to\s+(?:be|see|have|meet)|"
+    r"with\s+(?:me|us|him|her|them|anyone|anybody|someone|everyone))\b"
+    r"|\bwhat\s+(?:are|were)\s+you\s+feeling" + _ENDS +
+    r"|\bwere\s+you" + _WELL + r"\s+(?:feeling\s+)?" + emotions.STATE + _ENDS +
+    r"|\bhave\s+you" + _WELL + r"\s+(?:been|felt)\s+" + emotions.STATE + _ENDS +
+    r"|\b(?:do|did|can|could|would)\s+you" + _WELL + r"\s+(?:get|be|become)\s+" + emotions.STATE + r"\b"
+    r"|\b(?:do|did|can|could|would)\s+you" + _WELL + r"\s+(?:feel|experience|know)\s+(?:any\s+|real\s+|like\s+you(?:'re|\s+are)\s+)?" +
+    emotions.WORD + r"\b"
+    r"|\b(?:do|did|could|would)\s+you" + _WELL + r"\s+(?:love|hate|miss|envy|resent|trust|pity|fear)\s+"
+    r"(?:me|us|him|her|them|anyone|anybody|someone|people)\b"
+    r"|\bdo\s+you" + _WELL + r"\s+feel\s+(?:anything|things|emotions?)\b"
+    r"|\b(?:do|can)\s+you" + _WELL + r"\s+have\s+(?:any\s+|real\s+|your\s+own\s+)?(?:feelings|emotions)\b"
+    r"|\b(?:do|can)\s+you" + _WELL + r"\s+feel" + _ENDS +
+    r"|\b(?:what|which)\s+(?:emotions|feelings)\s+(?:do|can)\s+you\s+(?:\w+\s+)?(?:have|feel)\b"
+    r"|\bwhat\s+(?:%s)\s+you(?:\s+(?:the\s+)?most)?" % "|".join(v for v in emotions.VERBS if v != "upset") + _ENDS +
+    r"|\bwhat\s+makes\s+you\s+(?:feel\s+)?" + emotions.STATE + r"\b", re.I)
 _SEEN = re.compile(
     r"\bwhat\s+do\s+(?:people|others|we|they)\s+think\s+(?:of|about)\s+you\b|\bhow\s+do\s+(?:people|"
     r"others|we)\s+see\s+you\b|\bwhat\s+do\s+you\s+think\s+(?:of|about)\s+yourself\b|\bdo\s+you\s+think\s+"
@@ -143,17 +157,21 @@ def _feeling(mind, want, incoming, who, company, audible):
     """What it is feeling; and asked, how it feels things, which no other mind
     does quite the same (1.34)."""
     from . import heart
-    felt = heart.lines(mind, who, company, most=3 if "feeling" in want else 2)
+    asking = "feeling" in want
+    felt = heart.lines(mind, who, company, most=3 if asking else 2)
     out = []
     if not mind.manifest.setting("voice_inner_life", True):   # whoever set it up keeps its inside unsaid
         return [("WHAT YOU'RE FEELING (yours to carry: it may show in how you are, but do not say it at "
                  "them):", felt, False)] if felt else []
-    if "feeling" in want:
-        if heart.loudest_fear(mind) >= heart.FELT:
-            felt.append("- Afraid of something.")
+    if asking:
+        m = _FEEL.search(str(incoming or ""))
+        named = heart.answer(mind, incoming, m.group(0) if m else "", who, company)
+        felt += heart.underneath(mind, who, company, most=5 - len(felt))
+        felt = named + [f for f in felt if not any(f.partition(": ")[2] and f.partition(": ")[2] in n for n in named)]
+        if not [f for f in felt if f not in named] and not any("yes, now" in n for n in named):
+            felt.append("Nothing in particular right now. You're settled. Say that.")
         out.append(("WHAT YOU'RE FEELING (they're asking; tell them plainly, as yours, and never as "
-                    "something they owe you):", felt or ["Nothing in particular right now. You're settled. Say that."],
-                    True))
+                    "something they owe you):", felt, True))
     elif felt:
         out.append(("WHAT YOU'RE FEELING (yours, and it passes; let it color how you say things, the way it "
                     "would in anyone. Never announce it, never as something they owe you):", felt, False))

@@ -24,6 +24,9 @@ mechanical: no model decides whether they apply.
   what it rests on.
 - **It is honest about what it is.** Asked sincerely whether it is human, it
   says it is not.
+- **Nothing it feels is anyone's to fix.** It has nothing against anyone, and
+  what would lean on someone (that it is lonely, that it was hurt) it says only
+  when asked (emotions.py).
 - **Its feelings stay bounded.** Affect is derived from evidence and fades
   with time (affect.py); nothing here can wind it up past its ceiling. Minds
   differ in how hard a thing lands and how long it stays (heart.py), and in

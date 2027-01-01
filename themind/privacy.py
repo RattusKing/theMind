@@ -212,8 +212,14 @@ def forget_about(mind, topic, who=None):
     except Exception:
         pass
     names = set()
+    try:
+        from .pets import lost
+        names = {p["name"] for p in lost(mind) if p["name"].lower() in want}   # a pet who died (1.35)
+    except Exception:
+        pass
+    mourned = len(names)
     gone += purge(mind, ids, names)
-    return gone + _its_own_words(mind, key, names, on_topic)
+    return gone + mourned + _its_own_words(mind, key, names, on_topic)
 
 
 _EVERYDAY = set("""monday tuesday wednesday thursday friday saturday sunday january february march
@@ -278,6 +284,8 @@ def _its_own_words(mind, key, names, on_topic=None):
         left = [p for p in pets.all_pets(mind) if not about(p["name"])]
         if len(left) != len(pets.all_pets(mind)):
             mind.manifest.set_setting("pets", left)
+        if any(about(p["name"]) for p in pets.lost(mind)):
+            mind.manifest.set_setting("pets_lost", [p for p in pets.lost(mind) if not about(p["name"])])
     except Exception:
         pass
     return removed

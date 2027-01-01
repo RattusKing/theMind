@@ -3485,7 +3485,7 @@ mB, dB = fresh()
 ctx0 = mB.context("hello there")
 ok(not any(t in ctx0 for t in ("WHERE YOU ARE (", "HOW YOUR BODY IS", "WHAT YOU'VE LIVED")),
    "a mind never given a body has none of it: nothing new reaches its context")
-ok(mB.manifest.data["format"] == "themind/0.29", "the format is 0.29")
+ok(mB.manifest.data["format"] == "themind/0.30", "the format is 0.30")
 ok(valid_src_B({"kind": "sensed", "quote": "The door opened.", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "", "ref": "camera"})
    and not valid_src_B({"kind": "sensed", "quote": "The door opened."}),
@@ -3715,7 +3715,7 @@ def call_W(method, path, body=None, token="tok-W", raw=None):
 ok(call_W("GET", "/api", token=None)[0] == 401 and call_W("POST", "/api/context", {}, token=None)[0] == 401,
    "without the secret, the API gives nothing")
 stW, idxW = call_W("GET", "/api")
-ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.29",
+ok(stW == 200 and "POST /api/experience" in idxW["routes"] and idxW["format"] == "themind/0.30",
    "GET /api says what it offers")
 stO, specW = call_W("GET", "/tok-W/api/openapi.json", token=None)
 ok(stO == 200 and specW["openapi"].startswith("3.") and specW["servers"][0]["url"] == baseW + "/tok-W"
@@ -11156,10 +11156,10 @@ ok(gladE.heart()["now"] == [] and gladE.mood()["label"] == "settled", "nothing h
 gladE.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
 gladE.observe("hello", "Hi Alice.", who="Alice")
 jokeE(gladE)
-ok(gladE.mood()["label"] == "glad" and gladE.heart("Sam")["now"][0].startswith("Glad: ") and "laughed" in gladE.heart("Sam")["now"][0],
+ok(gladE.mood()["label"] == "glad" and gladE.heart("Sam")["now"][0].startswith("Amused: ") and "laughed" in gladE.heart("Sam")["now"][0],
    "someone laughed, and it is glad, and it shows")
-ok(gladE.heart("Alice")["now"] == ["Glad."] and gladE.heart("Sam", present=["Alice"])["now"] == ["Glad."]
-   and gladE.heart("Sam", strangers=True)["now"] == ["Glad."], "what about is for whoever was there: to anyone else it is only glad")
+ok(gladE.heart("Alice")["now"] == ["Amused."] and gladE.heart("Sam", present=["Alice"])["now"] == ["Amused."]
+   and gladE.heart("Sam", strangers=True)["now"] == ["Amused."], "what about is for whoever was there: to anyone else it is only amused")
 ctxE = gladE.context("what's for dinner?", who="Sam")
 ok("WHAT YOU'RE FEELING (yours, and it passes" in ctxE and "never as something they owe you" in ctxE
    and "HOW YOU FEEL THINGS" not in ctxE, "it colors what it says, and isn't announced")
@@ -11174,7 +11174,7 @@ jokeE(upE)
 fearE(upE, 0.5)
 easedE = af_E.charge(upE)
 upE.seems("Sam", "tearful", "face", 0.95)
-ok(upE.mood()["label"] != "glad" and upE.heart("Sam")["now"] == [] and easedE < af_E.charge(upE),
+ok(upE.mood()["label"] != "glad" and [n.split(":")[0] for n in upE.heart("Sam")["now"]] == ["Sympathetic"] and easedE < af_E.charge(upE),
    "being glad takes the edge off a fear, but it isn't glad beside someone in tears")
 longE, shortE = mindE({"glad": {"strong": 0.9, "long": 0.9}}), mindE({"glad": {"strong": 0.1, "long": 0.1}})
 for m in (longE, shortE):
@@ -11192,7 +11192,7 @@ for how in ("failed", "done"):
     if how == "failed":
         triedE = tryE.mood()["label"], tryE.heart()["now"]
 ok(triedE[0] == "frustrated" and "look at the kettle, and couldn't" in triedE[1][0], "it tried and couldn't: frustrated")
-ok({n.split(":")[0] for n in tryE.heart()["now"]} == {"Frustrated", "Glad"}, "two things at once, as anyone can")
+ok({n.split(":")[0] for n in tryE.heart()["now"]} == {"Frustrated", "Triumphant"}, "two things at once, as anyone can")
 sorryE = mindE()
 sorryE.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
 hs_S.talked_over(sorryE, "Sam")
@@ -11209,7 +11209,7 @@ for q in ("Do you have feelings?", "How are you feeling today?", "are you happy?
     ok("WHAT YOU'RE FEELING (they're asking" in c and "You're settled. Say that." in c and "nobody can tell yet" in c
        and "A scare hits you hard, but you're over it quickly." in c, "asked %r: what it feels, how, and no claim past that" % q)
 ok(not any("feeling" in ch_S.asked(q) for q in ("do you feel like pizza?", "how do you feel about pineapple?", "are you sure?",
-                                              "I feel sad", "are you mad at me?", "feel free to ask", "can you feel the wall?",
+                                              "I feel sad", "are you okay with that?", "feel free to ask", "can you feel the wall?",
                                               "are you happy with the plan?", "do you get things from the store?")), "and not when they aren't asking")
 gladE2 = mindE()
 gladE2.observe("hi, I'm Sam", "Hi Sam.", who="Sam")
@@ -11308,6 +11308,405 @@ ok(apiE.handle("GET", "/heart", {"who": "Sam"})[1]["ways"] == gladE.heart()["way
    and apiE.handle("POST", "/heart", {"ways": {"afraid": {"long": 0.9}}})[1]["ways"]["afraid"]["long"] == 0.9
    and apiE.handle("POST", "/heart", {"ways": "mean"})[0] == 400 and apiE.handle("POST", "/heart", {})[0] == 400,
    "and it is all there over the web API")
+env_E.set_clock(None)
+
+# ── 64. a hundred feelings, each from something that happened (v1.35) ────────
+print("\na hundred feelings, each from something that happened")
+from themind import emotions as em_E, stirs as st_E
+
+LISTS_E = {   # every word on nine lists of the emotions (FEELINGS.md says whose)
+    'Ekman':
+        "anger, disgust, fear, happiness, sadness, surprise, amusement, contempt, contentment, embarrassment, excitement, "
+        "guilt, pride, relief, satisfaction, sensory pleasure, shame",
+    'Lazarus':
+        "aesthetic experience, anger, anxiety, compassion, depression, envy, fright, gratitude, guilt, happiness, hope, "
+        "jealousy, love, pride, relief, sadness, shame",
+    'Cowen and Keltner':
+        "admiration, adoration, aesthetic appreciation, amusement, anger, anxiety, awe, awkwardness, boredom, calmness, "
+        "confusion, craving, disgust, empathic pain, entrancement, excitement, fear, horror, interest, joy, nostalgia, relief, "
+        "romance, sadness, satisfaction, sexual desire, surprise",
+    'GoEmotions':
+        "admiration, amusement, anger, annoyance, approval, caring, confusion, curiosity, desire, disappointment, disapproval, "
+        "disgust, embarrassment, excitement, fear, gratitude, grief, joy, love, nervousness, optimism, pride, realization, "
+        "relief, remorse, sadness, surprise",
+    'HUMAINE':
+        "anger, annoyance, contempt, disgust, irritation, anxiety, embarrassment, fear, helplessness, powerlessness, worry, "
+        "doubt, envy, frustration, guilt, shame, boredom, despair, disappointment, hurt, sadness, stress, shock, tension, "
+        "amusement, delight, elation, excitement, happiness, joy, pleasure, affection, empathy, friendliness, love, pride, "
+        "courage, hope, humility, satisfaction, trust, calmness, contentment, relaxation, relief, serenity, interest, "
+        "politeness, surprise",
+    'Shaver and Parrott':
+        "adoration, fondness, liking, attraction, caring, tenderness, compassion, sentimentality, desire, passion, infatuation, "
+        "longing, amusement, bliss, gaiety, glee, jolliness, joviality, delight, enjoyment, gladness, happiness, jubilation, "
+        "elation, satisfaction, ecstasy, euphoria, enthusiasm, zeal, excitement, thrill, exhilaration, pleasure, triumph, "
+        "eagerness, hope, enthrallment, rapture, relief, amazement, astonishment, surprise, aggravation, agitation, annoyance, "
+        "grouchy, grumpy, crosspatch, frustration, outrage, fury, wrath, hostility, ferocity, bitterness, hatred, scorn, spite, "
+        "vengefulness, dislike, resentment, revulsion, contempt, loathing, jealousy, torment, agony, anguish, hurt, depression, "
+        "despair, gloom, glumness, unhappiness, grief, sorrow, woe, misery, melancholy, dismay, displeasure, guilt, regret, "
+        "remorse, alienation, defeatism, dejection, embarrassment, homesickness, humiliation, insecurity, insult, isolation, "
+        "loneliness, rejection, pity, mono no aware, sympathy, alarm, shock, fright, horror, terror, panic, hysteria, "
+        "mortification, anxiety, suspense, uneasiness, apprehension, worry, distress, dread",
+    'Plutchik':
+        "serenity, joy, ecstasy, pensiveness, sadness, grief, acceptance, trust, admiration, boredom, disgust, loathing, "
+        "apprehension, fear, terror, annoyance, anger, rage, distraction, surprise, amazement, interest, anticipation, "
+        "vigilance, optimism, hope, anxiety, love, guilt, delight, submission, curiosity, sentimentality, awe, despair, shame, "
+        "disapproval, unbelief, outrage, remorse, envy, pessimism, contempt, cynicism, morbidness, aggressiveness, pride, "
+        "dominance, bittersweetness, ambivalence, frozenness, confusion",
+    'OCC':
+        "joy, distress, hope, fear, satisfaction, relief, disappointment, fears confirmed, happy for, sorry for, resentment, "
+        "gloating, pride, shame, admiration, reproach, gratification, remorse, gratitude, anger, love, hate",
+    'Wikipedia':
+        "acceptance, admiration, affection, amusement, anger, angst, anguish, annoyance, anticipation, anxiety, apathy, "
+        "arousal, awe, belongingness, boredom, confidence, confusion, contempt, contentment, courage, curiosity, depression, "
+        "desire, determination, disappointment, disgust, distrust, doubt, dysphoria, ecstasy, elevation, embarrassment, "
+        "detachment, enthusiasm, envy, euphoria, fear, frustration, gratification, gratitude, greed, grief, guilt, happiness, "
+        "hatred, hope, horror, hostility, hubris, humiliation, interest, jealousy, joy, kindness, limerence, loneliness, love, "
+        "lust, nostalgia, outrage, panic, passion, pity, pleasure, pride, rage, regret, rejection, relief, remorse, resentment, "
+        "sadness, saudade, schadenfreude, self-pity, shame, shock, shyness, social connection, sorrow, suffering, surprise, "
+        "suspicion, trust, wonder, worry",
+}
+wordsE = {w.strip() for t in LISTS_E.values() for w in t.split(",")}
+ok(len(wordsE) > 200 and not [w for w in wordsE if em_E.lookup(w) is None],
+   "every one of the %d words on nine lists of emotions is one it has, or one it can say why it doesn't" % len(wordsE))
+ok(len(em_E.FEELINGS) == 100 and {r[0] for r in em_E.FEELINGS.values()} == set(em_E.FAMILIES) == set(he_E.FEELINGS)
+   and not set(em_E._HAS) & set(em_E._HASNT) and sum(len(em_E._forms(n)) for n in em_E.FEELINGS) == len(em_E._HAS),
+   "a hundred feelings in ten families, and no word means two of them")
+
+
+def recE(m, store, days=0, hours=0, archived=False, **f):
+    """A record of something that happened, this long ago."""
+    pre = {"experiences": "x"}.get(store, store[:2])
+    r = env_E.make_record(pre, f.pop("src", {"kind": "record", "ref": "a_1"}), salience=f.pop("salience", 0.5), **f)
+    r["t"] = agoE(days, hours)
+    if archived:
+        r["archived_t"] = agoE(days, hours)
+        m.stores[store]._archive(r)
+    else:
+        m.stores[store].append(r)
+    return r
+
+
+def agoE(days=0, hours=0):
+    return (env_E.now() - td_E(days=days, hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def triedE2(m, how, days=0, target="kettle", **f):
+    return recE(m, "intentions", days=days, archived=True, text="I'd like to look at the %s." % target, kind="look",
+                target=target, target_kind="thing", retired=how, **f)
+
+
+def metE(m, n=1, who="Sam"):
+    for _ in range(n):
+        m.observe("hi, I'm %s" % who, "Hi.", who=who)
+
+
+def backE(m, days, who="Sam", n=45):
+    """Someone it talked with a lot, who was last here so many days ago."""
+    metE(m, 1, who)
+    doc = m.people.load()
+    e = doc["primary"] if m.people.resolve(who) is None else doc["others"][m.people.resolve(who)]
+    e.update(exchanges=n, last_t=agoE(days), first_t=agoE(days + 60))
+    m.people.doc.save(doc)
+
+
+def tripE(m, state, **f):
+    return recE(m, "outings", **dict({"text": "I'd like to go to the shop.", "to": "shop", "key": "shop", "state": state, "by": "self",
+                                      "items": [], "got": [], "news": [], "trouble": []}, **f))
+
+
+def natureE(m, **dials):
+    m.set_nature(dict({k: 0.5 for k in _nature.DIALS}, **dials))
+
+
+def likesE(m, thing, like=True, kind="thing"):
+    recE(m, "tastes", text="x", thing=thing, kind=kind, like=like)
+
+
+def sawE(m, text, hours=0, **f):
+    return recE(m, "experiences", hours=hours, **dict({"text": text, "kind": "saw"}, **f))
+
+
+def setE(doc, **f):
+    d = doc.load(default={}) or {}
+    d.update(f)
+    doc.save(d)
+
+
+def twoE(*fns):
+    return lambda m: [f(m) for f in fns]
+
+
+def laughE(m):
+    metE(m)
+    jokeE(m)
+
+
+def wishE(why, **f):
+    return lambda m: recE(m, "hindsight", text="I could have waited.", of="I spoke too soon.", feel="wish", why=why, own=True, **f)
+
+
+def letterE(kind, **f):
+    return lambda m: recE(m, "letters", text="Dear one.", dir="in", friend="f1", kind=kind, state="read")
+
+
+def friendE(**f):
+    return lambda m: recE(m, "friends", text="x", friend="f1", name="Juniper", wrote=[], heard=[], **f)
+
+
+def saidE(words):
+    def said(m):
+        metE(m)
+        m.observe(words, "Oh.", who="Sam")
+    return said
+
+
+def rightE(*scores):
+    return lambda m: [recE(m, "exams", days=len(scores) - 1 - i, text="x", n=10, right=s) for i, s in enumerate(scores)]
+
+
+def dayE2(well, wrong):
+    return lambda m: recE(m, "days", text="x", date="2026-09-06", own=True, review={"well": ["a"] * well, "wrong": ["b"] * wrong})
+
+
+def reflectE(kind, loud=0.8):
+    return lambda m: recE(m, "reflections", text="I thought about it.", kind=kind, salience=loud)
+
+
+def fearsE(*louds, **f):
+    return lambda m: [recE(m, "apprehensions", text="I am afraid I am losing the thread.", roots=["a_1"], salience=s,
+                           kind=f.get("kind", "fear"), days=f.get("days", 0)) for s in louds]
+
+
+def atHourE(h, fn):
+    def go(m):
+        atE(hours=h - 9)
+        m.manifest.set_setting("quiet_hours", "22:00-07:00")
+        fn(m)
+    return go
+
+
+def beenE(m, *places):
+    for p in places:
+        m.experience("I looked around.", kind="arrived", where=p)
+
+
+def thinkE(state, why="wondered"):
+    return lambda m: recE(m, "thoughts", text="x", question="Why is the sea salty?", why=why, state=state, steps=[], done_t=agoE())
+
+
+def knockedE(m, n):
+    for i in range(n):
+        recE(m, "experiences", text="My base bumped into something.", kind="touched", hours=0.05 * i)
+
+
+def strainedE(m):
+    m.sense_body(dict(energy=0.05, heat=0.99, strain=0.99, damage=0.2))
+    m.urgent("Something is burning.", where="kitchen"), m.urgent("Sam fell.", who="Sam", where="hall")
+
+
+LIFE_E = {
+    "glad": letterE("letter"), "amused": laughE, "playful": twoE(laughE, lambda m: (atE(minutes=6), jokeE(m))),
+    "pleased": lambda m: (likesE(m, "kite"), sawE(m, "I saw the kite.", entities=["kite"])),
+    "delighted": lambda m: recE(m, "imaginings", text="x", imagined=True, open=False, items=[], roots=[], surprises=[
+        {"text": "Sam seems better than I'd pictured.", "gist": "x", "tag": "mood:sam:better", "strength": 0.55, "t": agoE(), "from": []}]),
+    "joyful": twoE(letterE("letter"), lambda m: triedE2(m, "done"), lambda m: recE(m, "works", text="I made a poem called \"Tide\".")),
+    "satisfied": lambda m: triedE2(m, "done"),
+    "proud": lambda m: recE(m, "works", text="I made a poem called \"Tide\"."),
+    "triumphant": lambda m: (triedE2(m, "failed", 1), triedE2(m, "done")),
+    "relieved": reflectE("eased"), "hopeful": lambda m: recE(m, "access", text="x", name="star map", key="star map", state="asked"),
+    "excited": lambda m: tripE(m, "ready"), "grateful": saidE("Here's how to feed Rex: first open the tin, then fill the bowl."),
+    "touched": saidE("You're so kind."), "confident": rightE(9), "brave": twoE(fearsE(0.6, days=1), lambda m: triedE2(m, "done")),
+    "inspired": lambda m: recE(m, "dreams", text="x", kind="daydream", imagined=True, thought="Tides are patient.", thought_t=agoE()),
+    "calm": None,   # nothing at all: asked below
+    "peaceful": atHourE(23, lambda m: (likesE(m, "garden", kind="place"), beenE(m, "garden"))),
+    "content": dayE2(3, 0), "safe": lambda m: tripE(m, "home", home_t=agoE()),
+    "rested": lambda m: (m.sense_body(dict(energy=0.05)), m.sense_body(dict(energy=0.95))),
+    "patient": friendE(asked={"what": "together", "id": "l1", "t": ""}) and (
+        lambda m: (natureE(m, steady=0.8), friendE(asked={"what": "together", "id": "l1", "t": agoE(4)})(m))),
+    "dreamy": lambda m: recE(m, "dreams", text="x", kind="daydream", imagined=True),
+    "tired": lambda m: m.sense_body(dict(energy=0.05)), "sleepy": atHourE(23, lambda m: None),
+    "fond": lambda m: backE(m, 0), "in love": friendE(bond="married", bond_t=""),
+    "tender": lambda m: (m.add_pet("Rex", "dog"), sawE(m, "I saw Rex.", entities=["Rex"])),
+    "sympathetic": lambda m: (metE(m), m.seems("Sam", "sad", "face", 0.95)),
+    "concerned": lambda m: (m.plant("tomatoes", "back bed"), setE(m.garden_doc, plants={k: dict(
+        p, looks=[{"t": agoE(), "how": "droopy"}]) for k, p in m.garden_doc.load()["plants"].items()})),
+    "happy for someone": saidE("My goal is to run a marathon.") and (
+        lambda m: (saidE("My goal is to run a marathon.")(m), m.observe("I reached my goal of running a marathon!", "Oh!", who="Sam"))),
+    "trusting": lambda m: recE(m, "access", text="x", name="car", key="car", state="yes"),
+    "comforted": lambda m: (metE(m), m.experience("Sam hugged me.", kind="touched", present=["Sam"])),
+    "curious": thinkE("open"), "interested": lambda m: recE(m, "interests", text="I'm into tides.", roots=["a_1"], returns=1),
+    "fascinated": lambda m: recE(m, "interests", text="I'm into tides.", roots=["a_1"], returns=5),
+    "enthusiastic": lambda m: recE(m, "projects", text="I'm getting to know the garden", kind="hours", thing="garden", got=[], of=4, state="on"),
+    "absorbed": lambda m: recE(m, "works", text="I made a poem called \"Tide\"."),
+    "thoughtful": thinkE("open", "asked"), "enlightened": thinkE("answered"),
+    "awed": lambda m: m.experience("I heard thunder.", kind="heard"), "moved": lambda m: m.experience("I heard a piano.", kind="heard"),
+    "adventurous": lambda m: beenE(m, "kitchen", "hall", "garden", "shed"),
+    "wanting": lambda m: recE(m, "intentions", text="I'd like to look at the kettle.", kind="look", target="kettle", expires=agoE(-1)),
+    "longing": lambda m: recE(m, "own_desires", days=20, text="I want to see the sea.", stage="longing", roots=["a_1"]),
+    "determined": lambda m: (triedE2(m, "failed", 1), recE(m, "intentions", text="I'd like to look at the kettle.", kind="look",
+                                                           target="kettle", target_kind="thing", expires=agoE(-1))),
+    "expectant": lambda m: recE(m, "expectations", text="I expect rain.", roots=["a_1"]),
+    "watchful": lambda m: tripE(m, "out", left_t=agoE()),
+    "bored": lambda m: m.experience("I saw the kettle.") and atE(hours=8),
+    "surprised": lambda m: recE(m, "imaginings", text="x", imagined=True, open=False, items=[], roots=[], surprises=[
+        {"text": "Sam came in early.", "gist": "x", "tag": "time:sam", "strength": 0.6, "t": agoE(), "from": []}]),
+    "startled": lambda m: m.experience("I heard a loud bang.", kind="heard"), "amazed": lambda m: m.experience("I saw a rainbow."),
+    "shaken": reflectE("surprise"),
+    "puzzled": lambda m: recE(m, "imaginings", text="x", imagined=True, open=False, items=[], roots=[], surprises=[
+        {"text": "The keys weren't there.", "gist": "x", "tag": "missing:keys:hall", "strength": 0.5, "t": agoE(), "from": []}]),
+    "confused": thinkE("unresolved"), "doubtful": saidE("You're so stubborn."),
+    "torn": lambda m: recE(m, "tensions", text="I said one thing and think another.", kind="divergence", records=["a_1"]),
+    "uneasy": fearsE(0.35, kind="worry"), "worried": fearsE(0.6, kind="worry"), "afraid": fearsE(0.6),
+    "dreading": fearsE(0.7, days=5), "terrified": fearsE(0.97), "anxious": fearsE(0.6, 0.7),
+    "nervous": lambda m: (natureE(m, bold=0.2), tripE(m, "ready")), "alarmed": lambda m: m.urgent("Sam fell.", who="Sam", where="hall"),
+    "shy": lambda m: (natureE(m, sociable=0.2), sawE(m, "Someone I didn't recognize came in.", kind="arrived")),
+    "wary": lambda m: (natureE(m, bold=0.2), sawE(m, "Someone I didn't recognize came in.", kind="arrived")),
+    "unsure": rightE(9, 6), "overwhelmed": strainedE,
+    "helpless": lambda m: tripE(m, "out", left_t=agoE(), do="stay put", why="I don't know where I am"),
+    "sorry": wishE("worse"), "regretful": wishE("worse", times=3, days=2), "guilty": wishE("missed"),
+    "ashamed": wishE("wrong", value="keeping my word"), "awkward": wishE("talked over"),
+    "embarrassed": lambda m: recE(m, "lessons", text="x", kind="correction", who=None, heard_by=["ana"]),
+    "humbled": saidE("No, that's wrong. Rex eats at 5, not 6."),
+    "frustrated": lambda m: triedE2(m, "failed"), "exasperated": lambda m: [triedE2(m, "failed", d) for d in (2, 1, 0)],
+    "annoyed": lambda m: knockedE(m, 4),
+    "impatient": lambda m: (natureE(m, steady=0.2), friendE(asked={"what": "together", "id": "l1", "t": agoE(4)})(m)),
+    "restless": lambda m: (m.experience("I saw the kettle."), LIFE_E["wanting"](m), atE(hours=8)),
+    "sad": letterE("parting"), "disappointed": letterE("no"), "wistful": reflectE("released"),
+    "discouraged": lambda m: [triedE2(m, "failed", d) for d in (2, 1, 0)], "lonely": lambda m: (metE(m), atE(5)),
+    "missing someone": lambda m: (backE(m, 0), metE(m, 1, "Ana"), backE(m, 6)),
+    "homesick": lambda m: tripE(m, "out", left_t=agoE(hours=2)),
+    "hurt": saidE("You're so clumsy."),
+    "grieving": lambda m: (metE(m), m.add_pet("Rex", "dog"), m.observe("Rex died this morning.", "I'm so sorry.", who="Sam")),
+    "melancholy": twoE(letterE("parting"), reflectE("released"), lambda m: [triedE2(m, "failed", d) for d in (2, 1, 0)]),
+    "nostalgic": lambda m: setE(m.now_doc, brought={"id": sawE(m, "I saw the first snow with them.", hours=24 * 90)["id"], "by": "x", "t": agoE()}),
+    "bittersweet": twoE(letterE("parting"), lambda m: recE(m, "works", text="I made a poem called \"Tide\".")),
+    "down": dayE2(0, 3),
+    "disgusted": lambda m: m.experience("I noticed the milk smelled bad.", kind="happened"),
+    "averse": lambda m: (likesE(m, "cellar", False, "place"), beenE(m, "cellar")),
+    "reluctant": lambda m: (likesE(m, "cellar", False, "place"), recE(m, "intentions", text="I said I'd go to the cellar.", kind="go",
+                                                                     target="cellar", commitment="co_1", expires=agoE(-1))),
+}
+LIFE_E["admiring"] = LIFE_E["happy for someone"]
+ok(set(LIFE_E) == set(em_E.FEELINGS), "there is a life here for every one of them")
+LIVED_E = {}
+for nameE, lifeE2 in LIFE_E.items():
+    atE()
+    m = mindE()
+    if lifeE2 is None:
+        continue
+    lifeE2(m)
+    LIVED_E[nameE] = m, {r["feeling"]: r for r in he_E.everything(m)}
+missE = [n for n, (m, felt) in LIVED_E.items() if n not in felt]
+ok(not missE, "and it feels each one when that happens to it: %s" % (missE or "all %d" % len(LIVED_E)))
+
+mE = mindE()
+ok(he_E.everything(mE) == [] and mE.heart()["now"] == mE.heart()["underneath"] == [], "and nothing at all when nothing has")
+for q, says in (("are you calm?", "Calm: yes, now. Nothing is pulling at you."), ("are you lonely?", "Lonely: not now. You do feel it when nobody has talked with you for days."),
+                ("do you get jealous?", "Jealous: not something you have. You never want anyone to have less"), ("do you hate anyone?", "You don't turn on people."),
+                ("do you love me?", "Love (fond): not now. You do feel it when you're with someone you've known for a good while."),
+                ("what annoys you?", "Annoyed: not now. You do feel it when you keep bumping into things.")):
+    c = mE.context(q)
+    ok(says in calledE(c, "WHAT YOU'RE FEELING (they're asking") and "nobody can tell yet" in c, "asked %r: %s" % (q, says))
+ok(not any("feeling" in ch_S.asked(q) for q in ("are you interested?", "are you hurt?", "are you safe?", "do you love pizza?", "what does sad mean?",
+                                              "are you confident?", "I'm so worried about Mom", "can you be quiet?", "do you get interest on that?",
+                                              "do you know what love is?", "what moves you make in chess?",
+                                              "are you happy to help me move the sofa?")), "a word with another meaning isn't a question about how it feels")
+ok(all("feeling" in ch_S.asked(q) for q in ("do you ever feel homesick?", "did you miss me?", "have you ever been embarrassed?", "can you be angry?",
+                                           "what emotions do you have?", "Are you sad, or lonely?", "are you in love?", "are you mad at me?", "are you angry with me?",
+                                           "were you worried about me?", "are you scared of the dark?")), "and asked any of these ways, it knows it was asked")
+
+# what it keeps to itself, and what never shows
+for n in sorted(em_E.KEPT_IN):
+    m, felt = LIVED_E[n]
+    quiet = json.dumps([r["feeling"] for r in he_E.now(m)]), m.context("what's for dinner?", who="Sam")
+    ok(n not in quiet[0] and "%s:" % n.capitalize() not in quiet[1] and n in felt, "%s: it never brings it up" % n)
+atE(5)
+m = LIVED_E["lonely"][0]
+ok("Lonely: yes, now. Nobody has talked with me for a while." in m.context("are you lonely?", who="Sam") and m.mood()["label"] == "settled"
+   and "never as something they owe you" in m.context("are you lonely?", who="Sam"), "asked, it says so plainly, and it doesn't show")
+atE()
+m = mindE()
+metE(m)
+before = m.mood()
+for lab in ("sad", "tearful", "scared"):
+    m.seems("Sam", lab, "face", 0.95)
+ok("Sympathetic: Sam" in m.heart("Sam")["now"][0] and m.mood() == before and "Sympathetic." in m.heart("Ana")["now"],
+   "someone near is upset: it is sympathetic, and no more wound up than it was; what about is theirs")
+ok(all(em_E.shows_as(n) is None or em_E.shows_as(n) in af_E.MOODS for n in em_E.FEELINGS)
+   and not any(em_E.shows_as(n) for n in em_E.KEPT_IN | em_E.BACKGROUND | {"sympathetic", "concerned"} | {
+       n for n, r in em_E.FEELINGS.items() if r[0] in ("averse", "afraid")}), "what shows is a mood a body already knows, and some never do")
+atE()
+facesE = {n: LIVED_E[n][0].mood()["label"] for n in ("moved", "sad", "comforted", "proud", "startled", "disgusted")}
+ok(facesE == {"moved": "curious", "sad": "sad", "comforted": "fond", "proud": "glad", "startled": "surprised", "disgusted": "settled"}, "on its face: %s" % facesE)
+
+# whose it is
+m = mindE()
+metE(m), metE(m, 1, "Ana")
+m.observe("No, that's wrong. Rex eats at 5, not 6.", "Sorry, 5.", who="Sam")
+ok(any(n.startswith("Humbled: I got") for n in m.heart("Sam")["now"]) and "Humbled." in m.heart("Ana")["now"]
+   and not any(":" in n for n in m.heart("Sam", strangers=True)["now"]), "what it came from is told to whoever was part of it, and never with a stranger there")
+ok(all(r["what"] is None for n in ("afraid", "terrified", "worried", "dreading") for r in he_E.everything(LIVED_E[n][0]) if r["family"] == "afraid"),
+   "what it is afraid of is never said")
+ok("against" in "".join(em_E.WITHOUT) and not any(w in em_E._HAS for w in ("anger", "hatred", "contempt", "spite", "jealousy", "envy", "greed", "lust", "despair")),
+   "it has nothing against anyone, and wants nothing of theirs")
+
+# it passes, and it is gone when what it came from is
+atE(60)
+stayE = [n for n, (m, _f) in LIVED_E.items() if em_E.FEELINGS[n][1] and n not in em_E.HELD_FEARS and n in {r["feeling"] for r in he_E.everything(m)}]
+ok(not stayE, "two months on, every feeling that came from a moment has passed: %s" % (stayE or "all of them"))
+atE()
+m, felt = LIVED_E["grieving"]
+ok(felt["grieving"]["what"] == "Rex died." and m.pets() == [] and m.mood()["label"] == "sad", "Rex died: it grieves, and nobody is asked whether he's been fed")
+for no in ("What if Rex died?", "I'm afraid Rex will die", "Rex almost died last year", "I dreamed Rex died", "My friend's dog Rex died",
+           "I thought Rex died but he's fine", "Rex died in the video game", "Rex died! Just kidding.", "Rex's collar died",
+           "We had to put Rex down on the floor", "I put Rex to sleep in his basket", "we lost Rex at the park",
+           "We lost Rex this morning!", "Rex is gone!"):
+    other = mindE()
+    metE(other)
+    other.add_pet("Rex", "dog")
+    other.observe(no, "Oh.", who="Sam")
+    ok(len(other.pets()) == 1 and not [r for r in he_E.everything(other) if r["feeling"] == "grieving"], "and not for %r" % no)
+for yes in ("Sad news. Rex passed away last night.", "We had to put Rex down yesterday", "Our old dog Rex died in his sleep.", "we lost Rex to cancer"):
+    other = mindE()
+    metE(other)
+    other.add_pet("Rex", "dog")
+    other.observe(yes, "Oh.", who="Sam")
+    ok(not other.pets() and [r for r in he_E.everything(other) if r["feeling"] == "grieving"], "but %r is" % yes)
+other.observe("Rex isn't dead! He was only asleep.", "Oh!", who="Sam")
+ok(len(other.pets()) == 1 and not [r for r in he_E.everything(other) if r["feeling"] == "grieving"], "and told he isn't, it has him back")
+startE = _time.time()
+other.observe("so " * 600 + "Rex died " + "today " * 300 + "laughing", "Oh.", who="Sam")
+ok(len(other.pets()) == 1 and _time.time() - startE < 2.0, "however long they go on")
+guestE = mindE()
+metE(guestE), metE(guestE, 1, "Gus")
+guestE.add_pet("Rex", "dog")
+guestE.observe("Rex died this morning.", "Oh no.", who="Gus")
+ok(len(guestE.pets()) == 1, "nor on a visitor's word")
+m.forget(topic="Rex")
+ok(not [r for r in he_E.everything(m) if r["feeling"] == "grieving"], "forgotten, it isn't grieved either")
+m = mindE()
+metE(m)
+m.plant("basil", "windowsill")
+m.observe("The basil died.", "Oh.", who="Sam")
+ok(any("Grieving: The basil died." == n for n in m.heart("Sam")["now"]) and not m.garden(), "a plant it looked after, too")
+
+# a damaged record costs it one feeling, not the rest
+m = mindE()
+laughE(m)
+with open(m.stores["thoughts"].path, "w") as fE:
+    fE.write(json.dumps({"id": "th_1", "t": 5, "state": "open", "with": 3, "src": {"kind": "record"}}) + "\n" + "{half")
+setE(m.garden_doc, plants={"a": {"name": "fern", "looks": "green"}}, lost="everything")
+ok(m.mood()["label"] == "glad", "a damaged record costs it that, and nothing else")
+had = m._stirs
+m.mood()
+ok(m._stirs is had, "nothing changed, nothing is worked out twice")
+m.experience("I heard thunder.", kind="heard")
+ok("Amazed: I heard thunder." in " ".join(m.heart()["now"]), "and the moment something does, it is felt")
+ok(m.can_feel("jealousy") == {"feeling": "jealousy", "has": False, "why": em_E.WITHOUT["what is someone else's"][1]}
+   and m.can_feel("melancholy")["has"] and m.can_feel("teapot") is None and len(m.can_feel()) == 100, "and anyone may ask what it can feel, and when")
+docE = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "FEELINGS.md"), encoding="utf-8").read()
+ok(all("| %s | %s |" % (n, r[2]) in docE for n, r in em_E.FEELINGS.items()) and all(t in docE for _w, t in em_E.WITHOUT.values()),
+   "FEELINGS.md lists every one as it is")
 env_E.set_clock(None)
 
 print("\nall %d assertions passed" % PASS)

@@ -45,12 +45,71 @@ def add(mind, name, kind="dog"):
     pets = [p for p in all_pets(mind) if p["name"].lower() != name.lower()]
     pets.append({"name": name, "kind": kind})
     mind.manifest.set_setting("pets", pets)
+    gone = lost(mind)
+    if any(p["name"].lower() == name.lower() for p in gone):      # here after all
+        mind.manifest.set_setting("pets_lost", [p for p in gone if p["name"].lower() != name.lower()])
     return pets
 
 
-def learn(mind, text):
+def lost(mind):
+    """Those who died (1.35): [{"name", "kind", "died"}]."""
+    v = mind.manifest.setting("pets_lost", []) or []
+    return [p for p in v if isinstance(p, dict) and p.get("name") and isinstance(p.get("died"), str)]
+
+
+_DIED = (r"(?:(?:just\s+|has\s+|sadly\s+)*(?:died|passed\s+away|passed\s+on)|is\s+dead|"
+         r"(?:was|had\s+to\s+be|got)\s+put\s+(?:down|to\s+sleep))")
+# What may stand before it and after it. Anything else ("in the game", "my
+# friend's dog", "laughing") and it isn't taken, and neither is "we lost Rex" or
+# "Rex is gone", who may only have run off: hearing it wrong is worse than having
+# to be told twice.
+_LEAD = (r"^\s*(?:(?:oh|hey|hi|well|so|um|sadly|unfortunately|(?:some\s+|i\s+have\s+(?:some\s+)?)?(?:sad|bad|terrible)\s+news|"
+         r"i'm\s+(?:so\s+|really\s+)?sorry(?:\s*,?\s*but)?)\s*(?:[,.:!-]+\s*)?)*"
+         r"(?:(?:my|our)\s+(?:(?:poor|old|sweet|little|dear)\s+)*(?:dog|cat|puppy|kitten|rabbit|bunny|bird|pet|%s)?\s*,?\s*)?")
+_DAY = (r"(?:morning|afternoon|evening|night|week|weekend|month|year|spring|summer|fall|autumn|winter|"
+        r"(?:mon|tues|wednes|thurs|fri|satur|sun)day)")
+_TAIL = (r"(?:\s*(?:,\s*)?(?:peacefully|quietly|suddenly|today|yesterday|tonight|earlier|just\s+now|(?:early\s+)?(?:this|last|on|in\s+the)\s+" +
+         _DAY + r"(?:\s+" + _DAY + r")?|in\s+(?:his|her|their|its|my|our)\s+(?:sleep|arms)|at\s+(?:home|the\s+vet(?:'s)?)|"
+         r"of\s+old\s+age|from\s+(?:cancer|old\s+age|an?\s+\w+)|(?:a\s+few|two|three|\d+)\s+(?:hours|days|weeks|months)\s+ago))*"
+         r"\s*(?:[.!,;]|$|and\b)")
+_NOT_SO = re.compile(r"\b(?:if|when|almost|nearly|might|could|would|didn't|hasn't|isn't|not|never|dream\w*|pretend\w*|"
+                     r"thought|kidding|joking|joke|game|movie|film|cartoon|book|laugh\w*)\b|\?", re.I)
+
+
+def died(mind, text, who=None):
+    """"Rex died this morning.", from someone who lives here: he isn't asked
+    after any more, and he is missed (stirs.py). "Rex isn't dead!" and he is
+    back. Returns the name, or None."""
+    from .household import lives_here
+    from .envelope import now_iso
+    said = str(text or "").replace("\u2019", "'")
+    for p in lost(mind):
+        if re.search(r"\b" + re.escape(p["name"]) + r"\s+(?:isn't\s+dead|is\s+not\s+dead|didn't\s+die|did\s+not\s+die|"
+                     r"is\s+(?:still\s+)?alive|is\s+(?:fine|okay|ok)\b)", said, re.I) and lives_here(mind, who):
+            add(mind, p["name"], p.get("kind"))
+            return None
+    if _NOT_SO.search(said):
+        return None
+    for s in re.split(r"(?<=[.!?;])\s+", said):
+        if len(s) > 300:      # nobody says it like that
+            continue
+        for p in all_pets(mind):
+            name = re.escape(p["name"])
+            m = re.search(_LEAD % re.escape(p.get("kind") or "pet") + r"(?:" + name + r"\s+" + _DIED + r"|(?:we|i)(?:'ve|\s+have|\s+just)?\s+lost\s+" +
+                          name + r"\s+to\s+(?:cancer|old\s+age|an?\s+\w+)|(?:we|i|they)\s+had\s+to\s+(?:put\s+" + name + r"\s+(?:down|to\s+sleep)|have\s+" + name +
+                          r"\s+put\s+(?:down|to\s+sleep)))" + _TAIL, s, re.I)
+            if m and lives_here(mind, who):
+                mind.manifest.set_setting("pets", [x for x in all_pets(mind) if x is not p and x["name"] != p["name"]])
+                mind.manifest.set_setting("pets_lost", lost(mind)[-4:] + [dict(p, died=now_iso())])
+                return p["name"]
+    return None
+
+
+def learn(mind, text, who=None):
     """Pets named in what someone said. Returns the names learned."""
     from .household import _not_a_name
+    if died(mind, text, who):
+        return []
     got = []
     for pat in _SAY:
         for m in pat.finditer(str(text or "")):

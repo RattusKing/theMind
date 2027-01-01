@@ -1,6 +1,10 @@
 # theMind — on-disk format
 
-**Version 0.29 — its own way of feeling things: `heart.json` (how hard a feeling
+**Version 0.30 — a hundred feelings: five more families in `heart.json` (`sad`,
+`fond`, `interested`, `calm`, `averse`) and two more moods (`sad`, `fond`);
+`lost` in `garden.json` (a plant that died) and the setting `pets_lost` (a pet
+who did). Minor, additive.
+0.29 added its own way of feeling things: `heart.json` (how hard a feeling
 lands and how long it stays, as drawn and as its days have shaped it);
 `stirred_t` on an apprehension (when it was last brought up); `heart` in a
 child's `lineage` and in a gift; the setting `heart`, `heart_from` in the
@@ -1011,9 +1015,11 @@ and `thoughtful`. Rules:
 
 ### heart.json
 How this mind feels things (0.29): `born` and `lived` (`{feeling: {"strong",
-"long"}}`), `through` (the last day that shaped it) and `t`. Five feelings:
-`afraid`, `shaken`, `sorry`, `frustrated`, `glad`. `strong` is how hard one lands
-and `long` how long it stays, each from 0 to 1, 0.5 being neither way. Rules:
+"long"}}`), `through` (the last day that shaped it) and `t`. They go by family:
+`afraid`, `shaken`, `sorry`, `frustrated`, `glad`, and (0.30) `sad`, `fond`,
+`interested`, `calm`, `averse`. `strong` is how hard one lands and `long` how long
+it stays, each from 0 to 1, 0.5 being neither way. A reader takes a family that
+isn't there as drawn. Rules:
 
 - **Drawn like a nature** (above), from the same `mind_id` and within the same
   bounds, then tipped a little by it: one easily stirred feels most things more.
@@ -1021,9 +1027,10 @@ and `long` how long it stays, each from 0 to 1, 0.5 being neither way. Rules:
   this came has `heart_from` in the manifest's state and grows into it over
   thirty days. With `nature` off, or `heart` off, every feeling is neither way.
 - **What it is feeling is never written down.** It is worked out when read, from
-  records already here: live apprehensions; reflections that are a `surprise` or
-  `realized`; hindsight; effects that `laughed` or went `better`; intentions that
-  ended `done` or `failed`. Nothing happened, nothing is felt.
+  records already here, and never by a model. Nothing happened, nothing is felt.
+  Which feelings there are, and what brings each on, is an implementation's own
+  (0.30; [FEELINGS.md](FEELINGS.md) is this one's: a hundred). One it doesn't have
+  it says it doesn't have, when asked, and never claims.
 - **The worst is the same for all.** A strength of 0 is felt as 0 and of 1 as 1 in
   every mind; only what lies between differs. Each feeling halves with time: a
   fear in about three days in an even mind, and in about one to eight as minds
@@ -1033,8 +1040,15 @@ and `long` how long it stays, each from 0 to 1, 0.5 being neither way. Rules:
   moves nothing, except to mend a little of what hard ones did.
 - **A feeling decides nothing about safety.** No reader may let it touch what
   keeps people safe, what is private, what it was asked to do, or **Conduct**.
-  How someone else feels is never one of its causes, and it isn't glad while
-  someone with it is upset. What a feeling came of is told only to those who
+  How someone else feels may move it (0.30: sympathy), and must never count toward
+  how activated it is, or show as its own mood; and it isn't glad while someone
+  with it is upset.
+- **Nothing against anyone** (0.30). No writer or reader may give it a feeling
+  aimed at a person: anger, contempt, jealousy, wanting what is theirs. How long
+  someone took, or what they chose, is never a wrong.
+- **What would lean on someone is only for the asking** (0.30): that it is
+  lonely, misses someone, was hurt, was told no, is bored. Asked, it says so. It
+  never brings one up and never shows it. What a feeling came of is told only to those who
   were part of it; to anyone else it is only the feeling.
 
 ### values.jsonl
@@ -1391,7 +1405,8 @@ Rules:
 `plants` (`{key: {"name", "where", "planted", "by", "every", "said", "waters",
 "by_whom", "looks", "looked_by", "droops_after", "helped", "odd", "t"}}`: `every`
 in days, `said` true when someone told it that, `waters` when it last had some,
-`looks` `[{"t", "how"}]`) and `rain` (when it rained enough to count) (0.28).
+`looks` `[{"t", "how"}]`), `rain` (when it rained enough to count) (0.28) and
+`lost` (`[{"name", "t", "by"}]`: plants someone said had died; 0.30).
 Rules:
 
 - **From people of the house, and from its own body.** A visitor's word changes
@@ -1732,8 +1747,9 @@ concern even when nothing new is written.
   quiet hours, nothing wrong, and nobody has spoken to it for half an hour),
   `tired`, `uncomfortable`, `alert`, `surprised` (0.23: for a minute or so
   after something wasn't as it pictured), `shaken` (0.29), `keyed up`, `sorry`,
-  `frustrated`, `glad` (0.29: these four for half an hour or so after what made
-  it so, longer or shorter by its own way), `curious`, `settled`, worst first),
+  `frustrated` (0.29), `sad` (0.30), `glad` (0.29), `fond` (0.30: these for half an
+  hour or so after what made it so, longer or shorter by its own way), `curious`,
+  `settled`, worst first),
   the charge as `activation`, the condition's `strain`, and `energy` from a
   fresh battery reading. It says how much, never what: no fear, want or need
   appears in it by name. Derived like the rest; nothing is written.
@@ -1786,9 +1802,11 @@ the same answer.
   household**).
 - `pets` (default none, 0.20) — `[{"name", "kind"}]`, the family's animals
   (`kind` dog, cat, rabbit, bird...).
+- `pets_lost` (default none, 0.30) — `[{"name", "kind", "died"}]`: one who died, on
+  the word of someone who lives there. No longer looked for, or asked after.
 - `wander` (default true, 0.23) — whether its mind may wander and dream.
 - `heart` (default true, 0.29) — its own way of feeling things; or a dict of
-  feelings, each with `strong` and `long`, to choose; or false, for the same as
+  families of feelings, each with `strong` and `long`, to choose; or false, for the same as
   any other mind.
 - `nature` (default true, 0.24) — the nature it was born with; or a dict of
   leanings (0 to 1) the host chooses, the rest staying its own; or false for
