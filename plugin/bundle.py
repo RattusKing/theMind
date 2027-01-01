@@ -126,8 +126,8 @@ def listing(sha, tag):
 
 def main(argv=None):
     args = sys.argv[1:] if argv is None else argv
-    out, tag = (args + ["dist"])[0], (args + ["", ""])[1] or "V" + version()
-    if tag.lstrip("vV") != version():
+    out, tag = (args + ["dist"])[0], (args + ["", ""])[1].strip() or "V" + version()
+    if re.sub(r"[^\d.]", "", tag).strip(".") != version():       # V1.33.0, 1.33.0 and V.1.33.0 are one version
         print("the release is %s but the code says %s" % (tag, version()), file=sys.stderr)
         return 1
     os.makedirs(out, exist_ok=True)

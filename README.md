@@ -44,7 +44,9 @@ give it.
 - **Grounded memory.** A fact persists only with the person's own words as its
   evidence, verbatim, and is re-checked against that evidence when later
   conversation contests it. Nothing is invented; nothing true is deleted —
-  superseded records move to an archive naming their successor.
+  superseded records move to an archive naming their successor. This part also
+  works [by itself](GETTING_STARTED.md#just-the-fact-memory), for facts about a
+  project instead of a person.
 - **A felt sense of the person.** A living portrait of who you *are* to it — not a
   fact list — that each revision continues rather than restarts.
 - **A model of your inner world.** What you believe (which may be false), feel
@@ -1110,10 +1112,16 @@ python3 -m themind.bench                       # the continuity test: five simul
   on Windows and macOS, installing it and connecting to it is tested on every
   change, but not yet a whole conversation. The one-click bundle hasn't been
   opened in the Claude Desktop app yet.
+- **The fact memory by itself goes by words, not meaning.** It never answers
+  with a fact that was marked as replaced. One that nobody marked stays current,
+  and it can only warn you: reliably when each fact says what it's `about`, and
+  otherwise only when the two are worded alike. In a small test of twelve
+  replacements that were worded differently, it noticed three. It checks that
+  a quote is in the document, not that the quote proves the fact.
 
 ## Status
 
-**v1.32.1, format 0.28.** The on-disk format — what a mind is, at rest — is
+**v1.33.0, format 0.28.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -1124,7 +1132,7 @@ the science of consciousness, scored honestly, gaps and all — is published in
 python3 -m themind.bench   # the continuity test: five simulated weeks, 50 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 1,551 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 1,845 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body and what it wants to do with it, the ROS 2
 bridge, its perception adapters and its voice, a robot without ROS,
@@ -1137,7 +1145,8 @@ curiosity, knowing the house, what is on its mind, imagining ahead, its own
 effect, a wandering mind, a self of its own (no two alike, what matters to
 it, looking back, likes and projects, how it's seen, thinking things
 through), a life of its own (what it may open, free time, a workshop, friends,
-a child, and what never leaves the house), and self-tuning — with no network and no provider SDK, ever.
+a child, and what never leaves the house), the fact memory by itself, and
+self-tuning — with no network and no provider SDK, ever.
 
 Every push to `main` runs:
 

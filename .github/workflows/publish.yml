@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "the release to publish again, if it didn't work the first time (V1.32.0)"
+        description: "the release to publish again, if it didn't work the first time (1.33.0)"
         required: true
 
 permissions:
@@ -18,7 +18,6 @@ permissions:
   id-token: write     # to show the registry whose repository this is
 
 env:
-  TAG: ${{ github.event.release.tag_name || inputs.tag }}
   PUBLISHER: https://github.com/modelcontextprotocol/registry/releases/download/v1.8.59/mcp-publisher_linux_amd64.tar.gz
   PUBLISHER_SHA256: e0ba114f5b674f9284de511a88103fbd9a3ec0020c036638ac755adca86e9808
 
@@ -28,6 +27,22 @@ jobs:
     if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     steps:
+      - name: which release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASED: ${{ github.event.release.tag_name }}
+          TYPED: ${{ inputs.tag }}
+        run: |
+          # typed by hand, often on a phone: a stray space, dot or V doesn't matter
+          number() { printf '%s' "$1" | tr -cd '0-9.' | sed 's/^\.*//; s/\.*$//'; }
+          tag="$RELEASED"
+          if [ -z "$tag" ]; then
+            for t in $(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name'); do
+              if [ "$(number "$t")" = "$(number "$TYPED")" ]; then tag="$t"; break; fi
+            done
+          fi
+          if [ -z "$tag" ]; then echo "::error::there is no release $TYPED"; exit 1; fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
         with:
           ref: ${{ env.TAG }}

@@ -74,6 +74,11 @@ session knows it. Ask "what do you remember about me?" any time.
 - **If it doesn't seem to remember**, open `/mcp` and look for `mind`. If it
   failed to connect, Python is usually what's missing: install it, then start a
   new session.
+- **On a phone**, or in Claude Code on the web, there is no `/plugin`: it needs
+  Claude Code on a computer. From there, `/remote-control` lets you carry on the
+  same session in the Claude app on your phone, while the computer stays on. To
+  have a mind in the Claude app itself, see
+  [below](#from-the-chatgpt-or-claude-app-on-any-device).
 - **If the install ended with "options not yet set"**, that was v1.32.0, and
   nothing had gone wrong. For a version without it, open `/plugin`, go to
   **Installed**, pick theMind and choose **Update now**.
@@ -122,8 +127,10 @@ That link is the key to your mind. Don't share it.
 server). Look in the app's settings under **Connectors** (in ChatGPT it may
 be under **Apps & Connectors**, sometimes behind a *Developer mode* switch in
 the advanced settings). Paste the link, give it a name like *My mind*, and
-choose no sign-in. Custom connectors may need a paid plan in the app. Once
-added in the app's settings, it usually works on your phone too.
+choose no sign-in. Do this part in a browser; once added, it works in the
+Claude app on your phone too. Claude takes one custom connector even on the free
+plan. ChatGPT takes them on business plans; on personal plans, and on phones,
+look whether your settings offer it.
 
 **4. Tell the AI to use it.** The app's AI decides when to use its mind, so
 give it this standing instruction. In ChatGPT, paste it into your custom
@@ -286,6 +293,52 @@ and hands that over as a task the same way. `POST /api/reach` and
 the secret in the path: `/some-secret/api/...`).
 
 ---
+
+## Just the fact memory
+
+An agent that works on a project needs to know what was decided, and above all
+not to act on a decision that has since changed. That part of theMind works by
+itself: no model, no person, no feelings, and nothing to install besides Python.
+
+```python
+from themind.facts import Facts
+
+facts = Facts("./decisions")
+
+old = facts.add("Billing stores invoices in MySQL.",
+                source="docs/billing.md", quote="Invoices live in MySQL",
+                document=open("docs/billing.md").read(),
+                about=["billing", "invoice storage"])
+
+new = facts.add("Billing stores invoices in Postgres.",
+                source="commit 3f2a91c", quote="move invoices to Postgres",
+                document=commit_message,
+                about=["billing", "invoice storage"])
+
+new["might_replace"]                       # [the MySQL one]: both are current until you say
+facts.replace(old["id"], new["id"])        # or pass replaces=old["id"] when adding
+
+facts.search("Is billing still on MySQL?") # answers with Postgres, never with MySQL
+facts.history(new["id"])                   # how it got here, each step with its evidence
+```
+
+- **Nothing is kept without its evidence**: a source, and the words in it. Pass
+  the `document` and the quote is checked, word for word; one that isn't there is
+  refused. Without it, the fact is kept with `checked: False`.
+- **Nothing old comes back.** A replaced fact moves to `archive/facts.jsonl`,
+  naming what replaced it. A question that names the old answer finds the new one.
+- **It warns, and you decide.** `might_replace` lists current facts a new one may
+  contradict, and `facts.clashes()` every such pair. With `about`, the question
+  each fact answers, that is exact, as long as you call the same thing by the same
+  name. Without it, it goes by wording: it misses what was said differently, and
+  warns about facts that only look alike.
+- **Two agents can't both replace one fact.** The second is told what it was
+  already replaced by. Several programs can share a folder.
+- `facts.retire(id, why)` is for what ended with nothing in its place, and
+  `facts.current()` lists what holds today. It's all plain text in the folder.
+
+`python3 examples/facts_alone.py` invents 110 decisions that look alike, replaces
+60, and asks about every one.
 
 ## Giving it a body: robots, androids, worlds
 
