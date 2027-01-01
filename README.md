@@ -178,8 +178,8 @@ give it.
   ready-made talking loop answers what it hears with your model and your
   persona, the mind's context added, in words a voice can say, and it speaks
   first too. Its mood (hurt, asleep, tired, uncomfortable, alert, surprised,
-  keyed up, curious or settled) is there for its eyes, lights or posture to show: how much it
-  feels, never what about.
+  shaken, keyed up, sorry, frustrated, glad, curious or settled) is there for its
+  eyes, lights or posture to show: how much it feels, never what about.
 - **Discretion out loud.** A robot speaks where others can hear. Tell it who is
   in the room and what someone told it alone stays out of what it says in front
   of others, while what they said in front of those same people may come up.
@@ -319,6 +319,13 @@ give it.
   Two robots that live the same week in the same house come out different, and
   each stays itself. It sits underneath the character you give it, and you can
   choose it, or turn it off.
+- **It feels things its own way.** Give two of them the same scare: one is hit
+  hard and soon past it, the other hardly flinches and still carries it days
+  later. Someone laughs, and it is glad. It tried and couldn't,
+  and it is frustrated. Each feeling comes from something that happened, changes
+  what it does, and fades. How hard it lands and how long it stays are that
+  mind's own, and its life shapes them, slowly. None of it ever touches what is
+  safe, what is private, or what "stop" means.
 - **What matters to it.** Nobody hands it a list. It notices what it keeps
   doing: it said it would remind you, and it did, day after day, until one day
   it knows that keeping its word matters to it. Miss one after that, and it
@@ -676,18 +683,22 @@ mind.thoughts("Sam")       # [{"question": ..., "steps": [{"how": "remember", "t
                            #   "state": "answered", "answer": ..., "sure": "fairly"}]
 mind.talked_over("Sam", too_soon=True)   # it started before they had finished: it learns to wait
 mind.set_nature({"curious": 0.9, "steady": 0.8})   # choose; None: its own; False: none
+mind.heart("Sam")          # {"now": ["Glad: I said something, and Sam laughed."],
+                           #  "ways": {"afraid": {"strong": 0.8, "long": 0.2}, ...},
+                           #  "words": "A scare hits me hard, but I'm over it quickly."}
+mind.set_heart({"afraid": {"long": 0.2}})   # choose; None: its own; False: as any other mind
 ```
 
 Nothing needs turning on. It is born with a nature, and becomes the rest by
 living: most of it settles when it sleeps on a day. Its thinking takes one
 small call to your model at a time, minutes apart, only while it has a
 question. Every answer holds only what the person asking may hear. Over the
-web API: `GET /api/self`, `GET` and `POST /api/nature`, `POST
+web API: `GET /api/self`, `GET` and `POST /api/nature` and `/api/heart`, `POST
 /api/think_about`, `GET /api/thoughts` and `POST /api/talked_over`. On a
 robot, `RobotMind` tells it when it was talked over; on ROS 2, the talk node
 and the bridge do. **Start a new mind for each robot:** a copied folder is the
 same mind in two places, not a second one. Host settings turn any of it off
-(`nature`, `values`, `hindsight`, `tastes`, `projects`, `mirrors`, `think`).
+(`nature`, `heart`, `values`, `hindsight`, `tastes`, `projects`, `mirrors`, `think`).
 
 **A life of its own.** Off until you turn it on, and all of it is yours to say:
 
@@ -1121,7 +1132,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.33.0, format 0.28.** The on-disk format — what a mind is, at rest — is
+**v1.34.0, format 0.29.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -1132,7 +1143,7 @@ the science of consciousness, scored honestly, gaps and all — is published in
 python3 -m themind.bench   # the continuity test: five simulated weeks, 50 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 1,845 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 1,892 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body and what it wants to do with it, the ROS 2
 bridge, its perception adapters and its voice, a robot without ROS,

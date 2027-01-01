@@ -139,8 +139,10 @@ def _candidates(mind):
                         else 0.4, scope=live)
 
     def fears():
+        from .heart import fear, read
+        way = read(mind)
         for r in mind.live("apprehensions"):
-            s = float(r.get("salience") or 0)
+            s = fear(mind, r, way)   # as hard as this mind feels it (1.34)
             if s >= 0.6:
                 yield _item(r["id"], "fear", r.get("text"), "something I'm afraid of", 0.6 * s,
                             scope=audience(mind, r))

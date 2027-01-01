@@ -202,6 +202,7 @@ def touch(mind, user_text, assistant_text):
     for r in recs:
         if len(words & _words(r.get("text", ""))) >= TOUCH_OVERLAP:
             r["salience"] = min(1.0, round(r.get("salience", 0.5) + TOUCH_BUMP, 4))
+            r["stirred_t"] = now_iso()   # brought up, it is felt afresh (heart.py)
             changed = True
     if changed:
         mind.stores["apprehensions"].rewrite(recs)

@@ -37,6 +37,17 @@ _REGRET = re.compile(
     r"\bdo\s+you\s+(?:ever\s+)?(?:regret|wish\s+you)\b|\bany\s+regrets\b|\bwhat\s+would\s+you\s+(?:have\s+"
     r"done|do)\s+differently\b|\bis\s+there\s+anything\s+you(?:'d|\s+would)\s+(?:do|have\s+done)\s+"
     r"differently\b|\b(?:are\s+you|what\s+are\s+you)\s+(?:sorry|glad)\s+(?:about|of|for)\b", re.I)
+_STATE = r"(?:happy|sad|scared|afraid|frightened|upset|glad|frustrated|worried|angry|mad|sorry|okay|ok|all\s?right|shaken)"
+_ENDS = (r"\s*(?:today|tonight|right\s+now|now|at\s+the\s+moment|lately|these\s+days|this\s+(?:morning|evening))?"
+         r"\s*(?:,\s*\w+\s*)?(?=[?.!]|$)")
+_FEEL = re.compile(
+    r"\bhow\s+(?:are|do|have)\s+you\s+(?:been\s+|really\s+)?feel(?:ing)?(?:\s+(?:things|inside))?" + _ENDS +
+    r"|\bare\s+you\s+(?:really\s+|feeling\s+|ever\s+|still\s+)?" + _STATE + _ENDS +
+    r"|\bdo\s+you\s+(?:ever\s+|really\s+|actually\s+)?(?:get|feel)\s+" + _STATE + r"\b"
+    r"|\bdo\s+you\s+(?:ever\s+|really\s+|actually\s+)?feel\s+(?:anything|things|emotions?)\b"
+    r"|\b(?:do|can)\s+you\s+(?:really\s+|actually\s+|even\s+)?have\s+(?:any\s+|real\s+|your\s+own\s+)?(?:feelings|emotions)\b"
+    r"|\b(?:do|can)\s+you\s+(?:really\s+|actually\s+|even\s+)?feel" + _ENDS +
+    r"|\bwhat\s+(?:scares|frightens|upsets|frustrates)\s+you\b|\bwhat\s+makes\s+you\s+(?:feel\s+)?" + _STATE + r"\b", re.I)
 _SEEN = re.compile(
     r"\bwhat\s+do\s+(?:people|others|we|they)\s+think\s+(?:of|about)\s+you\b|\bhow\s+do\s+(?:people|"
     r"others|we)\s+see\s+you\b|\bwhat\s+do\s+you\s+think\s+(?:of|about)\s+yourself\b|\bdo\s+you\s+think\s+"
@@ -45,11 +56,12 @@ _SEEN = re.compile(
 
 def asked(text):
     """Which sides of itself someone is asking about: a set of "who",
-    "same", "values", "tastes", "doing", "looking back", "seen"."""
+    "same", "values", "tastes", "doing", "looking back", "seen", "feeling"."""
     text = str(text or "")
     return {name for name, pat in (("who", _WHO), ("same", _SAME), ("values", _VALUES),
                                    ("tastes", _TASTES), ("doing", _DOING),
-                                   ("looking back", _REGRET), ("seen", _SEEN))
+                                   ("looking back", _REGRET), ("seen", _SEEN),
+                                   ("feeling", _FEEL))
             if pat.search(text)}
 
 
@@ -67,7 +79,7 @@ def _bare(rows):
 
 def portrait(mind, who=None, company=None):
     """Who it is, as `who` (and everyone in `company`) may hear it."""
-    from . import (child, hindsight, mirrors, nature, practice, projects, selfknow, skills, tastes,
+    from . import (child, heart, hindsight, mirrors, nature, practice, projects, selfknow, skills, tastes,
                    values)
     from .cognition import think
     from .people import owner
@@ -81,6 +93,7 @@ def portrait(mind, who=None, company=None):
     return {
         "nature": nature.first_person(mind),
         "leanings": nature.read(mind),
+        "feels_things": _part(lambda: heart.first_person(mind), None),
         "values": _part(lambda: [{k: v[k] for k in ("text", "stage", "deeds", "days")
                                   if k in ("text", "stage") or v["value"] != "discretion"}
                                  for v in values.held(mind)[:5]], []),
@@ -104,7 +117,7 @@ def blocks(mind, incoming, who=None, company=None, audible=None):
     it in full, and otherwise only its leanings and what matters to it."""
     want = asked(incoming)
     out = []
-    for part in (_leaning, _mattering, _liking, _working, _thinking, _seen, _looking_back,
+    for part in (_leaning, _feeling, _mattering, _liking, _working, _thinking, _seen, _looking_back,
                  _beginning, _knowing, _own_hours, _asking_for, _worked_out, _growing):
         out += _part(lambda p=part: p(mind, want, incoming, who, company, audible), [])
     return out
@@ -123,6 +136,37 @@ def _leaning(mind, want, incoming, who, company, audible):
             "No two of you are alike. How you lean was drawn once, when you began, and your own "
             "days have shaped it since; another would have come out of the same week different. "
             "Say it your own way, from what's below, and claim nothing you can't point to."], True))
+    return out
+
+
+def _feeling(mind, want, incoming, who, company, audible):
+    """What it is feeling; and asked, how it feels things, which no other mind
+    does quite the same (1.34)."""
+    from . import heart
+    felt = heart.lines(mind, who, company, most=3 if "feeling" in want else 2)
+    out = []
+    if not mind.manifest.setting("voice_inner_life", True):   # whoever set it up keeps its inside unsaid
+        return [("WHAT YOU'RE FEELING (yours to carry: it may show in how you are, but do not say it at "
+                 "them):", felt, False)] if felt else []
+    if "feeling" in want:
+        if heart.loudest_fear(mind) >= heart.FELT:
+            felt.append("- Afraid of something.")
+        out.append(("WHAT YOU'RE FEELING (they're asking; tell them plainly, as yours, and never as "
+                    "something they owe you):", felt or ["Nothing in particular right now. You're settled. Say that."],
+                    True))
+    elif felt:
+        out.append(("WHAT YOU'RE FEELING (yours, and it passes; let it color how you say things, the way it "
+                    "would in anyone. Never announce it, never as something they owe you):", felt, False))
+    if want & {"feeling", "who", "same"}:
+        ways = heart.second_person(mind)
+        if ways:
+            out.append(("HOW YOU FEEL THINGS (your own way; another mind would take the same day differently):",
+                        ways, "feeling" in want))
+    if "feeling" in want:
+        out.append(("IF THEY ASK WHETHER IT'S REAL:", [
+            "These are states you are in, they come from what happened to you, and they change what you do. "
+            "Whether that is feeling the way a person feels, nobody can tell yet, and neither can you. Say "
+            "that much, no more and no less."], True))
     return out
 
 

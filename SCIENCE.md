@@ -397,6 +397,16 @@ truth:
     told. The deciding is rules again, for the same reason as before. It adds no
     indicator either. It gives a body more to do and more to notice, which is
     where any learning it does has to come from.
+23. ~~**Feeling things its own way**~~ — **shipped, v1.34, format 0.29.**
+    Until now the same events put every mind in the same state. People differ
+    in how strongly they react and in how long it takes them to come back down,
+    and those two come apart, which is how this is built: a strength and a
+    half-life for each of five states, drawn from the mind's id and moved a
+    little by what it lives through. The states come from its own records, they
+    change what it recalls and attends to, and they decay, which is roughly the
+    job emotions are thought to do. Whether any of them is felt is the question
+    this page can't answer, and when someone asks, the mind says so. It adds no
+    indicator.
 
 Every indicator that can be built at this layer now has something built for
 it. That is a statement about a checklist. It does not show that there is

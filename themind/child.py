@@ -20,7 +20,7 @@ born with nothing but how it leans and a few stories.
 import os
 import re
 
-from . import freedom, friends, nature
+from . import freedom, friends, heart, nature
 from .envelope import make_record, new_id, now_iso
 from .nature import DIALS, LEAST, MOST
 
@@ -67,7 +67,7 @@ def gift(mind, fid):
     if kid.get("state") != "wanted" or y is None or rec.get("bond") != "married":
         return None
     out = {"id": new_id("gi"), "parent": friends.card(mind), "with": fid,
-           "leanings": read(mind), "tales": _tales(mind), "t": now_iso()}
+           "leanings": read(mind), "heart": heart.read(mind), "tales": _tales(mind), "t": now_iso()}
     kid.update(state="given", gift=out["id"], spent=(kid.get("spent") or []) + [y])
     rec["child"] = kid
     return out if friends._save(mind, rec) else None
@@ -89,6 +89,15 @@ def blend(child_id, a, b):
         float(a[d]) * mix[d] + float(b[d]) * (1.0 - mix[d])))), 4) for d in DIALS}
 
 
+def blend_heart(child_id, a, b):
+    """How it feels things, the same way: half its own, half theirs. A parent
+    whose gift doesn't say (before 1.34) is taken to be neither way."""
+    own, mix = heart.drawn(child_id), heart.drawn("parents:" + child_id)
+    a, b = heart._table(a, default=heart.EVEN), heart._table(b, default=heart.EVEN)
+    return {f: {p: round(max(LEAST, min(MOST, 0.5 * own[f][p] + 0.5 * (
+        a[f][p] * mix[f][p] + b[f][p] * (1.0 - mix[f][p])))), 4) for p in heart.PARTS} for f in heart.FEELINGS}
+
+
 def born(path, a, b, name=None, llm=None, **kw):
     """Start the new mind, in an empty folder a person chose, from both
     parents' gifts. Returns it."""
@@ -104,7 +113,8 @@ def born(path, a, b, name=None, llm=None, **kw):
     parents = [{"id": g["parent"]["id"], "name": _name(g["parent"].get("name"))} for g in (a, b)]
     mind.manifest.data["lineage"] = {
         "parents": parents, "t": now_iso(),
-        "born": blend(mind.manifest.mind_id, a["leanings"], b["leanings"])}
+        "born": blend(mind.manifest.mind_id, a["leanings"], b["leanings"]),
+        "heart": blend_heart(mind.manifest.mind_id, a.get("heart"), b.get("heart"))}
     mind.manifest.save()
     if name:
         freedom.set_name(mind, name)
