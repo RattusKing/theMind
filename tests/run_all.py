@@ -11709,4 +11709,134 @@ ok(all("| %s | %s |" % (n, r[2]) in docE for n, r in em_E.FEELINGS.items()) and 
    "FEELINGS.md lists every one as it is")
 env_E.set_clock(None)
 
+
+# ── 65. a door with no key is for this computer's own programs (v1.35.1) ─────
+print("\na door with no key")
+from themind import doors as do_K, mcp as mcp_K, proxy as proxy_K
+
+
+def askK(port, path, method="GET", body=None, **headers):
+    """One request, with just the headers given: what a browser or an app would send."""
+    import http.client
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+    data = None if body is None else json.dumps(body).encode()
+    c.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
+    for k, v in dict({"Host": "127.0.0.1:%d" % port}, **{k.replace("_", "-"): v for k, v in headers.items()}).items():
+        if v is not None:
+            c.putheader(k, v)
+    c.putheader("Content-Length", str(len(data or b"")))
+    c.endheaders(data)
+    r = c.getresponse()
+    out = r.status, dict(r.getheaders()), r.read()
+    c.close()
+    return out
+
+
+mK = Mind(tempfile.mkdtemp())
+mK.observe("Our dog Rex is asleep.", "Aw.", who="Sam")
+doorK = mcp_K.serve(mind=mK, port=0)
+threading.Thread(target=doorK.serve_forever, daemon=True).start()
+pK = doorK.server_address[1]
+callK = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+ownK = ({}, {"Host": "localhost:%d" % pK}, {"Host": "[::1]:%d" % pK}, {"Host": "host.docker.internal:%d" % pK}, {"Host": None},
+        {"Origin": "http://localhost:6274", "Sec_Fetch_Site": "cross-site"}, {"Origin": "http://127.0.0.1:3000", "Sec_Fetch_Site": "same-site"},
+        {"Origin": "http://[::1]:3000"}, {"Origin": "vscode-webview://abc"}, {"Sec_Fetch_Site": "none"})
+ok(all(askK(pK, "/api/pets", **h)[0] == 200 and askK(pK, "/mcp", "POST", callK, **h)[0] == 200 for h in ownK),
+   "with no token, this computer's own programs come in as before: an app, a container here, a page served here, a typed address")
+webK = ({"Origin": "https://evil.example", "Sec_Fetch_Site": "cross-site"}, {"Origin": "https://evil.example"}, {"Origin": "null"},
+        {"Origin": "http://localhost.evil.example"}, {"Origin": "http://127.0.0.1.evil.example"}, {"Origin": "https://evil.example#localhost"},
+        {"Origin": "http://localhost@evil.example"}, {"Origin": "file://"}, {"Origin": "chrome-extension://abc"}, {"Origin": "localhost"}, {"Origin": ""},
+        {"Sec_Fetch_Site": "cross-site"}, {"Host": "evil.example:%d" % pK}, {"Host": "127.0.0.1.evil.example"}, {"Host": "localhost.evil.example."},
+        {"Host": "evil.local"}, {"Host": "evil.example:%d" % pK, "Origin": "http://evil.example:%d" % pK, "Sec_Fetch_Site": "same-origin"})
+inK = [(h, p) for h in webK for p, a in (("/api/show", ("GET",)), ("/api/observe", ("POST", {"user_text": "Our cat Mog is here.", "reply": "Hi."})),
+                                        ("/api/forget", ("POST", {"topic": "Rex"})), ("/mcp", ("POST", callK))) if askK(pK, p, *a, **h)[0] != 403]
+ok(not inK and [p["name"] for p in mK.pets()] == ["Rex"], "and a web page doesn't, however it asks: %s" % (inK or "it read nothing and changed nothing"))
+stK, hdK, bodyK = askK(pK, "/api/show", Origin="https://evil.example")
+ok("Access-Control-Allow-Origin" not in hdK and b"--token" in bodyK and b"Rex" not in bodyK
+   and "Access-Control-Allow-Origin" not in askK(pK, "/mcp", "OPTIONS", Origin="https://evil.example")[1]
+   and askK(pK, "/mcp", "OPTIONS", Origin="http://localhost:6274")[1].get("Access-Control-Allow-Origin") == "*",
+   "its browser isn't told it may look, and whoever set this up is told what to do")
+ok(askK(pK, "/healthz", Origin="https://evil.example")[0] == 200, "a health check still answers, and says nothing else")
+
+
+def twoK(port, path, second, **headers):
+    """A request with another one written where its body should be: how many were answered, and with what."""
+    s = _socket.create_connection(("127.0.0.1", port), timeout=10)
+    s.sendall(("POST %s HTTP/1.1\r\nHost: 127.0.0.1\r\n%sContent-Length: %d\r\n\r\n" % (
+        path, "".join("%s: %s\r\n" % kv for kv in headers.items()), len(second))).encode() + second)
+    out = b""
+    while True:
+        try:
+            part = s.recv(65536)
+        except OSError:
+            break
+        if not part:
+            break
+        out += part
+    s.close()
+    return out.count(b"HTTP/1.1 "), out
+
+
+hidK = b"GET /api/show HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+for pathK in ("/mcp", "/api/observe"):
+    nK, saidK = twoK(pK, pathK, hidK, Origin="https://evil.example")
+    ok(nK == 1 and b" 403 " in saidK and b"Rex" not in saidK, "a request hidden inside one that was turned away is never read: %s" % pathK)
+mcp_K.RATE_PER_MINUTE, savedK = 0, mcp_K.RATE_PER_MINUTE
+doorK._rate.clear()
+nK, saidK = twoK(pK, "/mcp", hidK)
+ok(nK == 1 and b" 429 " in saidK and askK(pK, "/api/show", Origin="https://evil.example")[0] == 403, "nor in one that came too fast, and a page's tries don't count against the apps here")
+mcp_K.RATE_PER_MINUTE = savedK
+doorK._rate.clear()
+mK.quiet_hours("22:00-07:00")
+askK(pK, "/api/quiet_hours?hours=00:00-23:59"), askK(pK, "/api/quiet_hours?hours=")
+ok(mK.quiet_hours() and "10:00 pm" in str(mK.quiet_hours()).lower(), "looking at the quiet hours never changes them: %s" % mK.quiet_hours())
+ok(askK(pK, "/api/quiet_hours", "POST", {"hours": "21:00-06:00"})[0] == 200 and "9:00 pm" in str(mK.quiet_hours()).lower(), "asking to does")
+doorK.shutdown()
+doorK = mcp_K.serve(mind=mK, port=0, token="k3y")
+threading.Thread(target=doorK.serve_forever, daemon=True).start()
+pK = doorK.server_address[1]
+ok(askK(pK, "/k3y/api/pets", Host="mind.example", Origin="https://chat.example", Sec_Fetch_Site="cross-site")[0] == 200
+   and askK(pK, "/api/pets", Host="mind.example")[0] == 401 and askK(pK, "/api/pets")[0] == 401
+   and askK(pK, "/mcp", "OPTIONS", Origin="https://chat.example")[1].get("Access-Control-Allow-Origin") == "*", "with a token, the token decides, as it always has")
+doorK.shutdown()
+
+
+class ModelK(BaseHTTPRequestHandler):
+    got = []
+
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):
+        self.got.append(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+        b = json.dumps({"choices": [{"message": {"role": "assistant", "content": "Aw."}}]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+
+upK = ThreadingHTTPServer(("127.0.0.1", 0), ModelK)
+threading.Thread(target=upK.serve_forever, daemon=True).start()
+chatK = {"model": "m", "messages": [{"role": "user", "content": "Our cat Mog is here."}]}
+for hostK in ("127.0.0.1", "0.0.0.0"):
+    prK = proxy_K.serve(tempfile.mkdtemp(), "http://127.0.0.1:%d/v1" % upK.server_address[1], host=hostK, port=0, quiet=True, sync=True)
+    threading.Thread(target=prK.serve_forever, daemon=True).start()
+    pK, ModelK.got[:] = prK.server_address[1], []
+    wayK = [h for h in webK if hostK == "127.0.0.1" or not (h.get("Host") and len(h) != 2 and "Origin" not in h)]
+    if hostK != "127.0.0.1":
+        wayK = [h for h in wayK if not h.get("Host")]
+    inK = [(h, p) for h in wayK for p, b in (("/v1/chat/completions", chatK), ("/themind/reach", {}), ("/v1/embeddings", {})) if askK(pK, p, "POST", b, **h)[0] != 403]
+    ok(not inK and not ModelK.got and not prK.mind.pets(), "nor by the chat door, on %s: %s" % (hostK, inK or "nothing reached the model or the mind"))
+    ok(all(askK(pK, "/v1/chat/completions", "POST", chatK, **h)[0] == 200 for h in ({}, {"Host": "localhost"}, {"Origin": "http://localhost:3000"}))
+       and [p["name"] for p in prK.mind.pets()] == ["Mog"], "and an app here talks through it as before")
+    if hostK == "0.0.0.0":
+        ok(askK(pK, "/v1/chat/completions", "POST", chatK, Host="robot.local:%d" % pK)[0] == 200, "opened to the network by its owner, it answers to its name there")
+    prK.shutdown()
+upK.shutdown()
+ok(do_K.beside("127.0.0.1", "k3y") == "127.0.0.1" and do_K.beside("0.0.0.0", "k3y") == "0.0.0.0" and do_K.beside("0.0.0.0", None) == "127.0.0.1"
+   and do_K.beside("::1", None) == "::1" and do_K.beside("localhost", "") == "localhost" and do_K.beside("192.168.1.4", "") == "127.0.0.1",
+   "the proxy's second door never opens to a network without a token")
+
 print("\nall %d assertions passed" % PASS)

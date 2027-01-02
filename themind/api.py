@@ -556,11 +556,14 @@ class MindAPI:
             can=[c for c in can if isinstance(c, str)] if can is not None else None,
             cannot=[c for c in cannot if isinstance(c, str)] if cannot is not None else None)}
 
+    def quiet_hours_get(self, body, base_url):
+        return {"quiet_hours": self.mind.quiet_hours(), "asleep": self.mind.asleep()}
+
     def quiet_hours(self, body, base_url):
         if "hours" in body:
             v = body.get("hours")
             self.mind.quiet_hours(v if isinstance(v, str) and v.strip() else None)
-        return {"quiet_hours": self.mind.quiet_hours(), "asleep": self.mind.asleep()}
+        return self.quiet_hours_get(body, base_url)
 
     def style(self, body, base_url):
         return {"style": self.mind.style(_text(body, "who", 80) or None)}
@@ -721,7 +724,7 @@ ROUTES = {
     ("GET", "/household"): MindAPI.household,
     ("POST", "/abilities"): MindAPI.abilities,
     ("POST", "/quiet_hours"): MindAPI.quiet_hours,
-    ("GET", "/quiet_hours"): MindAPI.quiet_hours,
+    ("GET", "/quiet_hours"): MindAPI.quiet_hours_get,
     ("GET", "/style"): MindAPI.style,
     ("POST", "/pet"): MindAPI.pet,
     ("GET", "/pets"): MindAPI.pets,

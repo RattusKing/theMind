@@ -31,7 +31,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-from . import __version__
+from . import __version__, doors
 from .mind import Mind
 from .cognition import extract
 from .envelope import new_id
@@ -675,12 +675,13 @@ class MindMCPServer(ThreadingHTTPServer):
             return count <= RATE_PER_MINUTE
 
     def authorized(self, handler):
-        """No token configured → open (local use). With a token: accept it as a
+        """No token configured → open to this computer's own programs, and not
+        to a web page in a browser here (doors.py). With a token: accept it as a
         Bearer header, as ?token= in the query, or as a path segment
         (/<token>/mcp) — web platforms' connector settings can paste a URL but
         cannot set a header. Constant-time comparison throughout."""
         if not self.token:
-            return True
+            return doors.open_to(handler.headers, self.server_address[0])
         want = self.token.encode("utf-8")
         auth = handler.headers.get("Authorization") or ""
         if auth.startswith("Bearer ") and hmac.compare_digest(auth[7:].encode("utf-8"), want):
@@ -705,8 +706,11 @@ class _HTTPHandler(BaseHTTPRequestHandler):
             BaseHTTPRequestHandler.log_message(self, fmt, *args)
 
     def _cors(self):
-        # Browser-based MCP clients (inspectors, web apps) preflight; the mind
-        # is private by token, not by origin, so origins are open.
+        # Browser-based MCP clients (inspectors, web apps) preflight. A mind
+        # with a token is private by it, not by origin, so origins are open. One
+        # with none tells a page from elsewhere nothing, this included.
+        if not self.server.token and not self.server.authorized(self):
+            return
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
         self.send_header("Access-Control-Allow-Headers",
@@ -719,10 +723,18 @@ class _HTTPHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Mcp-Session-Id", self.server.session_id)
+        if self.close_connection:
+            self.send_header("Connection", "close")
         self._cors()
         self.end_headers()
         if data:
             self.wfile.write(data)
+
+    def _refuse(self, status=None):
+        doors.turn_away(self)
+        status = status or (401 if self.server.token else 403)
+        said = {401: "unauthorized", 403: doors.REFUSED, 429: "too many requests"}[status]
+        self._send(status, json.dumps({"error": said}).encode())
 
     def do_OPTIONS(self):
         self.send_response(204)
@@ -762,12 +774,16 @@ class _HTTPHandler(BaseHTTPRequestHandler):
 
     def _api(self, method, prefix, route):
         from .api import PUBLIC
-        if not self.server.allow(self.client_address[0]):
-            self._send(429, json.dumps({"error": "too many requests"}).encode())
-            return
         key = (method, "/" + route.strip("/") if route.strip("/") else "")
-        if key not in PUBLIC and not self.server.authorized(self):
-            self._send(401, json.dumps({"error": "unauthorized"}).encode())
+        welcome = key in PUBLIC or self.server.authorized(self)
+        if not welcome and not self.server.token:
+            self._refuse()       # first, so a page can't use up the turns of the apps here
+            return
+        if not self.server.allow(self.client_address[0]):
+            self._refuse(429)
+            return
+        if not welcome:
+            self._refuse()
             return
         body = self._query() if method == "GET" else {}
         if method == "POST":
@@ -805,11 +821,15 @@ class _HTTPHandler(BaseHTTPRequestHandler):
         if api is not None:
             self._api("POST", *api)
             return
-        if not self.server.allow(self.client_address[0]):
-            self._send(429, json.dumps({"error": "too many requests"}).encode())
+        welcome = self.server.authorized(self)
+        if not welcome and not self.server.token:
+            self._refuse()
             return
-        if not self.server.authorized(self):
-            self._send(401, json.dumps({"error": "unauthorized"}).encode())
+        if not self.server.allow(self.client_address[0]):
+            self._refuse(429)
+            return
+        if not welcome:
+            self._refuse()
             return
         try:
             length = int(self.headers.get("Content-Length") or 0)

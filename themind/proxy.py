@@ -19,11 +19,13 @@ the chat path never sees an error (rule 5).
 """
 import argparse
 import json
+import os
 import threading
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from . import doors
 from .mind import Mind
 
 DEFAULT_PORT = 6463  # M-I-N-D on a phone keypad
@@ -165,6 +167,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
+        if self.close_connection:
+            self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(data)
 
@@ -176,14 +180,29 @@ class _Handler(BaseHTTPRequestHandler):
         except Exception:
             pass
 
+    def _let_in(self):
+        """This door has no key, so a web page open in a browser here is turned
+        away (doors.py)."""
+        if doors.open_to(self.headers, self.server.server_address[0]):
+            return True
+        doors.turn_away(self)
+        self._send(403, "application/json", json.dumps({"error": {
+            "message": "This address is for programs on its own computer, and this looks like a web page or another "
+                       "address.", "type": "themind_proxy"}}).encode("utf-8"))
+        return False
+
     # ── verbs: everything but the chat path is a transparent relay ───────────
     def do_GET(self):
-        self._relay(self._read_body())
+        if self._let_in():
+            self._relay(self._read_body())
 
     def do_DELETE(self):
-        self._relay(self._read_body())
+        if self._let_in():
+            self._relay(self._read_body())
 
     def do_POST(self):
+        if not self._let_in():
+            return
         path = self.path.split("?", 1)[0].rstrip("/")
         if path in ("/themind/reach", "/themind/reached"):
             self._mind_endpoint(path)
@@ -358,6 +377,9 @@ def main(argv=None):
     p.add_argument("--mcp-port", type=int, default=0,
                    help="also open the MCP door on this port — both halves of "
                         "the nervous system, one process, one mind (0 = off)")
+    p.add_argument("--token", default=os.environ.get("THEMIND_TOKEN") or None,
+                   help="require a secret on the MCP door (--mcp-port); without one that door "
+                        "opens on this computer only, whatever --host says")
     p.add_argument("--idle", type=float, default=900.0,
                    help="seconds between idle thoughts while nobody is talking "
                         "(default 900; 0 disables the idle life)")
@@ -376,11 +398,14 @@ def main(argv=None):
         start_idle(server.mind, args.idle)
     if args.mcp_port > 0:
         from . import mcp as mcp_door
-        mcp_server = mcp_door.serve(host=args.host, port=args.mcp_port,
+        mcp_host = doors.beside(args.host, args.token)
+        mcp_server = mcp_door.serve(host=mcp_host, port=args.mcp_port, token=args.token,
                                     quiet=args.quiet, mind=server.mind)
         threading.Thread(target=mcp_server.serve_forever, daemon=True).start()
         print("theMind MCP: http://%s:%d/mcp   (same mind — the voluntary half)"
-              % (args.host, args.mcp_port))
+              % (mcp_host, args.mcp_port))
+        if mcp_host != args.host:
+            print("  on this computer only: pass --token (or set THEMIND_TOKEN) to open it on %s too" % args.host)
     print("theMind proxy: http://%s:%d/v1  ->  %s   (mind: %s)"
           % (args.host, args.port, args.upstream, args.mind))
     print("point your app's base_url at the first address; nothing else changes."

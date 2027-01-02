@@ -231,6 +231,11 @@ in the URL itself — `https://your-tunnel/some-secret/mcp` — since web
 connector settings can paste a URL but can't set a header (a Bearer header
 or `?token=` work too). Your mind's folder never leaves your disk either way.
 
+With no token, only programs on your own computer get an answer. A web page open
+in your browser is turned away, and so is anything that reaches the mind by
+another address (a tunnel, for one). "This mind has no token" is what they're
+told, and a token is what lets them in.
+
 For the deepest integration, run **both** — one command does it:
 
 ```

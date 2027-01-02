@@ -527,6 +527,9 @@ python3 -m themind.mcp --mind ./my-mind
 # add http://127.0.0.1:6464/mcp to your platform
 ```
 
+With no token it answers the programs on your own computer, and turns away web
+pages. [How a mind is kept private, and how to report a problem](SECURITY.md).
+
 **Any language, any device — the web API.** The same server also speaks plain
 JSON at `/api`, described for code generators and ChatGPT custom GPTs at
 `/api/openapi.json`:
@@ -1140,7 +1143,7 @@ python3 -m themind.bench                       # the continuity test: five simul
 
 ## Status
 
-**v1.35.0, format 0.30.** The on-disk format — what a mind is, at rest — is
+**v1.35.1, format 0.30.** The on-disk format — what a mind is, at rest — is
 published in [FORMAT.md](FORMAT.md) and remains open to challenge while it is
 cheap to change; every change to it is additive, and older minds open
 unchanged. The project's scientific grounding — how the architecture maps onto
@@ -1151,7 +1154,7 @@ the science of consciousness, scored honestly, gaps and all — is published in
 python3 -m themind.bench   # the continuity test: five simulated weeks, 50 probes
 ```
 
-`tests/run_all.py` holds the behavioral guarantees — 1,949 assertions across
+`tests/run_all.py` holds the behavioral guarantees — 1,965 assertions across
 grounding, parse-or-skip, read order, budget, export round-trip, the proxy,
 MCP and web API doors, a body and what it wants to do with it, the ROS 2
 bridge, its perception adapters and its voice, a robot without ROS,
